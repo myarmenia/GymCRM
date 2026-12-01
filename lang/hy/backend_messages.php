@@ -399,4 +399,5 @@ return [
     'hdm_cashier_created' => 'Գանձապահն ավելացվել է։',
     'hdm_cashier_updated' => 'Գանձապահի տվյալները թարմացվել են։',
     'hdm_cashier_deleted' => 'Գանձապահը ջնջվել է։',
+    'qr_code_not_available_for_product_warehouse' => 'Սկանավորեք այս ապրանքին և պահեստին պատկանող առկա QR կոդերը։',
 ];

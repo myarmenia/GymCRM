@@ -56,7 +56,7 @@ class ProductQrService
             ->get();
 
         if ($rows->count() !== $quantity) {
-            throw ValidationException::withMessages(['qr_codes' => 'Scan available QR codes belonging to this product and warehouse.']);
+            throw ValidationException::withMessages(['qr_codes' => __('backend_messages.qr_code_not_available_for_product_warehouse')]);
         }
 
         foreach ($rows as $row) {

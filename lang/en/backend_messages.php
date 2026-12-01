@@ -399,4 +399,5 @@ return [
     'hdm_cashier_created' => 'Cashier added.',
     'hdm_cashier_updated' => 'Cashier updated.',
     'hdm_cashier_deleted' => 'Cashier deleted.',
+    'qr_code_not_available_for_product_warehouse' => 'Scan available QR codes belonging to this product and warehouse.',
 ];

@@ -399,4 +399,5 @@ return [
     'hdm_cashier_created' => 'Кассир добавлен.',
     'hdm_cashier_updated' => 'Данные кассира обновлены.',
     'hdm_cashier_deleted' => 'Кассир удалён.',
+    'qr_code_not_available_for_product_warehouse' => 'Отсканируйте доступные QR-коды, принадлежащие этому товару и складу.',
 ];

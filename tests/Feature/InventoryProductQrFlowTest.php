@@ -46,6 +46,25 @@ class InventoryProductQrFlowTest extends TestCase
         ]);
         app(ProductQrService::class)->register($product, $warehouse->id, ['QR-001', 'QR-002']);
 
+        $originalLocale = app()->getLocale();
+        foreach ([
+            'hy' => 'Սկանավորեք այս ապրանքին և պահեստին պատկանող առկա QR կոդերը։',
+            'en' => 'Scan available QR codes belonging to this product and warehouse.',
+            'ru' => 'Отсканируйте доступные QR-коды, принадлежащие этому товару и складу.',
+        ] as $locale => $expected) {
+            app()->setLocale($locale);
+            try {
+                app(ProductQrService::class)->claim($product, 1, ['UNKNOWN-QR'], 'sold', (string) Str::uuid(), $warehouse->id);
+                $this->fail('Unknown QR code must fail.');
+            } catch (ValidationException $exception) {
+                $this->assertSame(
+                    $expected,
+                    $exception->errors()['qr_codes'][0],
+                );
+            }
+        }
+        app()->setLocale($originalLocale);
+
         $sale = [
             'is_hdm' => false, 'payment_method_id' => $cash->id, 'discount_percent' => 0,
             'cash_received' => 100,
