@@ -23,10 +23,17 @@ class PurchaseHdmOperationTest extends TestCase
         config()->set('hdm.processing_mode', 'integrated');
         $gym = Gym::query()->create(['name' => 'Gym']);
         $user = User::factory()->create();
+        $operator = User::factory()->create();
+        $this->actingAs($operator);
         $cash = PaymentMethod::query()->create(['slug' => 'cash']);
         $device = HdmConfig::query()->create([
             'gym_id' => $gym->id, 'name' => 'reception', 'ip' => '127.0.0.1',
             'port' => 8080, 'password' => 'test', 'status' => true,
+        ]);
+        $cashier = HdmCashier::query()->create([
+            'gym_id' => $gym->id, 'user_id' => $operator->id,
+            'hdm_config_id' => $device->id, 'name' => 'Current cashier',
+            'login' => 'current', 'pin' => '1234', 'status' => true,
         ]);
         HdmCashier::query()->create([
             'gym_id' => $gym->id, 'user_id' => $user->id,
@@ -69,7 +76,43 @@ class PurchaseHdmOperationTest extends TestCase
         $this->assertSame(135.0, (float) $result['data']['receipt']['paidAmount']);
         $this->assertSame('Ապրանք', $result['data']['receipt']['items'][0]['productName']);
         $this->assertSame(10.0, $result['data']['receipt']['items'][0]['additionalDiscount']);
-        $this->assertSame($purchase->id, HdmOperation::query()->firstOrFail()->operationable_id);
+        $operation = HdmOperation::query()->firstOrFail();
+        $this->assertSame($purchase->id, $operation->operationable_id);
+        $this->assertSame($cashier->id, $operation->hdm_cashier_id);
+        $this->assertSame($operator->id, $operation->user_id);
+        $this->assertSame($cashier->id, $result['data']['cashier']['id']);
+        $this->assertSame($user->id, $purchase->fresh()->user_id);
+    }
+
+    public function test_purchase_receipt_cannot_use_another_users_cashier(): void
+    {
+        config()->set('hdm.processing_mode', 'integrated');
+        $gym = Gym::query()->create(['name' => 'Gym']);
+        $author = User::factory()->create();
+        $this->actingAs(User::factory()->create());
+        $cash = PaymentMethod::query()->create(['slug' => 'cash']);
+        $device = HdmConfig::query()->create([
+            'gym_id' => $gym->id, 'name' => 'reception', 'ip' => '127.0.0.1',
+            'port' => 8080, 'password' => 'test', 'status' => true,
+        ]);
+        HdmCashier::query()->create([
+            'gym_id' => $gym->id, 'user_id' => $author->id,
+            'hdm_config_id' => $device->id, 'name' => 'Sale author',
+            'login' => 'author', 'pin' => '1234', 'status' => true,
+        ]);
+        $purchase = Purchase::query()->create([
+            'gym_id' => $gym->id, 'user_id' => $author->id,
+            'payment_method_id' => $cash->id,
+            'token' => 'purchase-without-current-cashier',
+            'subtotal' => 150, 'tax' => 0, 'discount' => 0, 'total' => 150,
+            'status' => 'completed', 'is_hdm' => true,
+        ]);
+
+        $result = app(HdmPrintService::class)->preparePurchasePrintData($purchase);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame(__('backend.membership_sales.current_hdm_cashier_missing'), $result['message']);
+        $this->assertDatabaseCount('hdm_operations', 0);
     }
 
     public function test_only_an_hdm_purchase_creates_a_purchase_linked_operation(): void
@@ -77,6 +120,7 @@ class PurchaseHdmOperationTest extends TestCase
         config()->set('hdm.processing_mode', 'external');
         $gym = Gym::query()->create(['name' => 'Gym']);
         $user = User::factory()->create();
+        $this->actingAs($user);
         $cash = PaymentMethod::query()->create(['slug' => 'cash']);
 
         $purchase = Purchase::query()->create([

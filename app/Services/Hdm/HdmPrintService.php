@@ -43,9 +43,9 @@ class HdmPrintService extends HdmBaseService
         if (! $external && ! $device) {
             return ['success' => false, 'message' => 'Active HDM device was not found for the gym.'];
         }
-        $cashier = $external ? null : $this->getCashier($device->id, $purchase->user_id);
+        $cashier = $external ? null : $this->getCurrentCashier($device->id);
         if (! $external && ! $cashier) {
-            return ['success' => false, 'message' => 'Active HDM cashier was not found.'];
+            return ['success' => false, 'message' => __('backend.membership_sales.current_hdm_cashier_missing')];
         }
 
         $purchase->loadMissing('items.product.translations');
@@ -74,7 +74,7 @@ class HdmPrintService extends HdmBaseService
         $operation = $this->createOperation(
             deviceId: $device?->id,
             cashierId: $cashier?->id,
-            userId: (int) $purchase->user_id,
+            userId: $this->operatorId(),
             operationableType: \App\Models\Purchase::class,
             operationableId: $purchase->id,
             transactionType: 'sale',
