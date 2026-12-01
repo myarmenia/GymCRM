@@ -90,6 +90,30 @@ const netPaid = computed(() => Number(props.netPaidAmount || 0))
 const availableRefund = computed(() => Number(props.availableRefundAmount || 0))
 const terminationPrepayment = computed(() => Number(props.prepaymentTermination.available_prepayment || 0))
 const pendingTermination = computed(() => props.prepaymentTermination.workflow?.status === 'pending')
+const pendingCardPayments = computed(() => transactions.value.filter(payment => payment.awaiting_card_confirmation))
+const resolvingCardPaymentId = ref(null)
+const cardResolutionPanel = ref(null)
+const resolvingCardPayment = computed(() => transactions.value.find(payment => payment.id === resolvingCardPaymentId.value))
+const resolutionTime = value => value ? new Date(value).toLocaleString(currentLocale.value) : '-'
+const cardResolutionForm = useForm({ outcome: '', reason: '', confirmed: false })
+const openCardResolution = payment => {
+    cardResolutionForm.reset()
+    cardResolutionForm.clearErrors()
+    resolvingCardPaymentId.value = payment.id
+    nextTick(() => cardResolutionPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+}
+const resolveCardPayment = () => {
+    cardResolutionForm.post(route('membership_sale.payments.card.resolve', {
+        locale: currentLocale.value, id: props.membershipSale.id, payment: resolvingCardPaymentId.value,
+    }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            resolvingCardPaymentId.value = null
+            cardResolutionForm.reset()
+            alert.success(t('sales.card_resolution_saved'))
+        },
+    })
+}
 const terminationRequiresWorkflow = computed(() => Boolean(props.prepaymentTermination.requires_workflow))
 const terminationServiceAmount = computed(() => Math.max(
     terminationPrepayment.value - Number(terminationForm.refund_amount || 0),
@@ -646,7 +670,7 @@ const cancelMembership = async () => {
                             v-if="!isMembershipCancelled && !terminationRequiresWorkflow"
                             type="button"
                             class="btn btn-label-danger w-100"
-                            :disabled="cancelForm.processing"
+                            :disabled="cancelForm.processing || pendingCardPayments.length > 0"
                             @click="cancelMembership"
                         >
                             {{ t('sales.cancel_membership') }}
@@ -835,6 +859,46 @@ const cancelMembership = async () => {
             </div>
         </div>
 
+        <div v-if="pendingCardPayments.length" class="alert alert-danger mb-4">
+            {{ t('sales.card_payment_pending_help') }}
+        </div>
+
+        <div v-if="resolvingCardPayment?.can_resolve_card_payment" ref="cardResolutionPanel" class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">{{ t('sales.card_resolution_title') }} #{{ resolvingCardPayment.id }} — {{ formatAmount(resolvingCardPayment.amount) }}</h5>
+            </div>
+            <form class="card-body" @submit.prevent="resolveCardPayment">
+                <p>{{ t('sales.card_resolution_help') }}</p>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label" for="card-resolution-outcome">{{ t('sales.card_resolution_outcome') }}</label>
+                        <select id="card-resolution-outcome" v-model="cardResolutionForm.outcome" class="form-select" required :disabled="cardResolutionForm.processing">
+                            <option value="" disabled>{{ t('sales.card_resolution_select') }}</option>
+                            <option value="charged">{{ t('sales.card_resolution_charged') }}</option>
+                            <option value="not_charged">{{ t('sales.card_resolution_not_charged') }}</option>
+                        </select>
+                        <InputError :message="cardResolutionForm.errors.outcome" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="card-resolution-reason">{{ t('sales.card_resolution_reason') }}</label>
+                        <textarea id="card-resolution-reason" v-model.trim="cardResolutionForm.reason" class="form-control" rows="3" maxlength="2000" :disabled="cardResolutionForm.processing" :placeholder="t('sales.card_resolution_reason_help')" />
+                        <InputError :message="cardResolutionForm.errors.reason" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-check">
+                            <input v-model="cardResolutionForm.confirmed" type="checkbox" class="form-check-input" required :disabled="cardResolutionForm.processing" />
+                            <span class="form-check-label">{{ t('sales.card_resolution_confirm') }}</span>
+                        </label>
+                        <InputError :message="cardResolutionForm.errors.confirmed" />
+                    </div>
+                    <div class="col-12 d-flex gap-2">
+                        <button class="btn btn-primary" :disabled="cardResolutionForm.processing">{{ t('sales.card_resolution_save') }}</button>
+                        <button type="button" class="btn btn-outline-secondary" :disabled="cardResolutionForm.processing" @click="resolvingCardPaymentId = null">{{ t('sales.card_resolution_close') }}</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
         <div class="card mb-4">
             <div class="card-header">
                 <h5 class="mb-0">{{ t('sales.transaction_history') }}</h5>
@@ -867,8 +931,25 @@ const cancelMembership = async () => {
                                 <td>{{ translatedName(transaction.payment_method) }}</td>
                                 <td>{{ transaction.card_type?.name ?? transaction.card_type?.slug ?? '-' }}</td>
                                 <td>{{ transactionTypeLabel(transaction.type) }}</td>
-                                <td>{{ paymentStatusLabel(transaction.status) }}</td>
-                                <td>{{ transaction.is_hdm ? t('membership.yes') : t('membership.no') }}</td>
+                                <td>
+                                    <span :class="{ 'badge bg-label-danger': transaction.awaiting_card_confirmation }">
+                                        {{ transaction.awaiting_card_confirmation ? t('sales.card_payment_awaiting_bank') : paymentStatusLabel(transaction.status) }}
+                                    </span>
+                                    <div v-if="transaction.hdm_response_code === 164" class="text-danger text-wrap mt-2" style="min-width: 180px; max-width: 320px">
+                                        {{ t('sales.card_payment_hdm_164') }}
+                                    </div>
+                                    <div v-if="transaction.card_decline_reason" class="text-danger text-wrap">{{ transaction.card_decline_reason }}</div>
+                                    <details v-if="transaction.card_resolution" class="text-wrap mt-2" style="min-width: 180px; max-width: 320px">
+                                        <summary>{{ t('sales.card_resolution_recorded') }}</summary>
+                                        <div>{{ t(`sales.card_resolution_${transaction.card_resolution.outcome}`) }}</div>
+                                        <div>{{ transaction.card_resolution.actor_name }} · {{ resolutionTime(transaction.card_resolution.resolved_at) }}</div>
+                                        <div v-if="transaction.card_resolution.evidence_source">{{ t(`sales.card_resolution_${transaction.card_resolution.evidence_source}`) }}</div>
+                                        <div v-if="transaction.card_resolution.reason" class="text-break" style="white-space: pre-wrap">{{ transaction.card_resolution.reason }}</div>
+                                    </details>
+                                </td>
+                                <td>
+                                    <div>{{ transaction.is_hdm ? t('membership.yes') : t('membership.no') }}</div>
+                                </td>
                                 <td>{{ formatDate(transaction.created_at) }}</td>
                                 <td>
                                     <span
@@ -890,10 +971,16 @@ const cancelMembership = async () => {
                                         :disabled="retryingHdmPaymentId !== null"
                                         @click="retryHdmPaymentReceipt(transaction)"
                                     >
-                                        {{ t('sales.print_fiscal_receipt') }}
+                                        {{ transaction.awaiting_card_confirmation ? t('sales.card_payment_start') : t('sales.print_fiscal_receipt') }}
                                     </button>
+                                    <button v-else-if="transaction.can_resolve_card_payment" type="button" class="btn btn-sm btn-outline-danger" :disabled="cardResolutionForm.processing" @click="openCardResolution(transaction)">
+                                        {{ t('sales.card_resolution_title') }}
+                                    </button>
+                                    <span v-else-if="transaction.card_payment_retry_blocked" class="text-danger">
+                                        {{ t('sales.card_payment_check_required') }}
+                                    </span>
                                     <button
-                                        v-else-if="transaction.type === 'payment' && Number(transaction.refundable_amount || 0) > 0"
+                                        v-else-if="transaction.type === 'payment' && transaction.status === 'paid' && Number(transaction.refundable_amount || 0) > 0"
                                         type="button"
                                         class="btn btn-sm btn-outline-warning"
                                         @click="selectRefundPayment(transaction.id)"
@@ -1164,7 +1251,7 @@ const cancelMembership = async () => {
                             >
                                 {{ t('people.back') }}
                             </Link>
-                            <PrimaryButton :disabled="actionForm.processing">
+                            <PrimaryButton :disabled="actionForm.processing || pendingCardPayments.length > 0">
                                 {{ actionText.button }}
                             </PrimaryButton>
                         </div>

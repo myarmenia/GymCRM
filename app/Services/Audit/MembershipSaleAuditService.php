@@ -39,4 +39,33 @@ class MembershipSaleAuditService
             gymId: (int) $sale->gym_id,
         );
     }
+
+    public function afterDeleted(MembershipSale $sale, array $oldSnapshot): void
+    {
+        $this->auditManager->deleted(
+            entity: $sale,
+            action: 'membership_sale.deleted',
+            oldSnapshot: $oldSnapshot,
+            message: "Membership sale #{$sale->id} deleted",
+            gymId: (int) $sale->gym_id,
+        );
+    }
+
+    public function recordAction(
+        MembershipSale $sale,
+        string $action,
+        string $message,
+        array $meta = [],
+        ?int $userId = null,
+    ): void {
+        $this->auditManager->performed(
+            entity: $sale,
+            action: $action,
+            snapshot: $this->snapshotFactory->make($sale),
+            message: $message,
+            gymId: (int) $sale->gym_id,
+            userId: $userId,
+            meta: $meta,
+        );
+    }
 }

@@ -10,6 +10,7 @@ use App\Services\Audit\MembershipSaleAuditService;
 use App\Services\Finance\FinancialLedgerService;
 use App\Services\Reminders\ReminderService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -69,6 +70,8 @@ class HdmPrepaymentTerminationService extends HdmBaseService
         $reason = null;
         if ($sale->is_hdm !== true) {
             $reason = __('backend_messages.cash_register_advance_refund_available_only_cash_register_sale');
+        } elseif (HdmCardPaymentService::hasPendingPayment($sale)) {
+            $reason = __('backend.membership_sales.card_payment_pending');
         } elseif ($activeFinalReceipt) {
             $reason = __('backend_messages.final_cash_register_receipt_has_already_been_printed_use_regular_receipt_refund');
         } elseif ($returnedFinalReceipt) {
@@ -118,6 +121,8 @@ class HdmPrepaymentTerminationService extends HdmBaseService
                 ])
                 ->lockForUpdate()
                 ->findOrFail($membershipSale->id);
+
+            HdmCardPaymentService::assertNoPendingPayment($sale);
 
             if ($pending = $this->pendingWorkflow($sale)) {
                 return $this->workflowResponse($sale, $pending);
@@ -245,7 +250,7 @@ class HdmPrepaymentTerminationService extends HdmBaseService
             $workflow = $this->operationRepository->createWithPayments([
                 'hdm_config_id' => $external ? null : $allocations[0]['operation']->hdm_config_id,
                 'hdm_cashier_id' => $external ? null : $allocations[0]['return_cashier']->id,
-                'user_id' => $sale->user_id,
+                'user_id' => $this->operatorId(),
                 'operationable_type' => MembershipPlanPayment::class,
                 'operationable_id' => $firstRefund->id,
                 'transaction_type' => self::WORKFLOW_TRANSACTION_TYPE,
@@ -269,7 +274,7 @@ class HdmPrepaymentTerminationService extends HdmBaseService
                 foreach ($allocations as $allocation) {
                     $refundPayment = $allocation['refund_payment'];
                     $refundPayment->update(['status' => 'paid']);
-                    $this->financialLedgerService->recordMembershipPayment($refundPayment, (int) $sale->user_id);
+                    $this->financialLedgerService->recordMembershipPayment($refundPayment, $this->operatorId());
                 }
                 $this->recalculateMembershipSalePaymentStatus($sale);
             }
@@ -385,7 +390,7 @@ class HdmPrepaymentTerminationService extends HdmBaseService
         bool $external,
     ): HdmOperation {
         $device = $external ? null : $source['operation']->config;
-        $cashier = $external ? null : $this->activeCashier($device?->id, $sale->user_id);
+        $cashier = $external ? null : $this->activeCashier($device?->id);
 
         if (! $external && (! $device || ! $device->status || ! $cashier)) {
             throw ValidationException::withMessages([
@@ -396,7 +401,7 @@ class HdmPrepaymentTerminationService extends HdmBaseService
         return $this->operationRepository->createWithPayments([
             'hdm_config_id' => $device?->id,
             'hdm_cashier_id' => $cashier?->id,
-            'user_id' => $sale->user_id,
+            'user_id' => $this->operatorId(),
             'operationable_type' => MembershipPlanPayment::class,
             'operationable_id' => $refundPayment->id,
             'transaction_type' => 'sale',
@@ -427,7 +432,7 @@ class HdmPrepaymentTerminationService extends HdmBaseService
         /** @var MembershipPlanPayment $refundPayment */
         $refundPayment = $allocation['refund_payment'];
         $device = $external ? null : $originalOperation->config;
-        $cashier = $external ? null : $this->activeCashier($device?->id, $sale->user_id);
+        $cashier = $external ? null : $this->activeCashier($device?->id);
 
         if (! $external && (! $device || ! $device->status || ! $cashier)) {
             throw ValidationException::withMessages([
@@ -462,7 +467,7 @@ class HdmPrepaymentTerminationService extends HdmBaseService
         $operation = $this->operationRepository->createWithPayments([
             'hdm_config_id' => $device?->id,
             'hdm_cashier_id' => $cashier?->id,
-            'user_id' => $sale->user_id,
+            'user_id' => $this->operatorId(),
             'operationable_type' => MembershipPlanPayment::class,
             'operationable_id' => $refundPayment->id,
             'transaction_type' => 'refund',
@@ -485,13 +490,15 @@ class HdmPrepaymentTerminationService extends HdmBaseService
     {
         $operation->loadMissing('config');
         $device = $operation->config;
-        $cashier = $this->activeCashier($device?->id, $sale->user_id);
+        $cashier = $this->activeCashier($device?->id);
 
         if (! $device || ! $device->status || ! $cashier) {
             throw ValidationException::withMessages([
                 'refund_amount' => __('backend_messages.cash_register_device_or_cashier_unavailable'),
             ]);
         }
+
+        $this->assignCurrentCashier($operation, $cashier);
 
         $formatted = $this->formatResponse(
             operation: $operation,
@@ -616,9 +623,9 @@ class HdmPrepaymentTerminationService extends HdmBaseService
             ->first();
     }
 
-    private function activeCashier(?int $deviceId, ?int $userId)
+    private function activeCashier(?int $deviceId)
     {
-        return $deviceId ? $this->getCashier($deviceId, $userId) : null;
+        return $deviceId ? $this->getCurrentCashier($deviceId) : null;
     }
 
     private function latestWorkflow(MembershipSale $sale): ?HdmOperation
@@ -675,6 +682,20 @@ class HdmPrepaymentTerminationService extends HdmBaseService
 
         if ($operationUuids->every(fn (string $uuid): bool => $statuses->get($uuid) === 'success')) {
             $workflow->update(['status' => 'success']);
+            $workflow->load('operationable');
+            $sale = $workflow->operationable instanceof MembershipPlanPayment
+                ? $workflow->operationable->membershipSale
+                : null;
+
+            if ($sale) {
+                $this->membershipSaleAuditService->recordAction(
+                    $sale,
+                    'membership_sale.termination_completed',
+                    "Membership sale #{$sale->id} termination completed",
+                    ['workflow_id' => $workflow->id],
+                    Auth::id() ?? $workflow->user_id,
+                );
+            }
         }
     }
 

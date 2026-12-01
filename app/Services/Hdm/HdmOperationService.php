@@ -8,6 +8,7 @@ use App\Interfaces\Hdm\HdmOperationInterface;
 use App\Models\HdmCashier;
 use App\Models\HdmOperation;
 use App\Models\MembershipPlanPayment;
+use App\Services\Audit\HdmOperationAuditService;
 use App\Services\Finance\FinancialLedgerService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -18,6 +19,8 @@ class HdmOperationService
         private HdmOperationInterface $operationRepository,
         private FinancialLedgerService $financialLedgerService,
         private HdmPrepaymentTerminationService $prepaymentTerminationService,
+        private HdmOperationAuditService $hdmOperationAuditService,
+        private HdmCardPaymentService $cardPayments,
     ) {}
 
     /**
@@ -28,16 +31,30 @@ class HdmOperationService
         try {
             DB::transaction(function () use ($data) {
                 $responseText = strtolower(json_encode($data['response'] ?? []));
-                $operation = HdmOperation::find($data['operation_id']);
+                $operation = HdmOperation::query()->lockForUpdate()->findOrFail($data['operation_id']);
+                if ($operation->transaction_type === HdmCardPaymentService::RESOLUTION_TYPE) {
+                    throw new \LogicException('A manual card resolution cannot be changed through an HDM callback.');
+                }
+                if (! empty($data['receipt_check'])) {
+                    throw new \LogicException(__('backend.membership_sales.card_receipt_check_deferred'));
+                }
+                $data['response'] = HdmCardPaymentService::normalizeResponse($data['response'] ?? []);
+                if (in_array($operation->status, ['success', 'external'], true) && $data['status'] !== $operation->status) {
+                    return;
+                }
+                $oldSnapshot = $operation ? $this->hdmOperationAuditService->snapshot($operation) : null;
 
                 // 1. Обновляем операцию
                 $this->operationRepository->update($data['operation_id'], [
                     'status' => $data['status'],
                     'response' => $data['response'] ?? null,
-                    'crn' => $data['crn'] ?? null,
-                    'rseq' => $data['rseq'] ?? null,
-                    'error_message' => $data['status'] === 'failed' ? json_encode($data['response'] ?? null) : null,
+                    'crn' => $data['crn'] ?? $operation->crn,
+                    'rseq' => $data['rseq'] ?? $operation->rseq,
+                    'error_message' => $data['status'] !== 'success' ? json_encode($data['response'] ?? null) : null,
                 ]);
+
+                $operation->refresh();
+                $this->cardPayments->settleFromResponse($operation, $data['response'] ?? []);
 
                 if ($operation?->transaction_type === 'refund'
                     && $operation->operationable instanceof MembershipPlanPayment) {
@@ -59,6 +76,11 @@ class HdmOperationService
 
                 if ($operation) {
                     $this->prepaymentTerminationService->refreshWorkflowForOperation($operation);
+                    $operation->refresh();
+
+                    if ($oldSnapshot !== null) {
+                        $this->hdmOperationAuditService->afterStatusChanged($operation, $oldSnapshot);
+                    }
                 }
 
                 // 2. Gateway can return a fresh cashier key even for DECRYPT_FAILED.
@@ -110,9 +132,13 @@ class HdmOperationService
                 'rseq' => $data['rseq'] ?? null,
             ]);
 
+            $savedOperation = HdmOperation::find($data['operation_id']);
+
             return [
                 'success' => true,
                 'message' => 'Статус операции обновлен',
+                'payment_status' => $savedOperation?->operationable?->status,
+                'hdm_response_code' => $savedOperation?->response['hdm_response_code'] ?? null,
             ];
         } catch (\Exception $e) {
             Log::error('HDM: Ошибка обновления операции', [

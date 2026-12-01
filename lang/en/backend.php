@@ -51,6 +51,15 @@ return [
     ],
 
     'membership_sales' => [
+        'card_resolution_unavailable' => 'Only a pending integrated card payment that was already submitted can be resolved. Refresh the page and check its current status.',
+        'card_resolution_receipt_exists' => 'A fiscal receipt already exists for this operation. Verify the bank result before declaring that no money was charged.',
+        'card_receipt_check_deferred' => 'Automatic receipt lookup is temporarily unavailable pending verification of the gateway protocol. Check the bank operation and record its verified result.',
+        'card_payment_pending' => 'The card payment result is not confirmed. Check the terminal operation before another payment or changing this sale.',
+        'card_payment_check_before_retry' => 'This POS payment was already sent. Check the terminal result and HDM receipt. Sending it again may charge the card twice.',
+        'card_receipt_mismatch' => 'The retrieved receipt does not match this operation or already belongs to another payment. The payment was not changed.',
+        'card_receipt_check_unavailable' => 'This receipt cannot be checked. Review the original device, cashier and operation status.',
+        'hdm_operation_exists' => 'An HDM operation already exists for this payment. Check its result before sending again.',
+        'current_hdm_cashier_missing' => 'The current CRM user has no active cashier assigned to this HDM device. Configure the assignment in HDM settings.',
         'contact_note_manager_required' => 'This contact note belongs to another sales manager.',
         'invalid_sales_manager' => 'Select a sales manager from this gym.',
         'discount_type_required' => 'The discount type is required.',

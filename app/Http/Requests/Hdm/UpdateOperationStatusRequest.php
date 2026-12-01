@@ -4,7 +4,9 @@
 
 namespace App\Http\Requests\Hdm;
 
+use App\Models\HdmOperation;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateOperationStatusRequest extends FormRequest
 {
@@ -13,7 +15,15 @@ class UpdateOperationStatusRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        $operation = HdmOperation::find($this->input('operation_id'));
+        if (! $operation) {
+            return true;
+        }
+
+        $user = $this->user();
+        $gymId = $operation->operationable?->membershipSale?->gym_id ?? $operation->config?->gym_id;
+
+        return $user && ($user->hasRole('owner') || ($gymId && (int) $user->gym_id === (int) $gymId));
     }
 
     /**
@@ -23,12 +33,17 @@ class UpdateOperationStatusRequest extends FormRequest
     {
         return [
             'operation_id' => 'required|integer|exists:hdm_operations,id',
-            'status' => 'required|in:success,failed',
-            'cashier_id' => 'nullable|integer|exists:hdm_cashiers,id',
+            'status' => 'required|in:success,failed,pending',
+            'cashier_id' => ['nullable', 'integer', Rule::exists('hdm_cashiers', 'id')->where(
+                'hdm_config_id', HdmOperation::find($this->input('operation_id'))?->hdm_config_id,
+            )],
             'new_session_key' => 'nullable|string|max:255',
             'crn' => 'nullable|string|max:100',
             'rseq' => 'nullable|max:100',
             'response' => 'nullable|array',
+            'receipt_check' => 'sometimes|boolean',
+            'check_crn' => 'required_if:receipt_check,true|nullable|string|max:100',
+            'check_rseq' => 'required_if:receipt_check,true|nullable|string|max:100',
         ];
     }
 
@@ -41,7 +56,7 @@ class UpdateOperationStatusRequest extends FormRequest
             'operation_id.required' => 'ID операции обязателен',
             'operation_id.exists' => 'Операция не найдена',
             'status.required' => 'Статус обязателен',
-            'status.in' => 'Статус должен быть success или failed',
+            'status.in' => 'Статус должен быть success, failed или pending',
             'cashier_id.exists' => 'Кассир не найден',
         ];
     }
