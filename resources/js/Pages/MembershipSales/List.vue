@@ -185,6 +185,25 @@ const statusClass = status => ({
 
 const formatDate = value => value ? String(value).slice(0, 10) : '-'
 
+const hdmReceipts = sale => (sale.payments ?? [])
+    .flatMap(payment => (payment.hdm_operations ?? []).map(receipt => ({
+        ...receipt,
+        manuallyConfirmed: receipt.transaction_type === 'sale' && payment.card_payment_manually_confirmed,
+    })))
+    .sort((first, second) => second.id - first.id)
+const hdmStatusLabel = status => ({
+    success: t('sales.hdm_receipt_success'),
+    failed: t('sales.hdm_receipt_failed'),
+    pending: t('sales.hdm_receipt_pending'),
+    external: t('sales.hdm_receipt_external'),
+}[status] ?? status ?? '-')
+const hdmStatusClass = status => ({
+    success: 'bg-label-success',
+    failed: 'bg-label-danger',
+    pending: 'bg-label-warning',
+    external: 'bg-label-info',
+}[status] ?? 'bg-label-danger')
+
 const paidAmount = sale => (sale.payments ?? [])
     .filter(payment => payment.type === 'payment' && payment.status === 'paid')
     .reduce((total, payment) => total + Number(payment.amount || 0), 0)
@@ -353,12 +372,13 @@ const resetFilters = () => {
                     <table class="table table-bordered">
                         <thead>
                             <tr>
-                                <th>{{ t('sales.client') }}</th>
+                                <th class="client-column">{{ t('sales.client') }}</th>
                                 <th>{{ t('people.membership') }}</th>
                                 <th>{{ t('people.trainer') }}</th>
                                 <th>{{ t('membership.price') }}</th>
                                 <th>{{ t('people.payment') }}</th>
                                 <th>{{ t('membership.status') }}</th>
+                                <th>{{ t('sales.hdm_receipt_status') }}</th>
                                 <th>{{ t('sales.debt') }}</th>
                                 <th>{{ t('sales.term') }}</th>
                                 <th>{{ t('membership.actions') }}</th>
@@ -370,7 +390,7 @@ const resetFilters = () => {
                                 v-for="sale in salesList"
                                 :key="sale.id"
                             >
-                                <td>{{ personName(sale) }}</td>
+                                <td class="client-column">{{ personName(sale) }}</td>
                                 <td>{{ planName(sale.membership_plan) }}</td>
                                 <td>{{ trainerName(sale) }}</td>
                                 <td>
@@ -397,6 +417,32 @@ const resetFilters = () => {
                                         :class="membershipStatusClass(membershipStatus(sale))"
                                     >
                                         {{ membershipStatusLabel(membershipStatus(sale)) }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div
+                                        v-for="receipt in hdmReceipts(sale)"
+                                        :key="receipt.id"
+                                        class="mb-1"
+                                    >
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="text-muted">
+                                                #{{ receipt.id }}
+                                                {{ receipt.transaction_type === 'refund' ? t('people.refund') : t('people.payment') }}
+                                            </span>
+                                            <span class="badge" :class="hdmStatusClass(receipt.status)">
+                                                {{ hdmStatusLabel(receipt.status) }}
+                                            </span>
+                                        </div>
+                                        <span v-if="receipt.manuallyConfirmed" class="badge bg-label-success text-wrap mt-1">
+                                            {{ t('sales.card_payment_manually_confirmed') }}
+                                        </span>
+                                    </div>
+                                    <span
+                                        v-if="!hdmReceipts(sale).length"
+                                        :class="sale.is_hdm === false ? 'text-muted' : 'badge bg-label-danger'"
+                                    >
+                                        {{ sale.is_hdm === false ? '-' : t('sales.hdm_receipt_no_data') }}
                                     </span>
                                 </td>
                                 <td>
@@ -487,7 +533,7 @@ const resetFilters = () => {
 
                             <tr v-if="!salesList.length">
                                 <td
-                                    colspan="9"
+                                    colspan="10"
                                     class="text-center text-muted"
                                 >
                                     {{ t('sales.no_sales') }}
@@ -504,3 +550,17 @@ const resetFilters = () => {
         </div>
     </Index>
 </template>
+
+<style scoped>
+.client-column {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--bs-paper-bg, var(--bs-body-bg));
+    box-shadow: 1px 0 0 var(--bs-border-color);
+}
+
+thead .client-column {
+    z-index: 2;
+}
+</style>
