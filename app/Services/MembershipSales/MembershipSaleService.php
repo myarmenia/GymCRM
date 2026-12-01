@@ -32,6 +32,7 @@ use App\Services\Audit\MembershipSaleAuditService;
 use App\Services\Audit\PersonAuditService;
 use App\Services\Finance\FinancialLedgerService;
 use App\Services\Hdm\HdmPrepaymentTerminationService;
+use App\Services\Hdm\HdmCardPaymentService;
 use App\Services\Memberships\MembershipSalaryCalculator;
 use App\Services\MobileNotifications\MobilePushNotificationService;
 use App\Services\Reminders\ReminderService;
@@ -82,6 +83,16 @@ class MembershipSaleService
                 'discounts.discount.translations',
                 'payments.paymentMethod.translations',
                 'payments.cardType',
+                'payments' => fn ($query) => $query->withExists([
+                    'hdmOperations as card_payment_manually_confirmed' => fn ($query) => $query
+                        ->where('transaction_type', HdmCardPaymentService::RESOLUTION_TYPE)
+                        ->where('status', 'success')
+                        ->where('response->outcome', 'charged'),
+                ]),
+                'payments.hdmOperations' => fn ($query) => $query
+                    ->select(['id', 'operationable_type', 'operationable_id', 'transaction_type', 'status'])
+                    ->whereIn('transaction_type', ['sale', 'refund'])
+                    ->orderByDesc('id'),
                 'salespersonCommissions.salesperson',
             ])
             ->when(! $user->hasRole('owner'), function ($query) use ($user) {
@@ -208,16 +219,34 @@ class MembershipSaleService
                 && $operation->rseq);
 
             $payment->setAttribute('refunded_amount', $refundedAmount);
-            $payment->setAttribute('refundable_amount', $payment->type === 'payment' && ! $isClosedByReturnedReceipt
+            $payment->setAttribute('refundable_amount', $payment->type === 'payment' && $payment->status === 'paid' && ! $isClosedByReturnedReceipt
                 ? max((float) $payment->amount - $refundedAmount, 0)
                 : 0);
             $payment->setAttribute('hdm_payment_closed_by_return', (bool) $isClosedByReturnedReceipt);
             $payment->setAttribute('has_successful_hdm_operation', $payment->type === 'payment'
                 && ($successfulSaleOperation !== null || $latestSaleOperation?->status === 'external'));
             $payment->setAttribute('hdm_print_status', $latestSaleOperation?->status);
+            $integratedCard = $saleOperations->contains(
+                fn ($operation) => HdmCardPaymentService::isIntegratedRequest($operation->request),
+            );
+            $pendingCard = $payment->type === 'payment' && $payment->status === 'pending'
+                && $payment->is_hdm && ($integratedCard || $payment->paymentMethod?->slug === 'card');
+            $payment->setAttribute('awaiting_card_confirmation', $pendingCard);
+            $payment->setAttribute('can_check_hdm_receipt', false);
+            $resolution = $payment->hdmOperations->where('transaction_type', HdmCardPaymentService::RESOLUTION_TYPE)->first();
+            $payment->setAttribute('card_resolution', $resolution?->response);
+            $payment->setAttribute('can_resolve_card_payment', $pendingCard && $integratedCard
+                && $resolution === null && HdmCardPaymentService::canResolve(auth()->user()));
+            $payment->setAttribute('hdm_response_code', HdmCardPaymentService::normalizeResponse($latestSaleOperation?->response ?? [])['hdm_response_code'] ?? null);
+            $payment->setAttribute('card_decline_reason', $payment->status === 'cancelled' && $resolution === null
+                ? data_get($latestSaleOperation?->response, 'pos_response.acqResponseMessage') : null);
+            $payment->setAttribute('card_payment_retry_blocked', $payment->status !== 'cancelled' && ($integratedCard || ($payment->status === 'paid'
+                && $payment->is_hdm && $payment->paymentMethod?->slug === 'card'))
+                && $successfulSaleOperation === null && $latestSaleOperation?->status !== 'external');
             $payment->setAttribute('can_retry_hdm_receipt', $payment->type === 'payment'
-                && $payment->status === 'paid'
+                && ($payment->status === 'paid' || $pendingCard)
                 && $payment->is_hdm
+                && ! $payment->card_payment_retry_blocked
                 && $successfulSaleOperation === null
                 && ($latestSaleOperation === null || $latestSaleOperation->status === 'failed'));
         });
@@ -464,7 +493,9 @@ class MembershipSaleService
         DB::beginTransaction();
 
         try {
+            MembershipSale::query()->lockForUpdate()->findOrFail($id);
             $membershipSale = $this->getById($id);
+            HdmCardPaymentService::assertNoPendingPayment($membershipSale);
             $data['is_hdm'] = $this->paymentHdmMode($membershipSale, $data);
             $oldSnapshot = $this->membershipSaleAuditService->snapshot($membershipSale);
             $debtAmount = $this->debtAmount($membershipSale);
@@ -485,13 +516,15 @@ class MembershipSaleService
                     'amount' => $paymentAmount,
                     'payment_method_id' => $paymentMethod->id,
                     'card_type_id' => $cardTypeId,
-                    'status' => 'paid',
+                    'status' => $this->paymentRecordStatus($data, $paymentAmount),
                     'type' => 'payment',
                     'is_hdm' => $data['is_hdm'] ?? false,
                     'notes' => $data['payment_notes'] ?? null,
                 ])
             );
-            $this->financialLedgerService->recordMembershipPayment($payment, Auth::id());
+            if ($payment->status === 'paid') {
+                $this->financialLedgerService->recordMembershipPayment($payment, Auth::id());
+            }
 
             $membershipSale->update([
                 'payment_status' => $this->recalculatedPaymentStatus($membershipSale->fresh()),
@@ -555,7 +588,9 @@ class MembershipSaleService
         DB::beginTransaction();
 
         try {
+            MembershipSale::query()->lockForUpdate()->findOrFail($id);
             $membershipSale = $this->getById($id);
+            HdmCardPaymentService::assertNoPendingPayment($membershipSale);
             $this->paymentHdmMode($membershipSale, $data);
             $membershipSale->loadMissing('payments.hdmOperations');
             $oldSnapshot = $this->membershipSaleAuditService->snapshot($membershipSale);
@@ -678,7 +713,9 @@ class MembershipSaleService
         DB::beginTransaction();
 
         try {
+            MembershipSale::query()->lockForUpdate()->findOrFail($id);
             $membershipSale = $this->getById($id);
+            HdmCardPaymentService::assertNoPendingPayment($membershipSale);
             $termination = $this->hdmPrepaymentTerminationService->pageData($membershipSale);
             if ($termination['requires_workflow']) {
                 throw ValidationException::withMessages([
@@ -870,6 +907,8 @@ class MembershipSaleService
             $discountData = $this->calculateDiscount($discounts, $totalPrice, $data);
             $finalPrice = max($totalPrice - $discountData['amount'], 0);
             $paymentAmount = $this->resolvePaymentAmount($data, $finalPrice);
+            $paymentRecordStatus = $this->paymentRecordStatus($data, $paymentAmount);
+            $confirmedPaymentAmount = $paymentRecordStatus === 'paid' ? $paymentAmount : 0;
             $guestLeft = (int) ($membershipPlan->guest_limit ?? 0);
             $freezeLeft = (int) ($membershipPlan->freeze_limit ?? 0);
             $freezeDaysLeft = $membershipPlan->freeze_days_limit === null
@@ -890,7 +929,7 @@ class MembershipSaleService
                     'discount_value' => $discountData['sale_value'],
                     'discount_amount' => $discountData['manual_amount'],
                     'final_price' => $finalPrice,
-                    'payment_status' => $this->paymentStatus($paymentAmount, $finalPrice),
+                    'payment_status' => $this->paymentStatus($confirmedPaymentAmount, $finalPrice),
                     'notes' => $data['notes'] ?? null,
                     'discount_membership_amount' => $discountData['membership_amount'],
                     'sold_at' => now()->toDateTimeString(),
@@ -951,14 +990,14 @@ class MembershipSaleService
                         'amount' => $paymentAmount,
                         'payment_method_id' => $paymentMethodId,
                         'card_type_id' => $cardTypeId,
-                        'status' => $this->paymentRecordStatus([], $paymentAmount),
+                        'status' => $paymentRecordStatus,
                         'type' => 'payment',
                         'is_hdm' => $data['is_hdm'] ?? false,
                         'notes' => $data['payment_notes'] ?? $data['notes'] ?? null,
                     ])
                 );
 
-                if ($paymentAmount > 0) {
+                if ($paymentAmount > 0 && $payment->status === 'paid') {
                     $this->financialLedgerService->recordMembershipPayment($payment, $user->id);
                 }
             }
@@ -986,7 +1025,7 @@ class MembershipSaleService
                         'salary_installment_count' => $salaryInstallmentCount,
                         'status' => 'pending',
                         'paid_at' => null,
-                        'is_kept' => $this->shouldKeepTrainerCommission($paymentAmount, $finalPrice, $paymentMethodId),
+                        'is_kept' => $this->shouldKeepTrainerCommission($confirmedPaymentAmount, $finalPrice, $paymentMethodId),
                     ])
                 );
 
@@ -1103,7 +1142,9 @@ class MembershipSaleService
         DB::beginTransaction();
 
         try {
+            MembershipSale::query()->lockForUpdate()->findOrFail($id);
             $membershipSale = $this->getById($id);
+            HdmCardPaymentService::assertNoPendingPayment($membershipSale);
             $oldSnapshot = $this->membershipSaleAuditService->snapshot($membershipSale);
             $membershipPlan = $membershipSale->membershipPlan;
             $existingDiscountRecords = $membershipSale->discounts()->orderBy('id')->get();
@@ -1201,7 +1242,13 @@ class MembershipSaleService
 
     public function delete(int $id): bool
     {
-        return $this->getById($id)->delete();
+        return DB::transaction(function () use ($id): bool {
+            MembershipSale::query()->lockForUpdate()->findOrFail($id);
+            $sale = $this->getById($id);
+            HdmCardPaymentService::assertNoPendingPayment($sale);
+
+            return $sale->delete();
+        });
     }
 
     public function discountsLocked(MembershipSale $membershipSale): bool
@@ -1719,8 +1766,15 @@ class MembershipSaleService
 
     protected function paymentRecordStatus(array $data, float $paymentAmount): string
     {
-        return $data['payment_record_status']
-            ?? ($paymentAmount > 0 ? 'paid' : 'unpaid');
+        if ($paymentAmount <= 0) {
+            return 'unpaid';
+        }
+
+        $method = isset($data['payment_method_id']) ? PaymentMethod::find($data['payment_method_id']) : null;
+
+        return HdmCardPaymentService::requiresConfirmation(
+            (bool) ($data['is_hdm'] ?? false), $method, (bool) ($data['hdm_processed_externally'] ?? false),
+        ) ? 'pending' : 'paid';
     }
 
     protected function resolvePaymentMethod(?int $paymentMethodId, float $paymentAmount): ?PaymentMethod

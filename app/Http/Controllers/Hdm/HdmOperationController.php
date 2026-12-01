@@ -1,5 +1,4 @@
 <?php
-
 // app/Http/Controllers/Api/HdmOperationController.php
 
 namespace App\Http\Controllers\Hdm;
@@ -13,7 +12,8 @@ class HdmOperationController extends Controller
 {
     public function __construct(
         private HdmOperationService $operationService
-    ) {}
+    ) {
+    }
 
     /**
      * Обновление статуса операции HDM
@@ -24,24 +24,28 @@ class HdmOperationController extends Controller
             // Просто передаем все данные из request
             $result = $this->operationService->updateStatus($request->validated());
 
-            if (! $result['success']) {
+            if (!$result['success']) {
                 return response()->json([
                     'success' => false,
-                    'message' => $result['message'],
+                    'message' => $result['message']
                 ], 422);
             }
 
             return response()->json([
                 'success' => true,
                 'message' => $result['message'],
+                'payment_status' => $result['payment_status'] ?? null,
+                'hdm_response_code' => $result['hdm_response_code'] ?? null,
             ]);
         } catch (\Exception $e) {
-            Log::error('Update operation status error: '.$e->getMessage());
+            Log::error('Update operation status error: ' . $e->getMessage());
 
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to update operation status: '.$e->getMessage(),
+                'message' => 'Failed to update operation status: ' . $e->getMessage()
             ], 500);
         }
     }
+
+
 }

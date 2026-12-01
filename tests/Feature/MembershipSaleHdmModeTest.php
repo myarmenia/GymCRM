@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActivityLog;
+use App\Models\PaymentMethod;
+use App\Services\Hdm\HdmAuthService;
 use App\Models\HdmCashier;
 use App\Models\HdmConfig;
 use App\Models\HdmOperation;
@@ -1110,6 +1113,624 @@ class MembershipSaleHdmModeTest extends TestCase
         $this->assertSame(4, HdmOperation::query()->count()); // Prepayment, service, return and workflow.
     }
 
+    public function test_sales_list_keeps_receipt_statuses_separate_from_payment_status_and_omits_gateway_payloads(): void
+    {
+        $this->withoutVite();
+        $device = $this->createHdmDevice();
+        $sale = $this->service->store($this->payload());
+        $payment = $sale->payments->first();
+        $operationIds = [];
+
+        foreach (['failed', 'success', 'external', 'pending'] as $status) {
+            $operation = HdmOperation::create([
+                'hdm_config_id' => $device->id,
+                'operationable_type' => $payment->getMorphClass(),
+                'operationable_id' => $payment->id,
+                'transaction_type' => $status === 'pending' ? 'refund' : 'sale',
+                'status' => $status,
+                'request' => ['private' => 'request'],
+                'response' => ['private' => 'response'],
+                'error_message' => 'private gateway details',
+            ]);
+            $operationIds[$status] = $operation->id;
+        }
+
+        HdmOperation::create([
+            'hdm_config_id' => $device->id,
+            'operationable_type' => $payment->getMorphClass(),
+            'operationable_id' => $payment->id,
+            'transaction_type' => 'prepayment_termination',
+            'status' => 'pending',
+        ]);
+
+        $this->get(route('membership_sale.list', ['locale' => 'hy']))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('MembershipSales/List')
+                ->where('membershipSales.data.0.id', $sale->id)
+                ->where('membershipSales.data.0.payment_status', 'partial')
+                ->where('membershipSales.data.0.payments.0.status', 'paid')
+                ->where('membershipSales.data.0.payments.0.card_payment_manually_confirmed', false)
+                ->has('membershipSales.data.0.payments.0.hdm_operations', 4)
+                ->where('membershipSales.data.0.payments.0.hdm_operations', function ($operations) use ($operationIds) {
+                    $operations = collect($operations)->keyBy('status');
+
+                    foreach ($operationIds as $status => $id) {
+                        $this->assertSame($id, $operations[$status]['id']);
+                        $this->assertArrayNotHasKey('request', $operations[$status]);
+                        $this->assertArrayNotHasKey('response', $operations[$status]);
+                        $this->assertArrayNotHasKey('error_message', $operations[$status]);
+                    }
+                    $this->assertSame('refund', $operations['pending']['transaction_type']);
+
+                    return true;
+                }));
+    }
+
+    private function shiftCashier(HdmConfig $device, string $login = '2'): array
+    {
+        $user = User::create([
+            'name' => 'Shift', 'surname' => $login, 'email' => "shift-{$login}@example.test",
+            'password' => 'test', 'gym_id' => $this->ids['gymId'],
+        ]);
+        $user->assignRole(Role::findByName('sales_manager', 'web'));
+        $cashier = HdmCashier::create([
+            'gym_id' => $this->ids['gymId'], 'user_id' => $user->id, 'hdm_config_id' => $device->id,
+            'name' => "Shift {$login}", 'login' => $login, 'pin' => "{$login}000",
+            'session_key' => "test-session-{$login}", 'status' => true,
+        ]);
+
+        return [$user, $cashier];
+    }
+
+    public function test_next_shift_cashier_takes_additional_payment_without_changing_original_payment_author(): void
+    {
+        $device = $this->createHdmDevice();
+        $sale = $this->service->store($this->payload());
+        $this->markPrintedPrepaymentSuccessful($sale->payments->first(), 'ORIGINAL', 1);
+        $original = $sale->payments->first()->hdmOperations()->sole();
+        [$user, $cashier] = $this->shiftCashier($device);
+        $this->actingAs($user);
+
+        $payment = $this->service->storePayment($sale->id, [
+            'is_partial_payment' => true, 'amount' => 20, 'payment_method_id' => $this->ids['paymentMethodId'],
+        ]);
+        $print = app(HdmPrintService::class)->preparePrintData($payment);
+
+        $this->assertTrue($print['success'], $print['message'] ?? '');
+        $this->assertSame($cashier->id, $print['data']['cashier']['id']);
+        $this->assertSame($cashier->login, $print['data']['cashier']['login']);
+        $this->assertSame($cashier->pin, $print['data']['cashier']['pin']);
+        $this->assertSame($cashier->session_key, $print['data']['cashier']['session_key']);
+        $this->assertSame($user->id, HdmOperation::findOrFail($print['data']['operation_id'])->user_id);
+        $this->assertSame($this->ids['userId'], $original->fresh()->user_id);
+        $this->assertSame($this->ids['userId'], $sale->fresh()->user_id);
+    }
+
+    public function test_next_shift_cashier_refunds_original_receipt_using_original_device(): void
+    {
+        $device = $this->createHdmDevice(3);
+        $sale = $this->service->store([...$this->payload(), 'is_full_payment' => true, 'is_partial_payment' => false]);
+        $payment = $sale->payments->first();
+        $print = app(HdmPrintService::class)->preparePrintData($payment);
+        $this->markPreparedStepSuccessful($print, 'ORIGINAL', 10);
+        $original = HdmOperation::findOrFail($print['data']['operation_id']);
+        $savedRequest = $original->request;
+        $device->update(['name' => 'Original device']);
+        $this->createHdmDevice(9);
+        [$user, $cashier] = $this->shiftCashier($device);
+        $this->actingAs($user);
+
+        $refund = $this->service->storeRefund($sale->id, ['parent_payment_id' => $payment->id, 'is_full_refund' => true]);
+        $result = app(HdmReturnService::class)->prepareReturnData($refund);
+        $this->assertTrue($result['success'], $result['message'] ?? '');
+        $this->assertSame($device->id, $result['data']['device']['id']);
+        $this->assertSame($cashier->id, $result['data']['cashier']['id']);
+        $this->assertSame(['crn' => 'ORIGINAL', 'returnTicketId' => 10], $result['data']['receipt']);
+        $operation = HdmOperation::findOrFail($result['data']['operation_id']);
+        $this->assertSame($user->id, $operation->user_id);
+        $this->assertSame($original->id, $operation->parent_operation_id);
+        $this->markPreparedStepSuccessful($result, 'ORIGINAL', 11);
+        $this->assertDatabaseHas('financial_transactions', [
+            'source_type' => 'membership_plan_payment', 'source_id' => $refund->id, 'created_by' => $user->id,
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'hdm.operation_succeeded', 'loggable_id' => $operation->id, 'user_id' => $user->id,
+        ]);
+        $this->assertSame($this->ids['userId'], $original->fresh()->user_id);
+        $this->assertSame($savedRequest, $original->fresh()->request);
+    }
+
+    public function test_receipt_retry_switches_cashier_but_preserves_saved_request_and_device(): void
+    {
+        $device = $this->createHdmDevice(3);
+        $sale = $this->service->store($this->payload());
+        $payment = $sale->payments->first();
+        $print = app(HdmPrintService::class)->preparePrintData($payment);
+        $operation = HdmOperation::findOrFail($print['data']['operation_id']);
+        $operation->update(['status' => 'failed']);
+        $device->update(['name' => 'Original device', 'dep' => 8]);
+        $this->createHdmDevice(9);
+        [$user, $cashier] = $this->shiftCashier($device);
+        $this->actingAs($user);
+
+        $retry = app(HdmPrintService::class)->prepareRetryData($payment->fresh());
+        $this->assertTrue($retry['success'], $retry['message'] ?? '');
+        $this->assertSame($operation->id, $retry['data']['operation_id']);
+        $this->assertSame($device->id, $retry['data']['device']['id']);
+        $this->assertSame($cashier->id, $retry['data']['cashier']['id']);
+        $this->assertEquals($print['data']['receipt'], $retry['data']['receipt']);
+        $this->assertSame($user->id, $operation->fresh()->user_id);
+        $this->assertSame($cashier->id, $operation->fresh()->hdm_cashier_id);
+        $this->assertSame(1, $payment->hdmOperations()->count());
+    }
+
+    public function test_callback_saves_current_cashier_key_without_rewriting_original_actor(): void
+    {
+        [, $payment, $operation] = $this->pendingCardOperation();
+        $device = $operation->config;
+        $originalCashier = HdmCashier::findOrFail($operation->hdm_cashier_id);
+        $originalCashier->update(['session_key' => 'original-session']);
+        [$user, $cashier] = $this->shiftCashier($device);
+        $this->actingAs($user);
+        $this->postJson(route('hdm.update_operation_status', ['locale' => 'hy']), [
+            'operation_id' => $operation->id, 'status' => 'success',
+            'crn' => 'FOUND', 'rseq' => '10', 'cashier_id' => $cashier->id, 'new_session_key' => 'refreshed-current-session',
+            'response' => ['crn' => 'FOUND', 'rseq' => 10, 'total' => 40,
+                'pos_response' => ['approved' => 'true', 'amount' => '40']],
+        ])->assertOk();
+        $this->assertSame('refreshed-current-session', $cashier->fresh()->session_key);
+        $this->assertSame('original-session', $originalCashier->fresh()->session_key);
+        $this->assertSame($originalCashier->id, $operation->fresh()->hdm_cashier_id);
+        $this->assertSame($this->ids['userId'], $operation->fresh()->user_id);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'hdm.operation_succeeded', 'loggable_id' => $operation->id, 'user_id' => $user->id,
+        ]);
+    }
+
+    public function test_termination_started_by_second_shift_resumes_under_third_shift_on_original_devices(): void
+    {
+        $device = $this->createHdmDevice(3);
+        $sale = $this->service->store($this->payload());
+        $this->markPrintedPrepaymentSuccessful($sale->payments->first(), 'ORIGINAL', 10);
+        $original = $sale->payments->first()->hdmOperations()->sole();
+        [$secondUser, $secondCashier] = $this->shiftCashier($device, '2');
+        [$thirdUser, $thirdCashier] = $this->shiftCashier($device, '3');
+        $this->actingAs($secondUser);
+        $service = app(HdmPrepaymentTerminationService::class);
+        $started = $service->start($sale->fresh(), ['refund_amount' => 25]);
+        $saved = [];
+        foreach ($started['print_steps'] as $step) {
+            $saved[$step['data']['operation_id']] = $step['data']['receipt'];
+            $this->assertSame($secondCashier->id, $step['data']['cashier']['id']);
+            $this->assertSame($secondUser->id, HdmOperation::findOrFail($step['data']['operation_id'])->user_id);
+        }
+        $device->update(['dep' => 9]);
+        $this->actingAs($thirdUser);
+        $resumed = $service->resume($sale->fresh());
+        foreach ($resumed['print_steps'] as $index => $step) {
+            $this->assertSame($device->id, $step['data']['device']['id']);
+            $this->assertSame($thirdCashier->id, $step['data']['cashier']['id']);
+            $this->assertEquals($saved[$step['data']['operation_id']], $step['data']['receipt']);
+            $this->assertSame($thirdUser->id, HdmOperation::findOrFail($step['data']['operation_id'])->user_id);
+            $this->markPreparedStepSuccessful($step, 'ORIGINAL', 11 + $index);
+        }
+        $this->assertSame($this->ids['userId'], $original->fresh()->user_id);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'membership_sale.termination_completed', 'loggable_id' => $sale->id, 'user_id' => $thirdUser->id,
+        ]);
+    }
+
+    #[TestWith(['missing'])]
+    #[TestWith(['inactive'])]
+    #[TestWith(['other_device'])]
+    public function test_current_cashier_without_active_assignment_cannot_use_another_cashiers_credentials(string $case): void
+    {
+        $device = $this->createHdmDevice();
+        $sale = $this->service->store($this->payload());
+        [$user, $cashier] = $this->shiftCashier($device);
+        match ($case) {
+            'missing' => $cashier->delete(),
+            'inactive' => $cashier->update(['status' => false]),
+            'other_device' => $cashier->update(['hdm_config_id' => $this->createHdmDevice(9)->id]),
+        };
+        $this->actingAs($user);
+        $this->assertNull(app(HdmAuthService::class)->getCashier($device->id, $user->id));
+        $this->assertNull(app(HdmAuthService::class)->getCashier($device->id));
+        $result = app(HdmPrintService::class)->preparePrintData($sale->payments->first());
+        $this->assertFalse($result['success']);
+        $this->assertSame(__('backend.membership_sales.current_hdm_cashier_missing'), $result['message']);
+        $this->assertDatabaseCount('hdm_operations', 0);
+    }
+
+    private function cardPayload(array $overrides = []): array
+    {
+        $method = PaymentMethod::create(['slug' => 'card']);
+
+        return array_replace($this->payload(), ['payment_method_id' => $method->id], $overrides);
+    }
+
+    private function pendingCardOperation(): array
+    {
+        $this->createHdmDevice();
+        $sale = $this->service->store($this->cardPayload());
+        $payment = $sale->payments->first();
+        $print = app(HdmPrintService::class)->preparePrintData($payment);
+        $this->assertTrue($print['success'], $print['message'] ?? '');
+
+        return [$sale, $payment, HdmOperation::findOrFail($print['data']['operation_id'])];
+    }
+
+    public function test_integrated_card_payment_waits_without_income_or_debt_reduction(): void
+    {
+        $this->createHdmDevice();
+        $this->withoutVite();
+        $response = $this->postJson(route('membership_sale.store', [
+            'locale' => 'hy', 'person' => $this->ids['personId'],
+        ]), $this->cardPayload([
+            'is_full_payment' => true, 'is_partial_payment' => false,
+            'reminder_scheduled_at' => null, 'reminder_recipient_ids' => null,
+        ]));
+        $response->assertCreated()->assertJsonPath('need_print', true)
+            ->assertJsonPath('membership_sale.payment_status', 'unpaid')
+            ->assertJsonPath('print_data.receipt.useExtPOS', false);
+        $payment = MembershipPlanPayment::where('is_hdm', true)->sole();
+        $this->assertSame('pending', $payment->status);
+        $this->assertSame(80.0, $this->service->paymentPageData($payment->membership_sale_id)['debtAmount']);
+        $this->assertDatabaseMissing('financial_transactions', ['source_type' => 'membership_plan_payment', 'source_id' => $payment->id]);
+    }
+
+    #[TestWith([false, false])]
+    #[TestWith([true, false])]
+    #[TestWith([true, true])]
+    public function test_cards_already_processed_outside_integrated_pos_remain_paid(bool $hdm, bool $externalMode): void
+    {
+        if ($hdm && $externalMode) {
+            config()->set('hdm.processing_mode', 'external');
+        }
+        $sale = $this->service->store($this->cardPayload([
+            'is_hdm' => $hdm, 'hdm_processed_externally' => $hdm && ! $externalMode,
+        ]));
+        $payment = $sale->payments->first();
+        $this->assertSame('paid', $payment->status);
+        $this->assertDatabaseHas('financial_transactions', ['source_type' => 'membership_plan_payment', 'source_id' => $payment->id]);
+    }
+
+    #[TestWith(['success'])]
+    #[TestWith(['failed'])]
+    public function test_pos_approval_confirms_money_independently_of_fiscal_status_and_only_once(string $fiscalStatus): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $data = [
+            'operation_id' => $operation->id, 'status' => $fiscalStatus,
+            'response' => ['pos_response' => ['approved' => 'true', 'amount' => '40.00', 'currencyCode' => '051']],
+        ];
+        $result = app(HdmOperationService::class)->updateStatus($data);
+        $this->assertTrue($result['success'], $result['message'] ?? '');
+        $this->assertSame('paid', $payment->fresh()->status);
+        $this->assertSame($fiscalStatus, $operation->fresh()->status);
+        $this->assertSame('partial', $sale->fresh()->payment_status);
+        $this->assertSame(40.0, $this->service->paymentPageData($sale->id)['debtAmount']);
+        app(HdmOperationService::class)->updateStatus($data);
+        app(HdmOperationService::class)->updateStatus([
+            'operation_id' => $operation->id, 'status' => 'failed', 'response' => ['error' => 'LATE_ERROR'],
+        ]);
+        $this->assertSame('paid', $payment->fresh()->status);
+        $this->assertSame(1, DB::table('financial_transactions')->where('source_type', 'membership_plan_payment')->where('source_id', $payment->id)->count());
+    }
+
+    #[TestWith([['error' => 'DECRYPT_FAILED']])]
+    #[TestWith([['error' => 'GATEWAY_CONNECTION_FAILED']])]
+    #[TestWith([['pos_response' => ['approved' => 'true', 'amount' => '400.00']]])]
+    #[TestWith([['pos_response' => ['approved' => 'unknown', 'amount' => '40.00']]])]
+    #[TestWith([['pos_response' => ['approved' => 'false']]])]
+    public function test_ambiguous_card_results_do_not_change_payment_or_create_income(array $response): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $result = app(HdmOperationService::class)->updateStatus([
+            'operation_id' => $operation->id, 'status' => 'failed', 'response' => $response,
+        ]);
+        $this->assertTrue($result['success']);
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertSame('unpaid', $sale->fresh()->payment_status);
+        $this->assertDatabaseMissing('financial_transactions', ['source_type' => 'membership_plan_payment', 'source_id' => $payment->id]);
+        $retry = app(HdmPrintService::class)->prepareRetryData($payment->fresh());
+        $this->assertFalse($retry['success']);
+        $this->assertSame(1, $payment->hdmOperations()->count());
+    }
+
+    public function test_explicit_bank_decline_cancels_only_the_pending_payment(): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $result = app(HdmOperationService::class)->updateStatus([
+            'operation_id' => $operation->id, 'status' => 'failed',
+            'response' => ['pos_response' => ['approved' => 'false', 'amount' => '40.00']],
+        ]);
+        $this->assertTrue($result['success']);
+        $this->assertSame('cancelled', $payment->fresh()->status);
+        $this->assertSame('unpaid', $sale->fresh()->payment_status);
+        $this->assertDatabaseMissing('financial_transactions', ['source_type' => 'membership_plan_payment', 'source_id' => $payment->id]);
+    }
+
+    public function test_card_callback_endpoint_accepts_unknown_result_then_bank_confirmation(): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $url = route('hdm.update_operation_status', ['locale' => 'hy']);
+        $this->postJson($url, [
+            'operation_id' => $operation->id, 'status' => 'pending',
+            'response' => ['error' => 'GATEWAY_CONNECTION_FAILED'],
+        ])->assertOk()->assertJsonPath('payment_status', 'pending');
+        $this->postJson($url, [
+            'operation_id' => $operation->id, 'status' => 'success', 'crn' => 'FOUND', 'rseq' => '10',
+            'response' => ['crn' => 'FOUND', 'rseq' => 10, 'total' => 40,
+                'pos_response' => ['approved' => 'true', 'amount' => '40.00']],
+        ])->assertOk()->assertJsonPath('payment_status', 'paid');
+        $this->assertSame('paid', $payment->fresh()->status);
+    }
+
+    public function test_card_callback_cannot_confirm_a_payment_from_another_gym(): void
+    {
+        [, $payment, $operation] = $this->pendingCardOperation();
+        $otherGym = Gym::create(['name' => 'Other gym']);
+        $actor = User::create([
+            'name' => 'Other', 'surname' => 'Cashier', 'email' => 'other-cashier@example.test',
+            'password' => 'test', 'gym_id' => $otherGym->id,
+        ]);
+        $this->actingAs($actor)->postJson(route('hdm.update_operation_status', ['locale' => 'hy']), [
+            'operation_id' => $operation->id, 'status' => 'success',
+            'response' => ['pos_response' => ['approved' => true, 'amount' => '40']],
+        ])->assertForbidden();
+        $this->assertSame('pending', $payment->fresh()->status);
+    }
+
+    public function test_full_card_confirmation_pays_the_entire_membership_balance(): void
+    {
+        $this->createHdmDevice();
+        $sale = $this->service->store($this->cardPayload(['is_full_payment' => true, 'is_partial_payment' => false]));
+        $payment = $sale->payments->first();
+        $print = app(HdmPrintService::class)->preparePrintData($payment);
+        $this->assertTrue($print['success']);
+        $result = app(HdmOperationService::class)->updateStatus([
+            'operation_id' => $print['data']['operation_id'], 'status' => 'success',
+            'response' => ['pos_response' => ['approved' => true, 'amount' => '80.0']],
+        ]);
+        $this->assertTrue($result['success']);
+        $this->assertSame('paid', $sale->fresh()->payment_status);
+        $this->assertSame(0.0, $this->service->paymentPageData($sale->id)['debtAmount']);
+        $this->assertDatabaseHas('financial_transactions', ['source_type' => 'membership_plan_payment', 'source_id' => $payment->id, 'amount' => 80]);
+    }
+
+    public function test_pending_card_blocks_another_payment_and_duplicate_print_preparation(): void
+    {
+        [$sale, $payment] = $this->pendingCardOperation();
+        $duplicate = app(HdmPrintService::class)->preparePrintData($payment);
+        $this->assertFalse($duplicate['success']);
+        $this->assertSame(1, $payment->hdmOperations()->count());
+        $this->expectException(ValidationException::class);
+        $this->service->storePayment($sale->id, [
+            'is_full_payment' => true, 'payment_method_id' => $this->ids['paymentMethodId'],
+        ]);
+    }
+
+    public function test_receipt_lookup_and_its_callback_are_deferred_without_gateway_calls(): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $this->postJson(route('membership_sale.payments.hdm.check', [
+            'locale' => 'hy', 'id' => $sale->id, 'payment' => $payment->id,
+        ]), ['crn' => 'FOUND', 'rseq' => '10'])->assertUnprocessable();
+        $this->postJson(route('hdm.update_operation_status', ['locale' => 'hy']), [
+            'operation_id' => $operation->id, 'status' => 'success',
+            'receipt_check' => true, 'check_crn' => 'FOUND', 'check_rseq' => '10',
+            'crn' => 'FOUND', 'rseq' => '10',
+            'response' => ['crn' => 'FOUND', 'rseq' => 10, 'total' => 40,
+                'pos_response' => ['approved' => true, 'amount' => '40']],
+        ])->assertUnprocessable();
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertSame('pending', $operation->fresh()->status);
+    }
+
+    private function resolveCardUrl($sale, $payment): string
+    {
+        return route('membership_sale.payments.card.resolve', [
+            'locale' => 'hy', 'id' => $sale->id, 'payment' => $payment->id,
+        ]);
+    }
+
+    private function cardResolutionData(string $outcome = 'charged'): array
+    {
+        return [
+            'outcome' => $outcome, 'evidence_source' => 'acquirer', 'confirmed' => true,
+            'reason' => 'Verified transaction at 12:30, amount 40 AMD, RRN TEST-REFERENCE.',
+        ];
+    }
+
+    public function test_cashier_can_confirm_a_charge_with_evidence_without_changing_the_fiscal_receipt(): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        [$cashierUser, $cashier] = $this->shiftCashier($operation->config);
+        $operation->update(['status' => 'failed', 'response' => ['error' => 'DECRYPT_FAILED', 'raw_hex' => '000702021000a400000000']]);
+        $original = $operation->fresh()->getAttributes();
+        $originalNotes = $payment->notes;
+        $this->actingAs($cashierUser);
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData())
+            ->assertOk()->assertJsonPath('payment_status', 'paid');
+        $this->assertSame('partial', $sale->fresh()->payment_status);
+        $this->assertSame(40.0, $this->service->paymentPageData($sale->id)['debtAmount']);
+        $this->assertSame($original, $operation->fresh()->getAttributes());
+        $this->assertSame($originalNotes, $payment->fresh()->notes);
+        $event = $payment->hdmOperations()->where('transaction_type', 'card_resolution')->sole();
+        $this->assertSame($cashierUser->id, $event->user_id);
+        $this->assertNull($event->hdm_cashier_id);
+        $this->assertNull($event->crn);
+        $this->assertNull($event->rseq);
+        $this->assertSame($operation->id, $event->parent_operation_id);
+        $this->assertSame('charged', $event->response['outcome']);
+        $this->assertSame($cashierUser->uuid, $event->response['actor_uuid']);
+        $this->assertNotEmpty($event->response['resolved_at']);
+        $this->assertSame($this->cardResolutionData()['reason'], $event->response['reason']);
+        $this->assertDatabaseHas('financial_transactions', [
+            'source_type' => 'membership_plan_payment', 'source_id' => $payment->id,
+            'amount' => $payment->amount, 'created_by' => $cashierUser->id,
+        ]);
+        $log = ActivityLog::where('action', 'membership_sale.card_payment_manually_resolved')->sole();
+        $this->assertSame($cashierUser->id, $log->user_id);
+        $this->assertSame('acquirer', $log->meta['evidence_source']);
+        $this->assertFalse(app(HdmPrintService::class)->prepareRetryData($payment->fresh())['success']);
+        $page = $this->service->paymentPageData($sale->id)['membershipSale']->payments->find($payment->id);
+        $this->assertFalse($page->awaiting_card_confirmation);
+        $this->assertFalse($page->has_successful_hdm_operation);
+        $this->assertTrue($page->card_payment_retry_blocked);
+        $this->assertSame('charged', $page->card_resolution['outcome']);
+        $listed = $this->service->getAllPaginated()->items()[0]->payments->find($payment->id);
+        $this->assertTrue($listed->card_payment_manually_confirmed);
+        $this->assertCount(1, $listed->hdmOperations);
+        $this->assertSame('failed', $listed->hdmOperations->first()->status);
+        $this->assertArrayNotHasKey('response', $listed->hdmOperations->first()->toArray());
+    }
+
+    public function test_confirmed_no_charge_cancels_attempt_and_allows_a_new_payment_without_income(): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('not_charged'))
+            ->assertOk()->assertJsonPath('payment_status', 'cancelled');
+        $this->assertSame('unpaid', $sale->fresh()->payment_status);
+        $this->assertSame(80.0, $this->service->paymentPageData($sale->id)['debtAmount']);
+        $this->assertDatabaseMissing('financial_transactions', ['source_type' => 'membership_plan_payment', 'source_id' => $payment->id]);
+        $this->assertSame('pending', $operation->fresh()->status);
+        $page = $this->service->paymentPageData($sale->id)['membershipSale']->payments->find($payment->id);
+        $this->assertFalse($page->can_resolve_card_payment);
+        $this->assertFalse($page->card_payment_retry_blocked);
+        $this->assertSame(0, $page->refundable_amount);
+        $this->assertFalse(app(HdmPrintService::class)->prepareRetryData($payment->fresh())['success']);
+        $next = $this->service->storePayment($sale->id, [
+            'is_full_payment' => true, 'payment_method_id' => $payment->payment_method_id,
+        ]);
+        $this->assertSame('pending', $next->status);
+        $print = app(HdmPrintService::class)->preparePrintData($next);
+        $this->assertTrue($print['success'], $print['message'] ?? '');
+        $this->assertNotSame($operation->id, $print['data']['operation_id']);
+    }
+
+    #[TestWith(['charged'])]
+    #[TestWith(['not_charged'])]
+    public function test_manual_decision_cannot_be_repeated_or_overwritten_by_late_callbacks(string $outcome): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $url = $this->resolveCardUrl($sale, $payment);
+        $this->postJson($url, $this->cardResolutionData($outcome))->assertOk();
+        $event = $payment->hdmOperations()->where('transaction_type', 'card_resolution')->sole();
+        $saved = $event->response;
+        $this->postJson($url, $this->cardResolutionData($outcome))->assertUnprocessable();
+        $this->postJson($url, $this->cardResolutionData($outcome === 'charged' ? 'not_charged' : 'charged'))->assertUnprocessable();
+        $this->postJson(route('hdm.update_operation_status', ['locale' => 'hy']), [
+            'operation_id' => $operation->id, 'status' => 'failed',
+            'response' => ['pos_response' => ['approved' => $outcome !== 'charged', 'amount' => '40']],
+        ])->assertOk();
+        $this->assertSame($outcome === 'charged' ? 'paid' : 'cancelled', $payment->fresh()->status);
+        $this->assertSame($saved, $event->fresh()->response);
+        $this->assertSame(1, $payment->hdmOperations()->where('transaction_type', 'card_resolution')->count());
+        $this->assertSame($outcome === 'charged' ? 1 : 0, DB::table('financial_transactions')
+            ->where('source_type', 'membership_plan_payment')->where('source_id', $payment->id)->count());
+        $this->postJson(route('hdm.update_operation_status', ['locale' => 'hy']), [
+            'operation_id' => $event->id, 'status' => 'success', 'response' => ['outcome' => 'forged'],
+        ])->assertUnprocessable();
+        $this->assertSame($saved, $event->fresh()->response);
+    }
+
+    #[TestWith(['reason', ['invalid']])]
+    #[TestWith(['confirmed', false])]
+    #[TestWith(['evidence_source', 'unverified'])]
+    #[TestWith(['outcome', 'unknown'])]
+    public function test_manual_resolution_validates_optional_fields_and_requires_explicit_confirmation(string $field, mixed $value): void
+    {
+        [$sale, $payment] = $this->pendingCardOperation();
+        $data = array_replace($this->cardResolutionData(), [$field => $value]);
+        $this->postJson($this->resolveCardUrl($sale, $payment), $data)->assertUnprocessable()->assertJsonValidationErrors($field);
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertSame(1, $payment->hdmOperations()->count());
+    }
+
+    #[TestWith(['charged', 'paid'])]
+    #[TestWith(['not_charged', 'cancelled'])]
+    public function test_manual_resolution_accepts_no_comment_or_evidence_source(string $outcome, string $status): void
+    {
+        [$sale, $payment] = $this->pendingCardOperation();
+        $this->postJson($this->resolveCardUrl($sale, $payment), [
+            'outcome' => $outcome, 'confirmed' => true,
+        ])->assertOk()->assertJsonPath('payment_status', $status);
+        $event = $payment->hdmOperations()->where('transaction_type', 'card_resolution')->sole();
+        $this->assertNull($event->response['reason']);
+        $this->assertNull($event->response['evidence_source']);
+        $this->assertSame($outcome, $event->response['outcome']);
+        $listed = $this->service->getAllPaginated()->items()[0]->payments->find($payment->id);
+        $this->assertSame($outcome === 'charged', $listed->card_payment_manually_confirmed);
+    }
+
+    public function test_manual_resolution_cannot_access_other_gyms_or_other_sales_payments(): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        [$user] = $this->shiftCashier($operation->config);
+        $otherSale = $sale->replicate();
+        $otherSale->uuid = (string) Str::uuid();
+        $otherSale->save();
+        $otherPayment = $payment->replicate();
+        $otherPayment->uuid = (string) Str::uuid();
+        $otherPayment->membership_sale_id = $otherSale->id;
+        $otherPayment->save();
+        $this->actingAs($user);
+        $this->postJson($this->resolveCardUrl($sale, $otherPayment), $this->cardResolutionData())->assertNotFound();
+        DB::table('users')->where('id', $user->id)->update(['gym_id' => Gym::create(['name' => 'Other gym'])->id]);
+        $this->actingAs($user->fresh());
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData())->assertForbidden();
+        $this->assertSame('pending', $payment->fresh()->status);
+    }
+
+    public function test_user_without_a_sales_role_cannot_manually_resolve_card_payments(): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        [$user] = $this->shiftCashier($operation->config);
+        $user->syncRoles([]);
+        $this->actingAs($user)->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData())->assertForbidden();
+        $this->assertSame('pending', $payment->fresh()->status);
+    }
+
+    public function test_a_successful_fiscal_receipt_cannot_be_manually_declared_uncharged(): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $operation->update(['status' => 'success', 'crn' => 'EXISTS', 'rseq' => '10']);
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('not_charged'))->assertUnprocessable();
+        $this->assertSame('pending', $payment->fresh()->status);
+    }
+
+    public function test_cash_and_legacy_paid_card_payments_cannot_be_changed_by_manual_resolution(): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $payment->update(['status' => 'paid']);
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('not_charged'))->assertUnprocessable();
+        $this->assertSame('paid', $payment->fresh()->status);
+        $payment->update(['status' => 'pending', 'payment_method_id' => $this->ids['paymentMethodId']]);
+        $operation->update(['request' => ['paidAmount' => 40, 'paidAmountCard' => 0]]);
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData())->assertUnprocessable();
+        $this->assertSame('pending', $payment->fresh()->status);
+    }
+
+    public function test_hdm_164_header_is_recognized_without_treating_it_as_proof_of_no_charge(): void
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $this->postJson(route('hdm.update_operation_status', ['locale' => 'hy']), [
+            'operation_id' => $operation->id, 'status' => 'failed',
+            'response' => ['error' => 'DECRYPT_FAILED', 'raw_hex' => '000702021000a400000000'],
+        ])->assertOk()->assertJsonPath('payment_status', 'pending')->assertJsonPath('hdm_response_code', 164);
+        $this->assertSame('DECRYPT_FAILED', $operation->fresh()->response['error']);
+        $this->assertSame(164, $operation->fresh()->response['hdm_response_code']);
+        $this->assertDatabaseMissing('financial_transactions', ['source_type' => 'membership_plan_payment', 'source_id' => $payment->id]);
+        $page = $this->service->paymentPageData($sale->id)['membershipSale']->payments->find($payment->id);
+        $this->assertTrue($page->can_resolve_card_payment);
+        $this->assertFalse($page->can_check_hdm_receipt);
+        $this->assertSame(164, $page->hdm_response_code);
+        $this->assertTrue($page->card_payment_retry_blocked);
+    }
+
     private function createHdmDevice(int $department = 1): HdmConfig
     {
         $device = HdmConfig::create([
@@ -1149,10 +1770,15 @@ class MembershipSaleHdmModeTest extends TestCase
     /** @param array{data: array<string, mixed>} $step */
     private function markPreparedStepSuccessful(array $step, string $crn, int $rseq): void
     {
+        $operation = HdmOperation::findOrFail($step['data']['operation_id']);
+        $response = ['success' => true];
+        if (\App\Services\Hdm\HdmCardPaymentService::isIntegratedRequest($operation->request)) {
+            $response['pos_response'] = ['approved' => 'true', 'amount' => (string) $operation->request['paidAmountCard']];
+        }
         $result = app(HdmOperationService::class)->updateStatus([
             'operation_id' => $step['data']['operation_id'],
             'status' => 'success',
-            'response' => ['success' => true],
+            'response' => $response,
             'crn' => $crn,
             'rseq' => $rseq,
         ]);

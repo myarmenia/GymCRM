@@ -366,6 +366,8 @@ Route::prefix('{locale}')
                     Route::get('/payments/{id}', [MembershipSaleController::class, 'payments'])->name('payments');
                     Route::post('/payments/{id}', [MembershipSaleController::class, 'storePayment'])->name('payments.store');
                     Route::post('/payments/{id}/hdm/{payment}/retry', [MembershipSaleController::class, 'retryPaymentHdmReceipt'])->name('payments.hdm.retry');
+                    Route::post('/payments/{id}/hdm/{payment}/check', [MembershipSaleController::class, 'checkPaymentHdmReceipt'])->name('payments.hdm.check');
+                    Route::post('/payments/{id}/card/{payment}/resolve', [MembershipSaleController::class, 'resolveCardPayment'])->name('payments.card.resolve');
                     Route::post('/reminders/{id}', [MembershipSaleController::class, 'storeReminder'])->name('reminders.store');
                     Route::get('/guests/{id}', [MembershipSaleController::class, 'guests'])->name('guests');
                     Route::get('/guests/{id}/lookup', [MembershipSaleController::class, 'lookupGuest'])->name('guests.lookup');

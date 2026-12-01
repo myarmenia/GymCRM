@@ -5,7 +5,10 @@ namespace App\Services\Hdm;
 use App\Interfaces\Hdm\HdmOperationInterface;
 use App\Models\HdmCashier;
 use App\Models\HdmConfig;
+use App\Models\HdmOperation;
 use App\Models\MembershipPlanPayment;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 
 abstract class HdmBaseService
@@ -24,11 +27,28 @@ abstract class HdmBaseService
     }
 
     /**
-     * Получение кассира
+     * Кассир, привязанный к текущему пользователю CRM на выбранном устройстве.
      */
-    protected function getCashier(int $deviceId, ?int $userId = null): ?HdmCashier
+    protected function getCurrentCashier(int $deviceId): ?HdmCashier
     {
-        return $this->authService->getCashier($deviceId, $userId);
+        return $this->authService->getCashier($deviceId, Auth::id());
+    }
+
+    protected function operatorId(): int
+    {
+        return Auth::id() ?? throw new AuthenticationException;
+    }
+
+    protected function assignCurrentCashier(HdmOperation $operation, HdmCashier $cashier): void
+    {
+        $operation->fill([
+            'hdm_cashier_id' => $cashier->id,
+            'cashier_number' => $cashier->login,
+            'user_id' => $this->operatorId(),
+        ]);
+        if ($operation->isDirty()) {
+            $operation->save();
+        }
     }
 
     /**

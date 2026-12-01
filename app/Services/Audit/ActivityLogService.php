@@ -3,6 +3,7 @@
 namespace App\Services\Audit;
 
 use App\Models\ActivityLog;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
 class ActivityLogService
@@ -14,16 +15,22 @@ class ActivityLogService
         ?array $changes = null,
         ?array $meta = null,
         ?int $gymId = null,
+        ?int $userId = null,
     ): ActivityLog {
+        $actorId = $userId ?? auth()->id();
+        $actor = $actorId === auth()->id()
+            ? auth()->user()
+            : User::withTrashed()->find($actorId);
+
         return ActivityLog::query()->create([
             'gym_id' => $gymId ?? auth()->user()?->gym_id,
-            'user_id' => auth()->id(),
+            'user_id' => $actorId,
             'action' => $action,
             'loggable_type' => $entity::class,
             'loggable_id' => $entity->getKey(),
             'message' => $message,
             'changes' => $changes,
-            'meta' => $meta,
+            'meta' => [...($meta ?? []), 'actor_is_owner' => (bool) $actor?->hasRole('owner')],
         ]);
     }
 }
