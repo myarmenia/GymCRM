@@ -8,11 +8,12 @@ use App\Interfaces\RoomTypes\RoomTypeInterface;
 use App\Interfaces\RoomTypeTranslations\RoomTypeTranslationRepositoryInterface;
 use App\Interfaces\WarehouseStock\WarehouseStockInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ProductsService
 {
 
-    public function __construct(protected ProductsInterface $productRepository, protected ProductTranslationInterface $productTranslationsRepository, protected WarehouseStockInterface $warehouseStockRepository) {}
+    public function __construct(protected ProductsInterface $productRepository, protected ProductTranslationInterface $productTranslationsRepository, protected WarehouseStockInterface $warehouseStockRepository, protected ProductQrService $productQrService) {}
 
 
     public function getProducts(array $filters, string $locale, int $perPage = 10)
@@ -68,6 +69,7 @@ class ProductsService
                 'min_stock_alert' => $data['min_stock_alert'] ?? 0,
                 'image' => null,
                 'status' => $data['status'] ?? true,
+                'is_qr_type' => (bool) ($data['is_qr_type'] ?? false),
             ]);
 
             if (isset($data['image'])) {
@@ -95,6 +97,10 @@ class ProductsService
                 'average_cost' => $data['average_cost'] ?? 0,
             ]);
 
+            if ($product->is_qr_type) {
+                $this->productQrService->register($product, (int) $data['warehouse_id'], $data['qr_codes']);
+            }
+
             return $product;
         });
     }
@@ -119,6 +125,13 @@ class ProductsService
     {
         return DB::transaction(function () use ($id, $data) {
             $product = $this->productRepository->findOrFail($id);
+            if ($product->is_qr_type) {
+                $currentStock = $product->warehouseStocks()->orderBy('id')->first();
+                if ($currentStock && ((int) ($data['warehouse_id'] ?? $currentStock->warehouse_id) !== (int) $currentStock->warehouse_id
+                    || (int) ($data['quantity'] ?? $currentStock->quantity) !== (int) $currentStock->quantity)) {
+                    throw ValidationException::withMessages(['quantity' => 'QR product stock must be adjusted with scanned codes.']);
+                }
+            }
 
             $imagePath = $product->image;
 

@@ -40,6 +40,8 @@ class ProductConsumptionStoreRequest extends FormRequest
             ],
             'products.*.purchase_price' => ['required', 'numeric', 'min:0'],
             'products.*.sale_price' => ['required', 'numeric', 'min:0'],
+            'products.*.qr_codes' => ['nullable', 'array'],
+            'products.*.qr_codes.*' => ['required', 'string', 'distinct', 'max:2048'],
         ];
     }
 
