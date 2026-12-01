@@ -47,6 +47,7 @@ class ProductEditRequest extends FormRequest
                 'max:255',
                 Rule::unique('inventory_products', 'barcode')->ignore($this->route('id')),
             ],
+            'adg_code' => [Rule::requiredIf($isSalesWarehouse), 'nullable', 'string', 'max:32', 'regex:/^[0-9]+(?:\.[0-9]+)?$/'],
             'default_purchase_price' => [
                 'required',
                 'numeric',

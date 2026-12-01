@@ -136,7 +136,7 @@ class InventoryProductQrFlowTest extends TestCase
         $request = ProductStoreRequest::create('/products', 'POST', [
             'category_id' => $categoryId, 'sub_category_id' => $categoryId,
             'measurement_unit_id' => $unitId, 'warehouse_id' => $warehouse->id,
-            'name' => ['hy' => 'Reserved QR product'], 'sku' => 'QR-RESERVED',
+            'name' => ['hy' => 'Reserved QR product'], 'sku' => 'QR-RESERVED', 'adg_code' => '47.00',
             'default_purchase_price' => 50, 'default_sale_price' => 100,
             'min_stock_alert' => 0, 'status' => true, 'quantity' => 2,
             'reserved_quantity' => 1, 'is_qr_type' => true,

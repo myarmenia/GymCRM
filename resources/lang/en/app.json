@@ -761,6 +761,11 @@
         "refundable_amount": "Refundable: :amount"
     },
     "inventory": {
+        "hdm_return": "Fiscal return",
+        "hdm_return_failed": "The fiscal return could not be completed. Check its status before retrying.",
+        "hdm_return_success": "The fiscal return was completed.",
+        "retry_hdm_return": "Retry fiscal return",
+        "adg_code": "ADG code for fiscal receipt",
         "qr_tracked_product": "Track each item with QR",
         "scan_each_unit_qr": "Scan a different QR code for every item.",
         "qr_code": "QR code",

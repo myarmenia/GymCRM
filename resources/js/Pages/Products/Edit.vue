@@ -82,6 +82,7 @@ const form = useForm({
 
     sku: props.product.sku ?? "",
     barcode: props.product.barcode ?? "",
+    adg_code: props.product.adg_code ?? "",
     default_purchase_price: props.product.default_purchase_price ?? 0,
     default_sale_price: props.product.default_sale_price ?? 0,
     min_stock_alert: props.product.min_stock_alert ?? 0,
@@ -307,6 +308,12 @@ const submit = () => {
                             <div class="text-danger">
                                 {{ form.errors.warehouse_id }}
                             </div>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">{{ t('inventory.adg_code') }}</label>
+                            <input v-model="form.adg_code" type="text" inputmode="decimal" :required="isSalesWarehouse" class="form-control" />
+                            <div class="text-danger">{{ form.errors.adg_code }}</div>
                         </div>
 
                         <div class="col-md-4 mb-3">

@@ -48,9 +48,12 @@ class HdmPrintService extends HdmBaseService
             return ['success' => false, 'message' => __('backend.membership_sales.current_hdm_cashier_missing')];
         }
 
-        $purchase->loadMissing('items.product.translations');
-        $items = $purchase->items->map(function ($line) use ($device): array {
+        $purchase->load('items.product.translations');
+        $items = $purchase->items->sortBy('id')->values()->map(function ($line) use ($device): array {
             $product = $line->product;
+            if (blank($product?->adg_code)) {
+                throw new \RuntimeException(__('backend_messages.product_hdm_adg_code_required', ['sku' => $product?->sku ?? $line->product_id]));
+            }
             $name = $product?->translations?->firstWhere('locale', 'hy')?->name
                 ?? $product?->translations?->first()?->name
                 ?? ('Product #'.$line->product_id);
@@ -60,7 +63,7 @@ class HdmPrintService extends HdmBaseService
                 'productCode' => str_pad((string) $line->product_id, 3, '0', STR_PAD_LEFT),
                 'productName' => $name,
                 'dep' => $this->deviceDepartment($device),
-                'adgCode' => '47.00',
+                'adgCode' => $product->adg_code,
                 'unit' => __('backend_messages.pcs'),
                 'additionalDiscount' => (float) $line->discount_percent,
                 'additionalDiscountType' => (float) $line->discount_percent > 0 ? 8 : 0,

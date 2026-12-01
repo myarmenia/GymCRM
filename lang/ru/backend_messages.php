@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'product_hdm_adg_code_required' => 'Перед продажей через ККМ укажите код АДГ товара :sku.',
+    'product_hdm_original_not_confirmed' => 'Перед возвратом исходная фискальная продажа должна быть подтверждена.',
+    'product_hdm_return_prepare_failed' => 'Возврат записан, но фискальный чек не подготовлен. Повторите из истории продаж.',
     'sale_contract_revision_queued' => 'Создаётся новая версия договора.',
     'sale_contract_created' => 'Договор создан.',
     'accounting_type' => 'Тип учёта',
