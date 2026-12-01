@@ -728,6 +728,11 @@
         "refundable_amount": "Վերադարձի ենթակա՝ :amount"
     },
     "inventory": {
+        "qr_tracked_product": "Ապրանքը հաշվառել QR կոդերով",
+        "scan_each_unit_qr": "Յուրաքանչյուր հատի համար սկանավորեք տարբեր QR կոդ։",
+        "qr_code": "QR կոդ",
+        "scan_qr_for_sale": "Սկանավորեք վաճառվող ապրանքների QR կոդերը",
+        "scan_qr_for_consumption": "Սկանավորեք ծախսագրվող ապրանքների QR կոդերը",
         "add_new_warehouse": "+ Ավելացնել նոր պահեստ",
         "id_product_sku_or_customer": "ID, ապրանք, SKU կամ հաճախորդ",
         "no_sku": "SKU չկա",

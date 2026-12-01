@@ -10,10 +10,12 @@ use App\Interfaces\PurchaseItem\PurchaseItemInterface;
 use App\Interfaces\Warehouses\WarehouseInterface;
 use App\Interfaces\WarehouseStock\WarehouseStockInterface;
 use App\Models\PaymentMethod;
+use App\Models\InventoryProduct;
 use App\Models\Purchase;
 use App\Models\PurchaseRefund;
 use App\Repositories\CategoryTranslations\CategoryTranslationsRepository;
 use App\Services\Finance\FinancialLedgerService;
+use App\Services\Products\ProductQrService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,6 +33,7 @@ class PurchaseService
         protected PurchaseInterface $purchaseRepository,
         protected PurchaseItemInterface $purchaseItemRepository,
         protected FinancialLedgerService $financialLedgerService,
+        protected ProductQrService $productQrService,
     ) {}
 
     public function getIndexData(Request $request, string $locale, int $gymId): array
@@ -149,6 +152,7 @@ class PurchaseService
                     return [
                         'id' => $item->id,
                         'product_id' => $item->product_id,
+                        'is_qr_type' => (bool) $item->product?->is_qr_type,
                         'product_name' => $item->product?->translations?->first()?->name
                             ?? $item->product?->name
                             ?? '-',
@@ -223,7 +227,7 @@ class PurchaseService
         return $category->load('translations');
     }
 
-    public function sell(array $validated, int $gymId, int $userId): void
+    public function sell(array $validated, int $gymId, int $userId): \App\Models\Purchase
     {
         $cashierWarehouse = $this->warehouseRepository->getCashierWarehouseByGymId($gymId);
 
@@ -233,7 +237,7 @@ class PurchaseService
             ]);
         }
 
-        DB::transaction(function () use ($validated, $gymId, $userId, $cashierWarehouse) {
+        return DB::transaction(function () use ($validated, $gymId, $userId, $cashierWarehouse) {
             $paymentMethod = PaymentMethod::query()
                 ->with('cardTypes')
                 ->whereKey($validated['payment_method_id'])
@@ -292,6 +296,9 @@ class PurchaseService
                 }
 
                 $quantity = (float) $item['quantity'];
+                if ($product->is_qr_type && ($quantity !== floor($quantity) || $quantity < 1)) {
+                    throw ValidationException::withMessages(['qr_codes' => 'QR products must be sold in whole units.']);
+                }
 
                 if ($quantity > (float) $warehouseStock->quantity) {
                     throw ValidationException::withMessages([
@@ -313,6 +320,7 @@ class PurchaseService
                     'discount_percent' => $discountPercent,
                     'discount_amount' => $itemDiscountAmount,
                     'final_price' => $itemFinalPrice,
+                    'qr_codes' => $item['qr_codes'] ?? [],
                 ];
 
                 $this->warehouseStockRepository->updateQuantity(
@@ -358,12 +366,13 @@ class PurchaseService
                 'cash_received' => $cashReceived,
                 'change_amount' => $changeAmount,
                 'status' => 'completed',
+                'is_hdm' => (bool) ($validated['is_hdm'] ?? false),
                 'payment_method_id' => $paymentMethod->id,
                 'card_type_id' => $cardTypeId,
             ]);
 
             foreach ($purchaseItems as $purchaseItem) {
-                $this->purchaseItemRepository->create([
+                $purchaseItemModel = $this->purchaseItemRepository->create([
                     'purchase_id' => $purchase->id,
                     'purchase_token' => $purchaseToken,
                     'product_id' => $purchaseItem['product_id'],
@@ -373,9 +382,18 @@ class PurchaseService
                     'discount_amount' => $purchaseItem['discount_amount'],
                     'final_price' => $purchaseItem['final_price'],
                 ]);
+                $this->productQrService->claim(
+                    InventoryProduct::query()->findOrFail($purchaseItem['product_id']),
+                    (int) $purchaseItem['quantity'],
+                    $purchaseItem['qr_codes'],
+                    'sold',
+                    $purchaseItemModel->uuid,
+                    $cashierWarehouse->id,
+                );
             }
 
             $this->financialLedgerService->recordProductSale($purchase);
+            return $purchase;
         });
     }
 
@@ -459,6 +477,7 @@ class PurchaseService
                     'purchase_item' => $purchaseItem,
                     'quantity' => $quantity,
                     'amount' => $amount,
+                    'qr_codes' => $input['qr_codes'] ?? [],
                 ];
                 $refundAmount += $amount;
             }
@@ -481,6 +500,12 @@ class PurchaseService
 
             foreach ($calculatedItems as $calculatedItem) {
                 $purchaseItem = $calculatedItem['purchase_item'];
+                $this->productQrService->releaseSold(
+                    InventoryProduct::query()->findOrFail($purchaseItem->product_id),
+                    $purchaseItem->uuid,
+                    $calculatedItem['quantity'],
+                    $calculatedItem['qr_codes'],
+                );
                 $refund->items()->create([
                     'purchase_item_id' => $purchaseItem->id,
                     'quantity' => $calculatedItem['quantity'],

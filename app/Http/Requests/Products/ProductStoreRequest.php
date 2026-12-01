@@ -75,6 +75,9 @@ class ProductStoreRequest extends FormRequest
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
 
             'status' => ['required', 'boolean'],
+            'is_qr_type' => ['required', 'boolean'],
+            'qr_codes' => [Rule::requiredIf($isSalesWarehouse && $this->boolean('is_qr_type')), 'array'],
+            'qr_codes.*' => ['required', 'string', 'max:2048', 'distinct'],
 
             'quantity' => [
                 'required',
@@ -82,9 +85,41 @@ class ProductStoreRequest extends FormRequest
                 'min:0',
                 'regex:/^[0-9]+$/'
             ],
-            'reserved_quantity' => ['nullable', 'integer', 'min:0', 'regex:/^[0-9]+$/'],
+            'reserved_quantity' => ['nullable', 'integer', 'min:0', 'lte:quantity', 'regex:/^[0-9]+$/'],
             'average_cost' => ['nullable', 'numeric', 'min:0'],
         ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator): void {
+            $warehouseIsCashier = Warehouse::query()
+                ->whereKey($this->input('warehouse_id'))
+                ->where('gym_id', $this->user()?->gym_id)
+                ->where('type', 'cashier')
+                ->exists();
+            if (! $warehouseIsCashier && $this->boolean('is_qr_type')) {
+                $validator->errors()->add('is_qr_type', 'QR tracking is available only in a sales warehouse.');
+            }
+            if (! $this->boolean('is_qr_type')) {
+                return;
+            }
+            if ((int) $this->input('quantity') < 1) {
+                $validator->errors()->add('quantity', 'QR products need a positive quantity.');
+            }
+            $codes = $this->input('qr_codes', []);
+            if (! is_array($codes) || count($codes) !== (int) $this->input('quantity')) {
+                $validator->errors()->add('qr_codes', 'Scan one QR code for each item in the quantity.');
+            }
+            foreach ((array) $codes as $code) {
+                if (\App\Models\InventoryProductQrCode::query()
+                    ->where('code_hash', hash('sha256', trim((string) $code)))
+                    ->exists()) {
+                    $validator->errors()->add('qr_codes', 'A scanned QR code is already registered.');
+                    break;
+                }
+            }
+        });
     }
 
     public function messages(): array

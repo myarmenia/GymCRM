@@ -8,6 +8,91 @@ use Illuminate\Support\Facades\Log;
 
 class HdmPrintService extends HdmBaseService
 {
+    public function preparePurchasePrintData(\App\Models\Purchase $purchase, bool $processedExternally = false): array
+    {
+        if ($purchase->is_hdm !== true) {
+            return ['success' => true, 'need_print' => false];
+        }
+
+        try {
+            return $this->buildPurchasePrintData($purchase, $processedExternally);
+        } catch (\Throwable $exception) {
+            Log::error('HDM: Failed to prepare purchase receipt.', [
+                'purchase_id' => $purchase->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return ['success' => false, 'message' => 'Failed to prepare HDM receipt: '.$exception->getMessage()];
+        }
+    }
+
+    private function buildPurchasePrintData(\App\Models\Purchase $purchase, bool $processedExternally): array
+    {
+        $existing = \App\Models\HdmOperation::query()
+            ->where('operationable_type', \App\Models\Purchase::class)
+            ->where('operationable_id', $purchase->id)
+            ->where('transaction_type', 'sale')
+            ->first();
+        if ($existing) {
+            return ['success' => false, 'message' => 'The fiscal receipt has already been prepared.'];
+        }
+
+        $external = $processedExternally || $this->isExternalProcessing();
+        $device = $external ? null : $this->getDevice((int) $purchase->gym_id, 'reception');
+        if (! $external && ! $device) {
+            return ['success' => false, 'message' => 'Active HDM device was not found for the gym.'];
+        }
+        $cashier = $external ? null : $this->getCashier($device->id, $purchase->user_id);
+        if (! $external && ! $cashier) {
+            return ['success' => false, 'message' => 'Active HDM cashier was not found.'];
+        }
+
+        $purchase->loadMissing('items.product.translations');
+        $items = $purchase->items->map(function ($line) use ($device): array {
+            $product = $line->product;
+            $name = $product?->translations?->firstWhere('locale', 'hy')?->name
+                ?? $product?->translations?->first()?->name
+                ?? ('Product #'.$line->product_id);
+            return [
+                'qty' => (float) $line->quantity,
+                'price' => round((float) $line->unit_price, 2),
+                'productCode' => str_pad((string) $line->product_id, 3, '0', STR_PAD_LEFT),
+                'productName' => $name,
+                'dep' => $this->deviceDepartment($device),
+                'adgCode' => '47.00',
+                'unit' => __('backend_messages.pcs'),
+                'additionalDiscount' => (float) $line->discount_percent,
+                'additionalDiscountType' => (float) $line->discount_percent > 0 ? 8 : 0,
+                'discount' => 0,
+                'discountType' => 0,
+            ];
+        })->all();
+
+        $receiptData = $this->buildReceiptData($items, (float) $purchase->total, $purchase->payment_method_id);
+        $paymentType = $this->getPaymentType($purchase->payment_method_id);
+        $operation = $this->createOperation(
+            deviceId: $device?->id,
+            cashierId: $cashier?->id,
+            userId: (int) $purchase->user_id,
+            operationableType: \App\Models\Purchase::class,
+            operationableId: $purchase->id,
+            transactionType: 'sale',
+            cashierNumber: $cashier?->login,
+            payments: [['method' => $paymentType === 'cash' ? 'cash' : 'card', 'amount' => (float) $purchase->total]],
+            request: $receiptData,
+            status: $external ? 'external' : 'pending',
+        );
+
+        if ($external) {
+            return ['success' => true, 'need_print' => false, 'operation_id' => $operation->id];
+        }
+
+        return $this->formatResponse($operation, $device, $cashier, $receiptData, [
+            'id' => $purchase->id,
+            'number' => $purchase->id,
+            'total' => (float) $purchase->total,
+        ]);
+    }
     public function preparePrintData($entity, bool $processedExternally = false): array
     {
         try {

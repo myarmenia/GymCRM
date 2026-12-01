@@ -728,6 +728,11 @@
         "refundable_amount": "Refundable: :amount"
     },
     "inventory": {
+        "qr_tracked_product": "Track each item with QR",
+        "scan_each_unit_qr": "Scan a different QR code for every item.",
+        "qr_code": "QR code",
+        "scan_qr_for_sale": "Scan QR codes for this sale",
+        "scan_qr_for_consumption": "Scan QR codes for consumption",
         "add_new_warehouse": "+ Add new warehouse",
         "id_product_sku_or_customer": "ID, product, SKU, or customer",
         "no_sku": "No SKU",

@@ -75,7 +75,7 @@ class ProductEditRequest extends FormRequest
                 'min:0',
                 'regex:/^[0-9]+$/'
             ],
-            'reserved_quantity' => ['nullable', 'integer', 'min:0', 'regex:/^[0-9]+$/'],
+            'reserved_quantity' => ['nullable', 'integer', 'min:0', 'lte:quantity', 'regex:/^[0-9]+$/'],
             'average_cost' => ['nullable', 'numeric', 'min:0'],
         ];
     }

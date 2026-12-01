@@ -728,6 +728,11 @@
         "refundable_amount": "Доступно к возврату: :amount"
     },
     "inventory": {
+        "qr_tracked_product": "Учитывать каждый товар по QR",
+        "scan_each_unit_qr": "Отсканируйте отдельный QR-код для каждой единицы.",
+        "qr_code": "QR-код",
+        "scan_qr_for_sale": "Сканируйте QR-коды для продажи",
+        "scan_qr_for_consumption": "Сканируйте QR-коды для списания",
         "add_new_warehouse": "+ Добавить новый склад",
         "id_product_sku_or_customer": "ID, товар, SKU или клиент",
         "no_sku": "Нет SKU",

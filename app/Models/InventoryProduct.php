@@ -22,6 +22,7 @@ class InventoryProduct extends Model
         'min_stock_alert',
         'image',
         'status',
+        'is_qr_type',
     ];
 
     protected $casts = [
@@ -29,6 +30,7 @@ class InventoryProduct extends Model
         'default_sale_price' => 'float',
         'min_stock_alert' => 'float',
         'status' => 'boolean',
+        'is_qr_type' => 'boolean',
     ];
 
     public function translations()
@@ -63,6 +65,11 @@ class InventoryProduct extends Model
     public function warehouseStocks()
     {
         return $this->hasMany(WarehouseStock::class, 'inventory_product_id');
+    }
+
+    public function qrCodes()
+    {
+        return $this->hasMany(InventoryProductQrCode::class, 'inventory_product_id');
     }
 
     public function consumptions()

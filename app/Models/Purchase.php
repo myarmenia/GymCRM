@@ -28,10 +28,13 @@ class Purchase extends Model
         'cash_received',
         'change_amount',
         'status',
+        'is_hdm',
         'sync_origin',
         'payment_method_id',
         'card_type_id',
     ];
+
+    protected $casts = ['is_hdm' => 'boolean'];
 
     public function items()
     {

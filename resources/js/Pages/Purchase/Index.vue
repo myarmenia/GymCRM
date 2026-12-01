@@ -2,7 +2,9 @@
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { Head, router, usePage } from "@inertiajs/vue3";
-import { computed, ref, watch } from "vue";
+import axios from "axios";
+import { printHdmReceipt } from "@/composables/useHdmPrint";
+import { computed, nextTick, ref, watch } from "vue";
 import AppLayout from "@/Layouts/Index.vue";
 import Pagination from "@/Components/Pagination.vue";
 
@@ -31,6 +33,10 @@ const props = defineProps({
         type: [Array, Object],
         default: () => [],
     },
+    gateway: {
+        type: Object,
+        default: () => ({}),
+    },
 });
 
 const page = usePage();
@@ -55,6 +61,8 @@ const paymentMethodId = ref(
 const errors = ref("");
 const success = ref("");
 const isSubmitting = ref(false);
+const isHdm = ref(false);
+const hdmProcessedExternally = ref(false);
 
 const name = ref(props.filters?.name ?? "");
 const categoryId = ref(props.filters?.category_id ?? "");
@@ -297,6 +305,8 @@ const resetOrderState = ({ clearSuccess = true } = {}) => {
     discountPercent.value = 0;
     cashReceived.value = "";
     cardTypeId.value = "";
+    isHdm.value = false;
+    hdmProcessedExternally.value = false;
     paymentMethodId.value =
         localPaymentMethods.value.find((method) => method.slug === "cash")
             ?.id ?? "";
@@ -333,6 +343,23 @@ const validateQuantity = (item, showLimitError = true) => {
     }
 
     item.quantity = quantity;
+    syncQrInputs(item);
+};
+
+const syncQrInputs = (item) => {
+    if (item.isQrType) {
+        const count = Math.max(0, Math.trunc(Number(item.quantity) || 0));
+        item.qr_codes = Array.from({ length: count }, (_, index) => item.qr_codes[index] ?? "");
+        nextTick(() => document.querySelector(`[data-sale-qr="${item.productId}-${item.qr_codes.findIndex((code) => !String(code).trim())}"]`)?.focus());
+    }
+};
+
+const focusNextQr = (item, index) => {
+    if (!String(item.qr_codes[index] ?? "").trim()) return;
+    nextTick(() => {
+        const next = document.querySelector(`[data-sale-qr="${item.productId}-${index + 1}"]`);
+        next?.focus();
+    });
 };
 
 const addToCart = (product) => {
@@ -358,6 +385,7 @@ const addToCart = (product) => {
         }
 
         existingItem.quantity += 1;
+        syncQrInputs(existingItem);
         return;
     }
 
@@ -367,9 +395,14 @@ const addToCart = (product) => {
         image: getProductImage(product),
         price: getSalePrice(product),
         quantity: 1,
+        isQrType: Boolean(product?.is_qr_type),
+        qr_codes: product?.is_qr_type ? [""] : [],
         availableQuantity,
         sku: product?.sku ?? "",
     });
+    if (product?.is_qr_type) {
+        nextTick(() => document.querySelector(`[data-sale-qr="${product.id}-0"]`)?.focus());
+    }
 };
 
 const increaseQuantity = (item) => {
@@ -380,10 +413,12 @@ const increaseQuantity = (item) => {
 
     errors.value = "";
     item.quantity += 1;
+    syncQrInputs(item);
 };
 
 const decreaseQuantity = (item) => {
     item.quantity = Math.max(Number(item.quantity) - 1, 1);
+    syncQrInputs(item);
     errors.value = "";
 };
 
@@ -485,7 +520,7 @@ const getFirstServerError = (serverErrors) => {
     return "";
 };
 
-const finishSale = () => {
+const finishSale = async () => {
     clearMessages();
 
     if (!cart.value.length) {
@@ -508,16 +543,29 @@ const finishSale = () => {
         return;
     }
 
+    for (const item of cart.value.filter((entry) => entry.isQrType)) {
+        const codes = item.qr_codes.map((code) => String(code).trim());
+        if (codes.length !== Number(item.quantity) || codes.some((code) => !code) || new Set(codes).size !== codes.length) {
+            setError(t('inventory.scan_each_unit_qr'));
+            return;
+        }
+    }
+
     const soldItems = cart.value.map((item) => ({
         product_id: item.productId,
         quantity: Number(item.quantity),
         price: Number(item.price),
         total: getCartItemTotal(item),
+        qr_codes: item.isQrType ? item.qr_codes.map((code) => String(code).trim()) : [],
     }));
 
-    router.post(
-        route("purchase.sell", { locale: currentLocale }),
-        {
+    isSubmitting.value = true;
+    try {
+        const response = await axios.post(
+            route("purchase.sell", { locale: currentLocale }),
+            {
+            is_hdm: isHdm.value,
+            hdm_processed_externally: isHdm.value && hdmProcessedExternally.value,
             person_id: selectedPersonId.value || null,
             payment_method_id: paymentMethodId.value,
             card_type_id: cardTypeId.value || null,
@@ -531,32 +579,27 @@ const finishSale = () => {
             change_amount:
                 isCashPayment.value ? changeAmount.value : 0,
             items: soldItems,
-        },
-        {
-            preserveScroll: true,
-            onStart: () => {
-                isSubmitting.value = true;
             },
-            onSuccess: () => {
-                clearCart({ clearSuccess: false });
-                success.value = t('inventory.sale_completed_successfully');
-
-                router.reload({
-                    only: ["products"],
-                    preserveScroll: true,
-                    preserveState: true,
-                });
-            },
-            onError: (serverErrors) => {
-                errors.value =
-                    getFirstServerError(serverErrors) ||
-                    t('inventory.could_not_complete_the_sale');
-            },
-            onFinish: () => {
-                isSubmitting.value = false;
-            },
-        },
-    );
+        );
+        let message = t('inventory.sale_completed_successfully');
+        if (response.data.need_print && response.data.print_data) {
+            const printed = await printHdmReceipt(response.data.print_data, props.gateway, currentLocale);
+            if (!printed.success) {
+                message += " " + printed.message;
+            }
+        } else if (response.data.print_error) {
+            message += " " + response.data.print_error.message;
+        }
+        clearCart({ clearSuccess: false });
+        success.value = message;
+        router.reload({ only: ["products"], preserveScroll: true, preserveState: true });
+    } catch (error) {
+        errors.value = getFirstServerError(error.response?.data?.errors)
+            || error.response?.data?.message
+            || t('inventory.could_not_complete_the_sale');
+    } finally {
+        isSubmitting.value = false;
+    }
 };
 </script>
 
@@ -970,6 +1013,20 @@ const finishSale = () => {
                                                     <div class="cart-item-total mt-2">
                                                         {{ t('inventory.total_amount', { amount: formatMoney(getCartItemTotal(item)) }) }}
                                                     </div>
+                                                    <div v-if="item.isQrType" class="mt-2">
+                                                        <div class="small fw-semibold mb-1">{{ t('inventory.scan_qr_for_sale') }}</div>
+                                                        <input
+                                                            v-for="(_, qrIndex) in item.qr_codes"
+                                                            :key="qrIndex"
+                                                            v-model="item.qr_codes[qrIndex]"
+                                                            :data-sale-qr="`${item.productId}-${qrIndex}`"
+                                                            class="form-control form-control-sm mb-1"
+                                                            :placeholder="`${t('inventory.qr_code')} ${qrIndex + 1}`"
+                                                            autocomplete="off"
+                                                            @keydown.enter.prevent="focusNextQr(item, qrIndex)"
+                                                            @change="focusNextQr(item, qrIndex)"
+                                                        />
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -1104,6 +1161,15 @@ const finishSale = () => {
                                                 <i class="icon-base ti tabler-info-circle"></i>
                                                 <span>{{ t('inventory.for_a_non_cash_payment_you_do_not_need_to_enter_a_cash_amount') }}</span>
                                             </div>
+
+                                            <label class="form-check mb-3">
+                                                <input v-model="isHdm" type="checkbox" class="form-check-input" />
+                                                <span class="form-check-label">{{ t('sales.fiscal_receipt_3') }}</span>
+                                            </label>
+                                            <label v-if="isHdm" class="form-check mb-3 ms-3">
+                                                <input v-model="hdmProcessedExternally" type="checkbox" class="form-check-input" />
+                                                <span class="form-check-label">{{ t('sales.payment_already_fiscalized_externally') }}</span>
+                                            </label>
 
                                             <div class="d-grid gap-2">
                                                 <button
