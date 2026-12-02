@@ -186,11 +186,16 @@ const statusClass = status => ({
 const formatDate = value => value ? String(value).slice(0, 10) : '-'
 
 const hdmReceipts = sale => (sale.payments ?? [])
-    .flatMap(payment => (payment.hdm_operations ?? []).map(receipt => ({
-        ...receipt,
-        manuallyConfirmed: receipt.transaction_type === 'sale' && payment.card_payment_manually_confirmed,
-    })))
+    .flatMap(payment => payment.hdm_operations ?? [])
     .sort((first, second) => second.id - first.id)
+const manualCardResults = sale => (sale.payments ?? []).filter(payment => (
+    payment.card_payment_manually_confirmed || payment.card_payment_manually_cancelled || payment.card_payment_refunded_externally
+)).map(payment => ({
+    id: payment.id,
+    label: payment.card_payment_refunded_externally ? 'card_payment_refunded_externally'
+        : payment.card_payment_manually_cancelled ? 'card_payment_manually_cancelled' : 'card_payment_manually_confirmed',
+    badge: payment.card_payment_manually_cancelled ? 'bg-label-secondary' : 'bg-label-success',
+}))
 const hdmStatusLabel = status => ({
     success: t('sales.hdm_receipt_success'),
     failed: t('sales.hdm_receipt_failed'),
@@ -434,9 +439,9 @@ const resetFilters = () => {
                                                 {{ hdmStatusLabel(receipt.status) }}
                                             </span>
                                         </div>
-                                        <span v-if="receipt.manuallyConfirmed" class="badge bg-label-success text-wrap mt-1">
-                                            {{ t('sales.card_payment_manually_confirmed') }}
-                                        </span>
+                                    </div>
+                                    <div v-for="result in manualCardResults(sale)" :key="`manual-${result.id}`" class="mt-1">
+                                        <span class="badge text-wrap" :class="result.badge">#{{ result.id }} {{ t(`sales.${result.label}`) }}</span>
                                     </div>
                                     <span
                                         v-if="!hdmReceipts(sale).length"
