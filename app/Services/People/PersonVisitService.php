@@ -3,6 +3,7 @@
 namespace App\Services\People;
 
 use App\Models\AttendanceSheet;
+use App\Models\GymPerson;
 use App\Models\Person;
 use App\Models\PersonMembership;
 use App\Models\TrainerCommission;
@@ -112,6 +113,11 @@ class PersonVisitService
                 }
 
                 $membership = $this->entryMembership($person, $user, $membershipId, $now);
+                $gymLink = GymPerson::where('person_id', $person->id)->where('gym_id', $membership->gym_id)->lockForUpdate()->first();
+                if (! $gymLink || $gymLink->is_blocked) {
+                    throw ValidationException::withMessages(['membership_id' => 'This customer cannot enter this gym.']);
+                }
+                $person->forGym((int) $membership->gym_id);
 
                 if ($this->personAlreadyEnteredOnSelectedDate($person, $membership, $now)) {
                     throw ValidationException::withMessages([

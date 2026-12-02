@@ -6,6 +6,7 @@ use App\Models\ContactNote;
 use App\Models\ContactProfile;
 use App\Models\Person;
 use App\Models\User;
+use App\Rules\PersonPhone;
 use App\Services\MembershipSales\ContactNoteOwnershipService;
 use App\Services\MembershipSales\ContactNotePhone;
 use App\Services\MembershipSales\ContactProfileService;
@@ -167,15 +168,14 @@ class ContactNoteController extends Controller
     public function lookup(Request $request): JsonResponse
     {
         abort_unless($request->user()->hasAnyRole(['manager', 'sales_manager', 'super_admin', 'admin']), 403);
-        $data = $request->validate(['phone' => ['required', 'string', 'max:50']]);
+        $data = $request->validate(['phone' => ['required', 'string', 'max:50', new PersonPhone]]);
         $gymId = (int) $request->user()->gym_id;
         $phone = $data['phone'];
         $profile = $this->profiles->forPhone($gymId, $phone);
         $variants = ContactNotePhone::variants($phone);
         $person = $variants === [] ? null : Person::query()
-            ->whereHas('gyms', fn ($query) => $query->where('gyms.id', $gymId))
             ->whereIn(DB::raw(ContactNotePhone::normalizedSql('phone')), $variants)
-            ->first(['id', 'phone']);
+            ->first();
 
         return response()->json([
             'profile' => $profile ? [
@@ -183,6 +183,8 @@ class ContactNoteController extends Controller
                 'birth_date' => $profile->birth_date?->format('Y-m-d'),
             ] : null,
             'existing_person_id' => $person?->id,
+            'already_linked' => $person?->gyms()->where('gyms.id', $gymId)->exists() ?? false,
+            'person' => $person?->only(['name', 'surname', 'phone', 'email', 'birth_date', 'gender', 'passport_series', 'passport_issued_by', 'passport_issued_at', 'address']),
         ]);
     }
 

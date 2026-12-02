@@ -70,7 +70,14 @@ const lookupPhone = async () => {
         const { data } = await axios.get(route('contact-notes.lookup', { locale: currentLocale.value }), { params: { phone } });
         if (sequence !== lookupSequence || phone !== form.phone.trim()) return;
         phoneLookup.value = data;
-        if (data.existing_person_id || !data.profile) return;
+        if (data.person) {
+            for (const field of [...contactFields, 'passport_series', 'passport_issued_by', 'passport_issued_at', 'address']) {
+                form[field] = data.person[field] ?? '';
+                autoFilled.value[field] = form[field];
+            }
+            return;
+        }
+        if (!data.profile) return;
         for (const field of contactFields) {
             if (!form[field] && data.profile[field]) {
                 form[field] = data.profile[field];
@@ -93,6 +100,7 @@ const handleImageUpload = (event) => {
 };
 
 const submit = () => {
+    if (phoneLookup.value?.already_linked) return;
     form.clearErrors('entry_code_id', 'entry_code_token');
 
     if (form.entry_code_mode === 'existing' && !form.entry_code_id) {
@@ -240,10 +248,11 @@ const submit = () => {
                         <InputLabel for="phone" class="form-label" :value="t('phone_number')" />
                         <TextInput id="phone" type="text" class="form-control" v-model="form.phone" placeholder="+374 58 79 98 94" @input="onPhoneInput" @blur="lookupPhone" />
                         <InputError :message="form.errors.phone" />
-                        <div v-if="phoneLookup?.existing_person_id" class="alert alert-warning mt-2">
+                        <div v-if="phoneLookup?.already_linked" class="alert alert-warning mt-2">
                             {{ t('person_with_this_phone_number_already_exists') }}
                             <a :href="route('person.profile', { locale: currentLocale, id: phoneLookup.existing_person_id })">{{ t('view_profile') }}</a>
                         </div>
+                        <div v-else-if="phoneLookup?.existing_person_id" class="alert alert-info mt-2">{{ t('attach_existing_person') }}</div>
                         <div v-else-if="phoneLookup?.profile" class="form-text">{{ t('contact_profile_loaded') }}</div>
                     </div>
 

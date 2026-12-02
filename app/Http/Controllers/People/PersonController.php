@@ -112,7 +112,7 @@ class PersonController extends Controller
         $this->authorizePersonCreation();
 
         $this->personService->store(PersonDTO::fromArray([
-            ...$request->all(),
+            ...$request->validated(),
             'image' => $request->file('image'),
         ]));
 
@@ -179,10 +179,11 @@ class PersonController extends Controller
         if ($authUser->hasAnyRole(['sales_manager', 'super_admin','admin'])) {
             $gymId = $authUser->gym_id;
         } else {
-            $gymId = $person->gyms->first()?->id;
+            $gymId = $authUser->gym_id;
         }
 
-        $selectedEntryCodeId = $person->entryPermissions()->first()?->entry_code_id ?? null;
+        $person->forGym((int) $gymId);
+        $selectedEntryCodeId = $person->entryPermissions()->whereHas('entryCode', fn ($query) => $query->where('gym_id', $gymId))->first()?->entry_code_id;
         $entryCodes =$this->entryCodeService->getByGymId($gymId , currentId: $selectedEntryCodeId);
 
         return Inertia::render('People/Edit', [
@@ -244,7 +245,15 @@ class PersonController extends Controller
         }
 
         $person = $this->personService->update($id, PersonDTO::fromArray([
-            ...$request->all(),
+            ...$person->only([
+                'name', 'surname', 'email', 'phone', 'birth_date', 'gender',
+                'passport_series', 'passport_issued_by', 'passport_issued_at', 'address',
+            ]),
+            'type' => $person->type,
+            'entry_code_id' => $person->entryPermissions()
+                ->whereHas('entryCode', fn ($query) => $query->where('gym_id', $authUser->gym_id))
+                ->orderByDesc('status')->latest('id')->value('entry_code_id'),
+            ...$request->validated(),
             'image' => $request->file('image') ?? $person->image,
         ]));
         return redirect()->route('person.list', ['locale' => app()->getLocale()])
@@ -266,9 +275,7 @@ class PersonController extends Controller
             }
         }
 
-        if (! $person->is_blocked) {
-            $person->update(['is_blocked' => true]);
-        }
+        $this->personService->block((int) $id);
 
         return back();
     }

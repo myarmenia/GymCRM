@@ -191,6 +191,6 @@ const submit = () => {
             </form>
         </div>
 
-        <DocumentsUploader :ownerType="'person'" :ownerId="props.person.id" />
+        <DocumentsUploader :ownerType="'person'" :ownerId="props.person.id" :gym-id="props.initialGymId" />
     </Index>
 </template>

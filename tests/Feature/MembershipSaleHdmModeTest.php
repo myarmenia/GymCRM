@@ -9,6 +9,7 @@ use App\Models\HdmCashier;
 use App\Models\HdmConfig;
 use App\Models\HdmOperation;
 use App\Models\Gym;
+use App\Models\Person;
 use App\Models\GymSetting;
 use App\Models\SaleContract;
 use App\Models\MembershipPlanPayment;
@@ -82,12 +83,7 @@ class MembershipSaleHdmModeTest extends TestCase
 
         $user = User::findOrFail($this->ids['userId']);
         $user->removeRole('owner');
-        DB::table('gym_person')->insert([
-            'gym_id' => $this->ids['gymId'],
-            'person_id' => $this->ids['personId'],
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        Person::findOrFail($this->ids['personId'])->gyms()->attach($this->ids['gymId']);
         $this->actingAs($user->fresh());
         $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
             ->component('MembershipSales/Create')
@@ -98,12 +94,7 @@ class MembershipSaleHdmModeTest extends TestCase
     {
         $user = User::findOrFail($this->ids['userId']);
         $user->removeRole('owner');
-        DB::table('gym_person')->insert([
-            'gym_id' => $this->ids['gymId'],
-            'person_id' => $this->ids['personId'],
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        Person::findOrFail($this->ids['personId'])->gyms()->attach($this->ids['gymId']);
         $this->actingAs($user->fresh());
 
         $url = route('membership_sale.store', ['locale' => 'hy', 'person' => $this->ids['personId']]);

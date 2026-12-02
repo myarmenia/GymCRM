@@ -9,6 +9,7 @@ use App\Interfaces\Turnstile\CheckEntryCodeInterface;
 use App\Interfaces\Turnstile\ClientIdFromTurnstileInterface;
 use App\Models\AttendanceSheet;
 use App\Models\Gym;
+use App\Models\GymPerson;
 use App\Models\GymSetting;
 use App\Models\Person;
 use App\Models\PersonMembership;
@@ -147,7 +148,7 @@ class EntryExitSystemService
             return $this->deniedResponse('denied', $reason, $displayOwnerType, $action);
         }
 
-        if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
+        if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt, $clientId)) {
             return $this->duplicateEntryResponse($owner, $action, $clientId, $entryCode, $detectedAt, [
                 'mac' => $data->mac ?? null,
                 'scan_type' => $data->type ?? null,
@@ -216,9 +217,13 @@ class EntryExitSystemService
             &$duplicateEntry,
         ): ?AttendanceSheet {
             if ($owner instanceof Person) {
-                $owner = Person::query()->lockForUpdate()->findOrFail($owner->id);
+                $owner = Person::query()->lockForUpdate()->findOrFail($owner->id)->forGym($clientId);
+                $gymLink = GymPerson::where('person_id', $owner->id)->where('gym_id', $clientId)->lockForUpdate()->first();
+                if (! $gymLink || ($action === 'entry' && $gymLink->is_blocked)) {
+                    throw ValidationException::withMessages(['membership_ids' => 'This customer cannot enter this gym.']);
+                }
 
-                if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
+                if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt, $clientId)) {
                     $duplicateEntry = true;
 
                     return null;
@@ -421,7 +426,7 @@ class EntryExitSystemService
             return $this->deniedResponse('denied', $reason, $displayOwnerType, $action);
         }
 
-        if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
+        if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt, $clientId)) {
             return $this->duplicateEntryResponse($owner, $action, $clientId, $entryCode, $detectedAt, [
                 'scan_type' => 'rfId',
                 'manual_scan' => true,
@@ -488,9 +493,13 @@ class EntryExitSystemService
             &$duplicateEntry,
         ): ?AttendanceSheet {
             if ($owner instanceof Person) {
-                $owner = Person::query()->lockForUpdate()->findOrFail($owner->id);
+                $owner = Person::query()->lockForUpdate()->findOrFail($owner->id)->forGym($clientId);
+                $gymLink = GymPerson::where('person_id', $owner->id)->where('gym_id', $clientId)->lockForUpdate()->first();
+                if (! $gymLink || ($action === 'entry' && $gymLink->is_blocked)) {
+                    throw ValidationException::withMessages(['membership_ids' => 'This customer cannot enter this gym.']);
+                }
 
-                if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
+                if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt, $clientId)) {
                     $duplicateEntry = true;
 
                     return null;
@@ -704,13 +713,12 @@ class EntryExitSystemService
         if (
             $owner instanceof Person &&
             (
-                $owner->gyms()->where('gyms.id', $clientId)->exists() ||
-                $owner->memberships()->where('gym_id', $clientId)->exists()
+                $owner->gyms()->where('gyms.id', $clientId)->exists()
             )
         ) {
             return [
                 'owner_type' => 'person',
-                'owner' => $owner,
+                'owner' => $owner->forGym($clientId),
                 'entry_code' => $check->result,
             ];
         }
@@ -758,7 +766,11 @@ class EntryExitSystemService
 
             // Every entry flow locks the person before memberships. This keeps the
             // daily-entry check atomic and avoids a lock-order conflict with manual entry.
-            $person = Person::query()->lockForUpdate()->findOrFail($guestId ?: $firstMembership->person_id);
+            $person = Person::query()->lockForUpdate()->findOrFail($guestId ?: $firstMembership->person_id)->forGym((int) $firstMembership->gym_id);
+            $gymLink = GymPerson::where('person_id', $person->id)->where('gym_id', $firstMembership->gym_id)->lockForUpdate()->first();
+            if (! $gymLink || $gymLink->is_blocked) {
+                throw ValidationException::withMessages(['membership_ids' => 'This customer cannot enter this gym.']);
+            }
 
             $memberships = PersonMembership::query()
                 ->with(['person', 'membershipPlan.translations', 'membershipPlan.MembershipCategory.translations'])
@@ -796,7 +808,7 @@ class EntryExitSystemService
                 }
             }
 
-            if ($this->isDuplicatePersonEntryOnDetectedDate($person, 'entry', $detectedAt)) {
+            if ($this->isDuplicatePersonEntryOnDetectedDate($person, 'entry', $detectedAt, (int) $firstMembership->gym_id)) {
                 throw ValidationException::withMessages([
                     'membership_ids' => 'This person already has an entry recorded for this day.',
                 ]);
@@ -862,7 +874,7 @@ class EntryExitSystemService
         return $lastAttendance?->direction === 'entry' ? 'exit' : 'entry';
     }
 
-    private function isDuplicatePersonEntryOnDetectedDate(User|Person $owner, string $action, Carbon $detectedAt): bool
+    private function isDuplicatePersonEntryOnDetectedDate(User|Person $owner, string $action, Carbon $detectedAt, int $gymId): bool
     {
         if (!$owner instanceof Person || $action !== 'entry') {
             return false;
@@ -871,7 +883,7 @@ class EntryExitSystemService
         return AttendanceSheet::query()
             ->where('relation_type', Person::class)
             ->where('relation_id', $owner->id)
-            ->where('direction', 'entry')
+            ->where('direction', 'entry')->where('gym_id', $gymId)
             ->whereDate('created_at', $detectedAt->copy()->timezone(self::LOCAL_TIMEZONE)->toDateString())
             ->exists();
     }
@@ -884,7 +896,7 @@ class EntryExitSystemService
         Carbon $detectedAt,
         array $details = [],
     ): object {
-        $usedMemberships = $this->membershipsUsedForPersonEntryOnDetectedDate($person, $detectedAt);
+        $usedMemberships = $this->membershipsUsedForPersonEntryOnDetectedDate($person, $detectedAt, $clientId);
 
         Log::info('duplicate_person_entry_ignored', [
             'client_id' => $clientId,
@@ -924,7 +936,7 @@ class EntryExitSystemService
         ];
     }
 
-    private function membershipsUsedForPersonEntryOnDetectedDate(Person $person, Carbon $detectedAt)
+    private function membershipsUsedForPersonEntryOnDetectedDate(Person $person, Carbon $detectedAt, int $gymId)
     {
         return AttendanceSheet::query()
             ->with([
@@ -934,7 +946,7 @@ class EntryExitSystemService
             ])
             ->where('relation_type', Person::class)
             ->where('relation_id', $person->id)
-            ->where('direction', 'entry')
+            ->where('direction', 'entry')->where('gym_id', $gymId)
             ->whereDate('created_at', $detectedAt->copy()->timezone(self::LOCAL_TIMEZONE)->toDateString())
             ->latest('created_at')
             ->latest('id')

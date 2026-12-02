@@ -865,7 +865,7 @@ class MembershipSaleService
             Person::query()->lockForUpdate()->findOrFail((int) $data['person_id']);
             $user = Auth::user();
             $membershipPlan = $this->getMembershipPlan((int) $data['membership_plan_id'], $user);
-            $person = $this->getPerson((int) $data['person_id'], $user, $membershipPlan);
+            $person = $this->getPerson((int) $data['person_id'], $user, $membershipPlan)->forGym((int) $membershipPlan->gym_id);
             $promoteLinkedGuest = $person->type === 'guest'
                 && Guest::query()->where('guest_id', $person->id)->exists();
             $singleVisitForNewcomer = $person->type === 'newcomer'
@@ -1109,7 +1109,7 @@ class MembershipSaleService
 
             if ($promoteLinkedGuest || $promoteNewcomer) {
                 $oldPersonSnapshot = $this->personAuditService->snapshot($person);
-                $person->update(['type' => 'visitor']);
+                $person->promoteForGym((int) $gymId);
                 $this->personAuditService->afterChanged($person, $oldPersonSnapshot);
             }
 

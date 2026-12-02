@@ -110,7 +110,7 @@ class GuestEntryTest extends TestCase
     public function test_promoted_visitor_uses_owned_membership_instead_of_old_guest_link(): void
     {
         [$gym, $host, $guest, $membership] = $this->fixture(2);
-        $guest->update(['type' => 'visitor']);
+        $guest->promoteForGym($gym->id);
         $unlinkedHostMembership = $membership->replicate(['uuid']);
         $unlinkedHostMembership->save();
         $guestOwnedMembership = $membership->replicate(['uuid']);
@@ -143,7 +143,7 @@ class GuestEntryTest extends TestCase
     public function test_promoted_visitor_turnstile_does_not_fall_back_to_old_guest_link(): void
     {
         [$gym, $host, $guest, $membership, $code] = $this->fixture(1);
-        $guest->update(['type' => 'visitor']);
+        $guest->promoteForGym($gym->id);
         $ownedMembership = $membership->replicate(['uuid']);
         $ownedMembership->person_id = $guest->id;
         $ownedMembership->save();
@@ -164,7 +164,7 @@ class GuestEntryTest extends TestCase
     public function test_manual_entry_allows_each_membership_once_on_the_same_day(): void
     {
         [$gym, $host, $person, $hostMembership] = $this->fixture(2);
-        $person->update(['type' => 'visitor']);
+        $person->promoteForGym($gym->id);
         $firstMembership = $hostMembership->replicate(['uuid']);
         $firstMembership->person_id = $person->id;
         $firstMembership->save();
@@ -295,7 +295,7 @@ class GuestEntryTest extends TestCase
             'entry_code_id' => $code->id,
         ]);
 
-        $this->assertNull(Person::query()->where('phone', '+37499333333')->sole()->email);
+        $this->assertNull(Person::query()->where('phone', '37499333333')->sole()->email);
     }
 
     public function test_adding_guest_does_not_update_guest_entry_counters(): void
@@ -336,6 +336,7 @@ class GuestEntryTest extends TestCase
 
     private function fixture(int $visitsLeft): array
     {
+        $this->travelTo(Carbon::parse('2026-09-28 10:00:00', 'Asia/Yerevan'));
         $gym = Gym::query()->create(['name' => 'Guest gym']);
         $operator = User::query()->create([
             'name' => 'Operator', 'surname' => 'Test', 'email' => 'operator@example.test',

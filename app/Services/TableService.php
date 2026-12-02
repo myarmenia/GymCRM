@@ -2,10 +2,19 @@
 
 namespace App\Services;
 
+use App\Models\Document;
+use App\Models\EntryCode;
+use App\Models\EntryPermission;
+use App\Models\GymPerson;
 use App\Models\InventoryProduct;
 use App\Models\MembershipPlan;
+use App\Models\Person;
 use App\Models\Warehouse;
+use App\Services\Audit\PersonAuditService;
+use App\Services\Documents\DocumentGymAccess;
+use App\Services\Documents\DocumentService;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class TableService
@@ -47,13 +56,49 @@ class TableService
     public function delete(string $model, $id): void
     {
         $item = $this->find($model, $id);
+        if ($item instanceof Person) {
+            $user = auth()->user();
+            abort_unless($user?->hasAnyRole(['admin', 'super_admin', 'sales_manager']) && ! $user->hasRole('owner') && $user->gym_id, 403);
+            DB::transaction(function () use ($item, $user): void {
+                $link = GymPerson::where('person_id', $item->id)->where('gym_id', $user->gym_id)->lockForUpdate()->firstOrFail();
+                $audit = app(PersonAuditService::class);
+                $snapshot = $audit->snapshot($item->forGym((int) $user->gym_id));
+                $permissions = $item->entryPermissions()->whereHas('entryCode', fn ($query) => $query->where('gym_id', $user->gym_id));
+                $codeIds = (clone $permissions)->pluck('entry_code_id');
+                $permissions->delete();
+                foreach ($codeIds as $codeId) {
+                    if (! EntryPermission::where('entry_code_id', $codeId)->where('status', true)->whereNull('deleted_at')->exists()) {
+                        EntryCode::whereKey($codeId)->update(['activation' => false]);
+                    }
+                }
+                $link->delete();
+                $audit->afterDeleted($item, $snapshot);
+            });
+
+            return;
+        }
         $this->ensureCanUseGenericMutation($item);
+        if ($item instanceof Document) {
+            app(DocumentService::class)->deleteDocument($item);
+
+            return;
+        }
         $item->delete();
     }
 
     private function ensureCanUseGenericMutation(Model $item): void
     {
         $user = auth()->user();
+
+        if ($item instanceof Person || $item instanceof GymPerson) {
+            abort(403, 'Manage customer gym state through the customer endpoints.');
+        }
+        if ($item instanceof EntryPermission && $item->relation_type === Person::class) {
+            abort(403, 'Use the customer card endpoints.');
+        }
+        if ($item instanceof Document) {
+            app(DocumentGymAccess::class)->authorizeDocument($item);
+        }
 
         if (
             $user?->hasRole('manager')

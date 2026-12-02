@@ -10,7 +10,8 @@ const t = (key, replacements = {}) => translate(translationPage.props.translatio
 
 const props = defineProps({
     ownerType: String, // user / guest
-    ownerId: Number
+    ownerId: Number,
+    gymId: { type: Number, default: null }
 });
 
 console.log(props.ownerType, props.ownerId, '=========');
@@ -32,7 +33,8 @@ const getFileName = (url) => {
 
 const loadDocuments = async () => {
     const res = await axios.get(
-        `/documents/${props.ownerType}/${props.ownerId}`
+        `/documents/${props.ownerType}/${props.ownerId}`,
+        { params: props.gymId ? { gym_id: props.gymId } : {} }
     );
     uploaded.value = res.data;
 };
@@ -63,6 +65,7 @@ const submitDocuments = async () => {
 
     const formData = new FormData();
     formData.append('type', documentForm.type);
+    if (props.gymId) formData.append('gym_id', props.gymId);
     documentForm.documents.forEach(file => formData.append('documents[]', file));
 
     const res = await axios.post(`/documents/${props.ownerType}/${props.ownerId}`, formData, {
