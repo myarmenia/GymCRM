@@ -491,6 +491,7 @@ Route::prefix('{locale}')
                 Route::get('/history', [PurchaseController::class, 'history'])->name('history');
                 Route::post('/sell', [PurchaseController::class, 'sell'])->name('sell');
                 Route::post('/{purchase}/refund', [PurchaseController::class, 'refund'])->name('refund');
+                Route::post('/refunds/{refund}/retry-hdm', [PurchaseController::class, 'retryRefund'])->name('refund.retry_hdm');
             });
         });
     });

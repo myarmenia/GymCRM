@@ -141,6 +141,7 @@ class PurchaseService
                 'cash_received' => (float) ($purchase->cash_received ?? 0),
                 'change_amount' => (float) ($purchase->change_amount ?? 0),
                 'status' => $purchase->status,
+                'is_hdm' => (bool) $purchase->is_hdm,
                 'sync_origin' => $purchase->sync_origin,
                 'refunded_amount' => round((float) $purchase->refunds->sum('amount'), 2),
                 'refundable_amount' => max(round((float) $purchase->total - (float) $purchase->refunds->sum('amount'), 2), 0),
@@ -169,6 +170,7 @@ class PurchaseService
                 'refunds' => $purchase->refunds->map(function ($refund) {
                     return [
                         'id' => $refund->id,
+                        'hdm_status' => $refund->hdmOperations->where('transaction_type', 'refund')->sortByDesc('id')->first()?->status,
                         'date' => $refund->refunded_at?->format('Y-m-d H:i'),
                         'amount' => (float) $refund->amount,
                         'payment_method' => $refund->paymentMethod,
@@ -281,6 +283,12 @@ class PurchaseService
                 if (! $product) {
                     throw ValidationException::withMessages([
                         'product_id' => __('backend_messages.product_not_found'),
+                    ]);
+                }
+
+                if (($validated['is_hdm'] ?? false) && blank($product->adg_code)) {
+                    throw ValidationException::withMessages([
+                        'sell' => __('backend_messages.product_hdm_adg_code_required', ['sku' => $product->sku]),
                     ]);
                 }
 

@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'product_hdm_adg_code_required' => 'Set the ADG code for product :sku before an HDM sale.',
+    'product_hdm_original_not_confirmed' => 'The original fiscal sale must be confirmed before its return.',
+    'product_hdm_return_prepare_failed' => 'The return was recorded, but its fiscal receipt could not be prepared. Retry it from sales history.',
+    'card_payment_income_correction' => 'Correction of incorrectly recorded card payment #:id — no charge occurred',
     'sale_contract_revision_queued' => 'A new contract version is being generated.',
     'sale_contract_created' => 'The contract was generated.',
     'accounting_type' => 'Accounting type',
@@ -399,4 +403,5 @@ return [
     'hdm_cashier_created' => 'Cashier added.',
     'hdm_cashier_updated' => 'Cashier updated.',
     'hdm_cashier_deleted' => 'Cashier deleted.',
+    'qr_code_not_available_for_product_warehouse' => 'Scan available QR codes belonging to this product and warehouse.',
 ];

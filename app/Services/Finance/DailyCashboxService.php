@@ -18,6 +18,10 @@ class DailyCashboxService
 
         $day = CarbonImmutable::now(config('app.timezone'))->startOfDay();
         $payments = $this->repository->receivedPayments($actor, $day);
+        $expenses = $this->repository->expenses($actor, $day);
+        $refunds = $this->repository->membershipRefunds(
+            $actor, $expenses->where('source_type', 'membership_plan_payment')->pluck('source_id')->all(),
+        );
         $sales = $this->repository->salesWithoutReceivedPayment(
             $actor, $day, $payments->pluck('membership_sale_id')->unique()->all(),
         );
@@ -32,8 +36,31 @@ class DailyCashboxService
                 'amount' => (float) $payment->received_amount,
                 'payment_method' => $payment->paymentMethod?->name ?? $payment->paymentMethod?->slug ?? '-',
                 'card_type' => $payment->cardType?->name,
+                'direction' => 'income',
+                'kind' => 'payment',
+                'description' => null,
             ];
-        })->concat($sales->map(fn (MembershipSale $sale): array => [
+        })->concat($expenses->map(function ($expense) use ($refunds, $day): array {
+            $sale = $expense->source_type === 'membership_plan_payment'
+                ? $refunds->get($expense->source_id)?->membershipSale
+                : null;
+
+            return [
+                'id' => 'expense-'.$expense->id,
+                'occurred_at' => $expense->occurred_at->format('Y-m-d H:i:s'),
+                ...($sale ? $this->saleLabels($sale) : [
+                    'customer' => '-',
+                    'membership' => $expense->category?->name ?? __('backend_messages.other_expense'),
+                ]),
+                'previous_sale' => $sale ? ! $sale->sold_at?->isSameDay($day) : null,
+                'amount' => (float) $expense->amount,
+                'payment_method' => $expense->paymentMethod?->name ?? $expense->paymentMethod?->slug ?? '-',
+                'card_type' => $expense->cardType?->name,
+                'direction' => 'expense',
+                'kind' => $sale || $expense->source_type === 'purchase_refund' ? 'refund' : 'expense',
+                'description' => $sale ? null : $expense->description,
+            ];
+        }))->concat($sales->map(fn (MembershipSale $sale): array => [
             'id' => 'sale-'.$sale->id,
             'occurred_at' => $sale->sold_at->format('Y-m-d H:i:s'),
             ...$this->saleLabels($sale),
@@ -41,25 +68,47 @@ class DailyCashboxService
             'amount' => 0,
             'payment_method' => '-',
             'card_type' => null,
+            'direction' => 'income',
+            'kind' => 'sale',
+            'description' => null,
         ]))->sortBy([['occurred_at', 'desc'], ['id', 'desc']])->values();
 
-        $byMethod = $payments->groupBy('payment_method_id')->map(function ($group): array {
-            $method = $group->first()->paymentMethod;
+        $cashflows = $payments->map(fn ($payment): array => [
+            'id' => $payment->payment_method_id,
+            'name' => $payment->paymentMethod?->name ?? $payment->paymentMethod?->slug ?? '-',
+            'income' => (float) $payment->received_amount,
+            'expense' => 0,
+        ])->concat($expenses->map(fn ($expense): array => [
+            'id' => $expense->payment_method_id,
+            'name' => $expense->paymentMethod?->name ?? $expense->paymentMethod?->slug ?? '-',
+            'income' => 0,
+            'expense' => (float) $expense->amount,
+        ]));
+        $byMethod = $cashflows->groupBy('id')->map(function ($group): array {
+            $income = round((float) $group->sum('income'), 2);
+            $expense = round((float) $group->sum('expense'), 2);
 
             return [
-                'id' => $method?->id,
-                'name' => $method?->name ?? $method?->slug ?? '-',
-                'amount' => round((float) $group->sum('received_amount'), 2),
+                'id' => $group->first()['id'],
+                'name' => $group->first()['name'],
+                'amount' => $income,
+                'expense_amount' => $expense,
+                'net_amount' => round($income - $expense, 2),
             ];
         })->values();
 
+        $income = round((float) $payments->sum('received_amount'), 2);
+        $expense = round((float) $expenses->sum('amount'), 2);
         $page = LengthAwarePaginator::resolveCurrentPage();
 
         return [
             'date' => $day->toDateString(),
             'summary' => [
-                'received_amount' => round((float) $payments->sum('received_amount'), 2),
+                'received_amount' => $income,
+                'expense_amount' => $expense,
+                'net_amount' => round($income - $expense, 2),
                 'payments_count' => $payments->count(),
+                'expenses_count' => $expenses->count(),
                 'today_sales_count' => $sales->count() + $payments
                     ->filter(fn ($payment) => (int) $payment->membershipSale->user_id === (int) $actor->id
                         && $payment->membershipSale->sold_at?->isSameDay($day))

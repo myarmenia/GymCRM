@@ -8,7 +8,6 @@ use App\Interfaces\RoomTypes\RoomTypeInterface;
 use App\Interfaces\RoomTypeTranslations\RoomTypeTranslationRepositoryInterface;
 use App\Interfaces\WarehouseStock\WarehouseStockInterface;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 class ProductsService
 {
@@ -64,6 +63,7 @@ class ProductsService
                 'measurement_unit_id' => $data['measurement_unit_id'],
                 'sku' => $data['sku'] ?? "",
                 'barcode' => $data['barcode'] ?? null,
+                'adg_code' => $data['adg_code'] ?? null,
                 'default_purchase_price' => $data['default_purchase_price'] ?? 0,
                 'default_sale_price' => $data['default_sale_price'] ?? null,
                 'min_stock_alert' => $data['min_stock_alert'] ?? 0,
@@ -125,14 +125,6 @@ class ProductsService
     {
         return DB::transaction(function () use ($id, $data) {
             $product = $this->productRepository->findOrFail($id);
-            if ($product->is_qr_type) {
-                $currentStock = $product->warehouseStocks()->orderBy('id')->first();
-                if ($currentStock && ((int) ($data['warehouse_id'] ?? $currentStock->warehouse_id) !== (int) $currentStock->warehouse_id
-                    || (int) ($data['quantity'] ?? $currentStock->quantity) !== (int) $currentStock->quantity)) {
-                    throw ValidationException::withMessages(['quantity' => 'QR product stock must be adjusted with scanned codes.']);
-                }
-            }
-
             $imagePath = $product->image;
 
             if (isset($data['image'])) {
@@ -140,13 +132,9 @@ class ProductsService
             }
 
             $product->update([
-                'category_id' => $data['category_id'],
-                'sub_category_id' => $data['sub_category_id'] ?? null,
-                'measurement_unit_id' => $data['measurement_unit_id'],
                 'sku' => $data['sku'] ?? "",
                 'barcode' => $data['barcode'] ?? null,
-                'default_purchase_price' => $data['default_purchase_price'] ?? 0,
-                'default_sale_price' => $data['default_sale_price'] ?? 0,
+                'adg_code' => $data['adg_code'] ?? null,
                 'min_stock_alert' => $data['min_stock_alert'] ?? 0,
                 'image' => $imagePath,
                 'status' => filter_var($data['status'], FILTER_VALIDATE_BOOLEAN),
@@ -162,40 +150,8 @@ class ProductsService
                 );
             }
 
-            if (!empty($data['warehouse_id'])) {
-                $stockData = [
-                    'gym_id' => $product->gym_id,
-                    'warehouse_id' => $data['warehouse_id'],
-                    'quantity' => $data['quantity'] ?? 0,
-                    'reserved_quantity' => $data['reserved_quantity'] ?? 0,
-                ];
-                $currentStock = $product->warehouseStocks()
-                    ->lockForUpdate()
-                    ->orderBy('id')
-                    ->first();
-
-                if (! $currentStock) {
-                    $product->warehouseStocks()->create($stockData);
-                } elseif ((int) $currentStock->warehouse_id === (int) $data['warehouse_id']) {
-                    $currentStock->update($stockData);
-                } else {
-                    $targetStock = $product->warehouseStocks()
-                        ->where('warehouse_id', $data['warehouse_id'])
-                        ->lockForUpdate()
-                        ->first();
-
-                    if ($targetStock) {
-                        $targetStock->update($stockData);
-                        $currentStock->delete();
-                    } else {
-                        $currentStock->update($stockData);
-                    }
-                }
-            }
-
-            // Translations and stock are stored separately.  When those are the
-            // only edited values, bump the product version so SEV reconciliation
-            // can detect the SPITAK-side change.
+            // Translations live in a separate table. Bump the product version
+            // when only translations changed so synchronization sees the edit.
             if (! $product->wasChanged()) {
                 $product->touch();
             }

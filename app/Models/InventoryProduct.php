@@ -17,6 +17,7 @@ class InventoryProduct extends Model
         'measurement_unit_id',
         'sku',
         'barcode',
+        'adg_code',
         'default_purchase_price',
         'default_sale_price',
         'min_stock_alert',

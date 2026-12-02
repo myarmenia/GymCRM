@@ -39,6 +39,7 @@ class PurchaseRepository extends BaseRepository implements PurchaseInterface
                         'paymentMethod.translations',
                         'cardType:id,name',
                         'refunder:id,name,surname',
+                        'hdmOperations:id,operationable_type,operationable_id,status,transaction_type',
                         'items:id,purchase_refund_id,purchase_item_id,quantity,amount',
                     ])
                     ->latest('refunded_at'),

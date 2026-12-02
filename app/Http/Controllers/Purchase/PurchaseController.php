@@ -13,6 +13,8 @@ use App\Models\WarehouseStock;
 use App\Services\Category\CategoryService;
 use App\Services\Purchase\PurchaseService;
 use App\Services\Hdm\HdmPrintService;
+use App\Services\Hdm\HdmPurchaseReturnService;
+use App\Models\PurchaseRefund;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -26,6 +28,7 @@ class PurchaseController extends Controller
         protected CategoryService $categoryService,
         protected PurchaseService $purchaseService,
         protected HdmPrintService $hdmPrintService,
+        protected HdmPurchaseReturnService $hdmPurchaseReturnService,
     ) {}
 
     // public function index(Request $request, string $locale)
@@ -313,6 +316,7 @@ class PurchaseController extends Controller
 
         return Inertia::render('Purchase/History', [
             ...$data,
+            'gateway' => ['url' => config('hdm.gateway.url'), 'token' => config('hdm.gateway.token')],
             'filters' => $request->only([
                 'search',
                 'start_date',
@@ -345,9 +349,39 @@ class PurchaseController extends Controller
         ]);
 
         $gymId = auth()->user()->gym_id ?? auth()->user()->gym?->id;
-        $this->purchaseService->refund($purchase, $validated, (int) $gymId, (int) auth()->id());
+        if ((int) $purchase->gym_id !== (int) $gymId) {
+            abort(404);
+        }
+        $this->hdmPurchaseReturnService->assertReady($purchase);
+        $refund = $this->purchaseService->refund($purchase, $validated, (int) $gymId, (int) auth()->id());
+        try {
+            $printData = $this->hdmPurchaseReturnService->prepare($refund);
+        } catch (\Throwable $exception) {
+            report($exception);
+            $printData = ['success' => false, 'message' => __('backend_messages.product_hdm_return_prepare_failed')];
+        }
 
-        return back()->with('success', __('backend_messages.product_refund_recorded_successfully'));
+        return response()->json([
+            'success' => $printData['success'],
+            'refund_id' => $refund->id,
+            'print_data' => $printData['need_print'] ?? false ? $printData['data'] : null,
+            'message' => $printData['message'] ?? __('backend_messages.product_refund_recorded_successfully'),
+        ]);
+    }
+
+    public function retryRefund(string $locale, PurchaseRefund $refund)
+    {
+        $gymId = auth()->user()->gym_id ?? auth()->user()->gym?->id;
+        if ((int) $refund->purchase?->gym_id !== (int) $gymId) {
+            abort(404);
+        }
+        $printData = $this->hdmPurchaseReturnService->prepare($refund);
+
+        return response()->json([
+            'success' => $printData['success'],
+            'print_data' => $printData['need_print'] ?? false ? $printData['data'] : null,
+            'message' => $printData['message'] ?? null,
+        ]);
     }
 
     // public function sell(Request $request, string $locale)
