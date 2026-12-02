@@ -4,6 +4,7 @@ return [
     'product_hdm_adg_code_required' => 'ՀԴՄ վաճառքից առաջ լրացրեք :sku ապրանքի ԱԴԳ կոդը։',
     'product_hdm_original_not_confirmed' => 'Վերադարձից առաջ պետք է հաստատված լինի սկզբնական ՀԴՄ վաճառքը։',
     'product_hdm_return_prepare_failed' => 'Վերադարձը գրանցվել է, սակայն ՀԴՄ կտրոնը չի պատրաստվել։ Կրկնեք վաճառքների պատմությունից։',
+    'card_payment_income_correction' => 'Սխալ հաշվառված #:id քարտային վճարման ուղղում՝ գանձում չի եղել',
     'sale_contract_revision_queued' => 'Պայմանագրի նոր տարբերակը ստեղծվում է։',
     'sale_contract_created' => 'Պայմանագիրը ստեղծվեց։',
     'accounting_type' => 'Հաշվառման տեսակ',

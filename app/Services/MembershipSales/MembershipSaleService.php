@@ -90,6 +90,12 @@ class MembershipSaleService
                         ->where('transaction_type', HdmCardPaymentService::RESOLUTION_TYPE)
                         ->where('status', 'success')
                         ->where('response->outcome', 'charged'),
+                    'hdmOperations as card_payment_manually_cancelled' => fn ($query) => $query
+                        ->where('transaction_type', HdmCardPaymentService::RESOLUTION_TYPE)
+                        ->where('status', 'success')->where('response->outcome', 'not_charged'),
+                    'hdmOperations as card_payment_refunded_externally' => fn ($query) => $query
+                        ->where('transaction_type', HdmCardPaymentService::RESOLUTION_TYPE)
+                        ->where('status', 'success')->where('response->outcome', 'refunded_externally'),
                 ]),
                 'payments.hdmOperations' => fn ($query) => $query
                     ->select(['id', 'operationable_type', 'operationable_id', 'transaction_type', 'status'])
@@ -205,7 +211,7 @@ class MembershipSaleService
             ->sortByDesc('id')
             ->first();
 
-        $membershipSale->payments->each(function (MembershipPlanPayment $payment) use ($lastReturnedFinalPaymentId): void {
+        $membershipSale->payments->each(function (MembershipPlanPayment $payment) use ($lastReturnedFinalPaymentId, $membershipSale): void {
             $refundedAmount = $payment->type === 'payment'
                 ? (float) $payment->refunds()->where('status', 'paid')->sum('amount')
                 : 0;
@@ -235,10 +241,19 @@ class MembershipSaleService
                 && $payment->is_hdm && ($integratedCard || $payment->paymentMethod?->slug === 'card');
             $payment->setAttribute('awaiting_card_confirmation', $pendingCard);
             $payment->setAttribute('can_check_hdm_receipt', false);
-            $resolution = $payment->hdmOperations->where('transaction_type', HdmCardPaymentService::RESOLUTION_TYPE)->first();
+            $resolution = $payment->hdmOperations->where('transaction_type', HdmCardPaymentService::RESOLUTION_TYPE)->sortByDesc('id')->first();
             $payment->setAttribute('card_resolution', $resolution?->response);
-            $payment->setAttribute('can_resolve_card_payment', $pendingCard && $integratedCard
-                && $resolution === null && HdmCardPaymentService::canResolve(auth()->user()));
+            $outcomes = HdmCardPaymentService::canResolve(auth()->user())
+                ? HdmCardPaymentService::resolutionOutcomes($payment, $membershipSale) : [];
+            $payment->setAttribute('card_resolution_outcomes', $outcomes);
+            $payment->setAttribute('can_resolve_card_payment', $outcomes !== []);
+            $payment->setAttribute('card_resolution_history', $payment->hdmOperations
+                ->where('transaction_type', HdmCardPaymentService::RESOLUTION_TYPE)->sortByDesc('id')
+                ->pluck('response')->values()->all());
+            $payment->setAttribute('card_refund_processed_externally', $payment->type === 'refund'
+                && $membershipSale->payments->flatMap->hdmOperations->contains(fn ($event) =>
+                    $event->transaction_type === HdmCardPaymentService::RESOLUTION_TYPE
+                    && data_get($event->response, 'refund_payment_uuid') === $payment->uuid));
             $payment->setAttribute('hdm_response_code', HdmCardPaymentService::normalizeResponse($latestSaleOperation?->response ?? [])['hdm_response_code'] ?? null);
             $payment->setAttribute('card_decline_reason', $payment->status === 'cancelled' && $resolution === null
                 ? data_get($latestSaleOperation?->response, 'pos_response.acqResponseMessage') : null);
