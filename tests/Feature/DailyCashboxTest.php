@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureGymSubscriptionIsActive;
+use App\Models\FinancialCategory;
 use App\Models\FinancialTransaction;
 use App\Models\Gym;
 use App\Models\MembershipCategory;
@@ -100,8 +101,108 @@ class DailyCashboxTest extends TestCase
         foreach ($data['entries']->items() as $entry) {
             $this->assertSame([
                 'id', 'occurred_at', 'customer', 'membership', 'previous_sale', 'amount', 'payment_method', 'card_type',
+                'direction', 'kind', 'description',
             ], array_keys($entry));
         }
+    }
+
+    #[DataProvider('cashboxRoles')]
+    public function test_own_today_refunds_and_other_expenses_are_included_in_net_totals(string $role): void
+    {
+        $gym = Gym::query()->create(['name' => 'Main gym']);
+        $actor = $this->employee($gym, $role);
+        $other = $this->employee($gym, $role);
+        $cash = PaymentMethod::query()->create(['slug' => 'cash']);
+        $card = PaymentMethod::query()->create(['slug' => 'card']);
+        $bank = PaymentMethod::query()->create(['slug' => 'bank']);
+        $sale = $this->sale($other, '2026-11-20 12:00:00');
+        $this->payment($sale, $actor, $cash, 10000, '2026-11-26 00:10:00');
+        $this->payment($sale, $actor, $card, 3000, '2026-11-26 00:12:00');
+        $refund = $this->refund($sale, $actor, $cash, 2500, '2026-11-26 00:00:00');
+        $manual = $this->expense($actor, $cash, 500, '2026-11-26 00:15:00');
+        $this->expense($actor, $bank, 4000, '2026-11-26 00:20:00');
+
+        $this->expense($other, $cash, 90000, '2026-11-26 00:05:00');
+        $this->refund($sale, $other, $cash, 90000, '2026-11-26 00:05:00');
+        $this->expense($actor, $cash, 90000, '2026-11-25 23:59:59');
+        $this->expense($actor, $cash, 90000, '2026-11-27 00:00:00');
+        $this->expense($actor, $cash, 90000, '2026-11-26 00:05:00', ['status' => 'reversed']);
+        $this->expense($actor, $cash, 90000, '2026-11-26 00:05:00', [
+            'source_type' => 'manual_reversal', 'reversal_of_id' => $manual->id,
+        ]);
+        $this->refund($sale, $actor, $cash, 90000, '2026-11-26 00:05:00', 'pending');
+        $this->refund($sale, $actor, $cash, 90000, '2026-11-26 00:05:00', 'cancelled');
+        $deleted = $this->refund($sale, $actor, $cash, 90000, '2026-11-26 00:05:00');
+        $deleted->delete();
+        $reversed = $this->refund($sale, $actor, $cash, 90000, '2026-11-26 00:05:00');
+        FinancialTransaction::query()->where('source_type', 'membership_plan_payment')
+            ->where('source_id', $reversed->id)->update(['status' => 'reversed']);
+
+        $foreignGym = Gym::query()->create(['name' => 'Other gym']);
+        $foreignActor = $this->employee($foreignGym, $role);
+        $this->expense($foreignActor, $cash, 90000, '2026-11-26 00:05:00', ['created_by' => $actor->id]);
+        $foreignSale = $this->sale($foreignActor, '2026-11-20 12:00:00');
+        $this->refund($foreignSale, $actor, $cash, 90000, '2026-11-26 00:05:00');
+
+        $this->actingAs($actor)->get('/en/my-daily-cashbox?user_id='.$other->id.'&gym_id='.$foreignGym->id)
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('summary.received_amount', 13000)
+            ->where('summary.expense_amount', 7000)
+            ->where('summary.net_amount', 6000)
+            ->where('summary.payments_count', 2)
+            ->where('summary.expenses_count', 3)
+            ->where('summary.today_sales_count', 0)
+            ->has('summary.payment_methods', 3)
+            ->where('summary.payment_methods.0.amount', 10000)
+            ->where('summary.payment_methods.0.expense_amount', 3000)
+            ->where('summary.payment_methods.0.net_amount', 7000)
+            ->where('summary.payment_methods.1.net_amount', 3000)
+            ->where('summary.payment_methods.2.amount', 0)
+            ->where('summary.payment_methods.2.expense_amount', 4000)
+            ->where('summary.payment_methods.2.net_amount', -4000)
+            ->has('entries.data', 5)
+            ->where('entries.data.0.kind', 'expense')
+            ->where('entries.data.0.previous_sale', null)
+            ->where('entries.data.0.description', 'Office supplies')
+            ->where('entries.data.4.kind', 'refund')
+            ->where('entries.data.4.direction', 'expense')
+            ->where('entries.data.4.previous_sale', true)
+            ->where('entries.data.4.amount', 2500)
+            ->where('entries.data.4.customer', 'Client Example')
+            ->where('entries.data.4.membership', 'Monthly membership')
+            ->missing('entries.data.4.final_price')
+            ->missing('entries.data.4.paid_amount')
+            ->missing('entries.data.4.debt'));
+
+        $sale->person->delete();
+        $sale->membershipPlan->delete();
+        $sale->delete();
+        $this->actingAs($actor)->get('/en/my-daily-cashbox')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.expense_amount', 7000)
+                ->where('entries.data.4.id', 'expense-'.FinancialTransaction::query()
+                    ->where('source_type', 'membership_plan_payment')->where('source_id', $refund->id)->value('id'))
+                ->where('entries.data.4.customer', 'Client Example')
+                ->where('entries.data.4.membership', 'Monthly membership'));
+    }
+
+    public function test_an_expense_only_day_has_a_negative_net_amount(): void
+    {
+        $gym = Gym::query()->create(['name' => 'Main gym']);
+        $actor = $this->employee($gym, 'manager');
+        $cash = PaymentMethod::query()->create(['slug' => 'cash']);
+        $this->expense($actor, $cash, 250, '2026-11-26 00:10:00', ['source_type' => 'purchase_refund']);
+
+        $this->actingAs($actor)->get('/en/my-daily-cashbox')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.received_amount', 0)
+                ->where('summary.expense_amount', 250)
+                ->where('summary.net_amount', -250)
+                ->where('summary.payments_count', 0)
+                ->where('summary.expenses_count', 1)
+                ->where('summary.payment_methods.0.net_amount', -250)
+                ->has('entries.data', 1)
+                ->where('entries.data.0.kind', 'refund'));
     }
 
     public function test_summary_covers_all_pages_and_counts_a_sale_once(): void
@@ -114,14 +215,17 @@ class DailyCashboxTest extends TestCase
             $this->payment($sale, $actor, $cash, 100, '2026-11-26 00:10:00');
         }
 
+        $this->expense($actor, $cash, 30, '2026-11-26 00:15:00');
         $this->actingAs($actor)->get('/en/my-daily-cashbox?page=2')->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('summary.received_amount', 2600)
+                ->where('summary.expense_amount', 30)
+                ->where('summary.net_amount', 2570)
                 ->where('summary.payments_count', 26)
                 ->where('summary.today_sales_count', 1)
-                ->where('entries.total', 26)
+                ->where('entries.total', 27)
                 ->where('entries.current_page', 2)
-                ->has('entries.data', 1));
+                ->has('entries.data', 2));
     }
 
     public function test_invalid_and_refund_payments_are_excluded_and_deleted_sale_labels_are_preserved(): void
@@ -175,11 +279,38 @@ class DailyCashboxTest extends TestCase
             $this->actingAs($actor)->get('/'.$locale.'/my-daily-cashbox')->assertOk()
                 ->assertInertia(fn (Assert $page) => $page
                     ->where('summary.received_amount', 0)
+                    ->where('summary.expense_amount', 0)
+                    ->where('summary.net_amount', 0)
                     ->where('summary.today_sales_count', 0)
                     ->has('summary.payment_methods', 0)
                     ->has('entries.data', 0)
                     ->where('translations.app.daily_cashbox.title', $title));
         }
+    }
+
+    private function refund(MembershipSale $sale, User $actor, PaymentMethod $method, float $amount, string $at, string $status = 'paid'): MembershipPlanPayment
+    {
+        $payment = MembershipPlanPayment::query()->create([
+            'membership_sale_id' => $sale->id, 'payment_method_id' => $method->id,
+            'amount' => $amount, 'type' => 'refund', 'status' => $status,
+            'created_at' => $at, 'updated_at' => $at,
+        ]);
+        app(FinancialLedgerService::class)->recordMembershipPayment($payment, $actor->id);
+
+        return $payment;
+    }
+
+    private function expense(User $actor, PaymentMethod $method, float $amount, string $at, array $overrides = []): FinancialTransaction
+    {
+        return FinancialTransaction::query()->create([
+            'gym_id' => $actor->gym_id,
+            'financial_category_id' => FinancialCategory::query()->where('code', 'manual_expense')->value('id'),
+            'created_by' => $actor->id, 'payment_method_id' => $method->id,
+            'amount' => $amount, 'direction' => 'expense', 'status' => 'posted',
+            'source_type' => 'manual', 'description' => 'Office supplies',
+            'occurred_at' => $at, 'idempotency_key' => (string) Str::uuid(),
+            ...$overrides,
+        ]);
     }
 
     private function employee(?Gym $gym, string $role): User
