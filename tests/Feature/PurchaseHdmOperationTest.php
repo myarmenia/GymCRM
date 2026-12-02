@@ -8,8 +8,10 @@ use App\Models\HdmCashier;
 use App\Models\HdmOperation;
 use App\Models\PaymentMethod;
 use App\Models\Purchase;
+use App\Models\PurchaseRefund;
 use App\Models\User;
 use App\Services\Hdm\HdmPrintService;
+use App\Services\Hdm\HdmPurchaseReturnService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -51,7 +53,7 @@ class PurchaseHdmOperationTest extends TestCase
             'uuid' => '50000000-0000-4000-8000-000000000003',
             'gym_id' => $gym->id, 'category_id' => $categoryId,
             'sub_category_id' => $categoryId, 'measurement_unit_id' => $unitId,
-            'sku' => 'PRODUCT-1',
+            'sku' => 'PRODUCT-1', 'adg_code' => '12.34',
         ]);
         DB::table('inventory_product_translations')->insert([
             'uuid' => '50000000-0000-4000-8000-000000000004',
@@ -66,9 +68,15 @@ class PurchaseHdmOperationTest extends TestCase
         DB::table('purchase_items')->insert([
             'uuid' => '50000000-0000-4000-8000-000000000005',
             'purchase_id' => $purchase->id, 'purchase_token' => $purchase->token,
-            'product_id' => $productId, 'quantity' => 1, 'unit_price' => 150,
+            'product_id' => $productId, 'quantity' => 2, 'unit_price' => 75,
             'discount_percent' => 10, 'discount_amount' => 15, 'final_price' => 135,
         ]);
+
+        DB::table('inventory_products')->where('id', $productId)->update(['adg_code' => null]);
+        $missingCode = app(HdmPrintService::class)->preparePurchasePrintData($purchase);
+        $this->assertFalse($missingCode['success']);
+        $this->assertDatabaseCount('hdm_operations', 0);
+        DB::table('inventory_products')->where('id', $productId)->update(['adg_code' => '12.34']);
 
         $result = app(HdmPrintService::class)->preparePurchasePrintData($purchase);
         $this->assertTrue($result['success'], $result['message'] ?? '');
@@ -76,12 +84,37 @@ class PurchaseHdmOperationTest extends TestCase
         $this->assertSame(135.0, (float) $result['data']['receipt']['paidAmount']);
         $this->assertSame('Ապրանք', $result['data']['receipt']['items'][0]['productName']);
         $this->assertSame(10.0, $result['data']['receipt']['items'][0]['additionalDiscount']);
+        $this->assertSame('12.34', $result['data']['receipt']['items'][0]['adgCode']);
         $operation = HdmOperation::query()->firstOrFail();
         $this->assertSame($purchase->id, $operation->operationable_id);
         $this->assertSame($cashier->id, $operation->hdm_cashier_id);
         $this->assertSame($operator->id, $operation->user_id);
         $this->assertSame($cashier->id, $result['data']['cashier']['id']);
         $this->assertSame($user->id, $purchase->fresh()->user_id);
+
+        $operation->update(['status' => 'success', 'crn' => '123456', 'rseq' => '42']);
+        $refund = PurchaseRefund::query()->create([
+            'purchase_id' => $purchase->id, 'payment_method_id' => $cash->id,
+            'amount' => 67.5, 'refunded_at' => now(), 'refunded_by' => $operator->id,
+        ]);
+        $refund->items()->create([
+            'purchase_item_id' => $purchase->items()->firstOrFail()->id,
+            'quantity' => 1, 'amount' => 67.5,
+        ]);
+        $return = app(HdmPurchaseReturnService::class)->prepare($refund);
+        $this->assertTrue($return['success'], $return['message'] ?? '');
+        $this->assertSame('return', $return['data']['gateway_operation']);
+        $this->assertSame(42, $return['data']['receipt']['returnTicketId']);
+        $this->assertSame(67.5, $return['data']['receipt']['cashAmountForReturn']);
+        $this->assertSame(['rpid' => 0, 'quantity' => '1.000'], $return['data']['receipt']['returnItemList'][0]);
+        $this->assertSame($cashier->id, HdmOperation::query()->where('transaction_type', 'refund')->firstOrFail()->hdm_cashier_id);
+        $pending = app(HdmPurchaseReturnService::class)->prepare($refund);
+        $this->assertFalse($pending['success']);
+        $this->assertSame(2, HdmOperation::query()->count());
+        HdmOperation::query()->where('transaction_type', 'refund')->firstOrFail()->update(['status' => 'failed']);
+        $retry = app(HdmPurchaseReturnService::class)->prepare($refund);
+        $this->assertTrue($retry['success']);
+        $this->assertSame(2, HdmOperation::query()->count());
     }
 
     public function test_purchase_receipt_cannot_use_another_users_cashier(): void

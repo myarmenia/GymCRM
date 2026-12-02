@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Products;
 
+use App\Models\InventoryProduct;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -23,12 +24,27 @@ class ProductEditRequest extends FormRequest
      */
     public function rules(): array
     {
+        $product = InventoryProduct::query()
+            ->whereKey($this->route('id'))
+            ->where('gym_id', $this->user()?->gym_id)
+            ->firstOrFail();
+        $isSalesWarehouse = $product->warehouseStocks()
+            ->with('warehouse')
+            ->orderBy('id')
+            ->first()?->warehouse?->type === 'cashier';
 
         return [
-            'category_id' => ['required', 'exists:inventory_categories,id'],
-            'sub_category_id' => ['required', 'exists:inventory_categories,id'],
-            'measurement_unit_id' => ['required', 'exists:measurement_units,id'],
-            'warehouse_id' => ['required', 'exists:warehouses,id'],
+            'category_id' => ['prohibited'],
+            'sub_category_id' => ['prohibited'],
+            'measurement_unit_id' => ['prohibited'],
+            'warehouse_id' => ['prohibited'],
+            'quantity' => ['prohibited'],
+            'reserved_quantity' => ['prohibited'],
+            'default_purchase_price' => ['prohibited'],
+            'default_sale_price' => ['prohibited'],
+            'average_cost' => ['prohibited'],
+            'is_qr_type' => ['prohibited'],
+            'qr_codes' => ['prohibited'],
 
             'name' => ['required', 'array', 'min:1'],
             'name.*' => ['required', 'string', 'max:255'],
@@ -47,36 +63,17 @@ class ProductEditRequest extends FormRequest
                 'max:255',
                 Rule::unique('inventory_products', 'barcode')->ignore($this->route('id')),
             ],
-            'default_purchase_price' => [
-                'required',
-                'numeric',
-                'min:0',
-                'lt:default_sale_price',
-            ],
-            'default_sale_price' => [
-                'required',
-                'numeric',
-                'min:0',
-            ],
+            'adg_code' => [Rule::requiredIf($isSalesWarehouse), 'nullable', 'string', 'max:32', 'regex:/^[0-9]+(?:\.[0-9]+)?$/'],
             'min_stock_alert' => [
                 'required',
                 'integer',
                 'min:0',
                 'regex:/^[0-9]+$/',
-                'lt:quantity',
             ],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
 
             'status' => ['required', 'boolean'],
 
-            'quantity' => [
-                'required',
-                'integer',
-                'min:0',
-                'regex:/^[0-9]+$/'
-            ],
-            'reserved_quantity' => ['nullable', 'integer', 'min:0', 'lte:quantity', 'regex:/^[0-9]+$/'],
-            'average_cost' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 

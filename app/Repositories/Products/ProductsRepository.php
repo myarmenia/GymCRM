@@ -22,7 +22,8 @@ class ProductsRepository extends BaseRepository implements ProductsInterface
         return $this->model
             ->with([
                 'translations',
-                'warehouseStocks',
+                'warehouseStocks' => fn ($query) => $query->with('warehouse')->orderBy('id'),
+                'qrCodes' => fn ($query) => $query->orderBy('id'),
                 'measurementUnit',
                 'category.translations',
                 'subCategory.translations',

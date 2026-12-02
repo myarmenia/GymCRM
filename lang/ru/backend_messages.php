@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'product_hdm_adg_code_required' => 'Перед продажей через ККМ укажите код АДГ товара :sku.',
+    'product_hdm_original_not_confirmed' => 'Перед возвратом исходная фискальная продажа должна быть подтверждена.',
+    'product_hdm_return_prepare_failed' => 'Возврат записан, но фискальный чек не подготовлен. Повторите из истории продаж.',
     'card_payment_income_correction' => 'Корректировка ошибочно учтённой оплаты картой #:id — списания не было',
     'sale_contract_revision_queued' => 'Создаётся новая версия договора.',
     'sale_contract_created' => 'Договор создан.',
@@ -400,4 +403,5 @@ return [
     'hdm_cashier_created' => 'Кассир добавлен.',
     'hdm_cashier_updated' => 'Данные кассира обновлены.',
     'hdm_cashier_deleted' => 'Кассир удалён.',
+    'qr_code_not_available_for_product_warehouse' => 'Отсканируйте доступные QR-коды, принадлежащие этому товару и складу.',
 ];

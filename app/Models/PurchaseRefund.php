@@ -24,6 +24,11 @@ class PurchaseRefund extends Model
         return $this->belongsTo(Purchase::class);
     }
 
+    public function hdmOperations()
+    {
+        return $this->morphMany(HdmOperation::class, 'operationable');
+    }
+
     public function items()
     {
         return $this->hasMany(PurchaseRefundItem::class);

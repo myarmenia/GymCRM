@@ -776,6 +776,11 @@
         "refundable_amount": "Վերադարձի ենթակա՝ :amount"
     },
     "inventory": {
+        "hdm_return": "ՀԴՄ վերադարձ",
+        "hdm_return_failed": "ՀԴՄ վերադարձը չհաջողվեց։ Կրկնելուց առաջ ստուգեք կարգավիճակը։",
+        "hdm_return_success": "ՀԴՄ վերադարձը հաջողվեց։",
+        "retry_hdm_return": "Կրկնել ՀԴՄ վերադարձը",
+        "adg_code": "ՀԴՄ ԱԴԳ կոդ",
         "qr_tracked_product": "Ապրանքը հաշվառել QR կոդերով",
         "scan_each_unit_qr": "Յուրաքանչյուր հատի համար սկանավորեք տարբեր QR կոդ։",
         "qr_code": "QR կոդ",
