@@ -68,6 +68,91 @@ class ProductSalePriceByWarehouseTest extends TestCase
         $this->assertEquals(15, InventoryProduct::query()->sole()->default_sale_price);
     }
 
+    public function test_edit_keeps_inventory_values_and_allows_descriptive_changes(): void
+    {
+        [$payload, $gym] = $this->productPayload();
+        $warehouse = Warehouse::query()->create([
+            'gym_id' => $gym->id, 'name' => 'Sales', 'type' => 'cashier',
+        ]);
+        $payload['warehouse_id'] = $warehouse->id;
+        $payload['default_sale_price'] = 15;
+        $this->post(route('products.store', ['locale' => 'en']), $payload)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $product = InventoryProduct::query()->sole();
+
+        $this->put(route('products.update', ['locale' => 'en', 'id' => $product->id]), [
+            'name' => ['en' => 'Renamed product'],
+            'description' => ['en' => 'Updated description'],
+            'sku' => 'EDITED',
+            'barcode' => '123456',
+            'adg_code' => '47.01',
+            'min_stock_alert' => 1,
+            'status' => false,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $product->refresh();
+        $this->assertSame('EDITED', $product->sku);
+        $this->assertSame('123456', $product->barcode);
+        $this->assertSame('47.01', $product->adg_code);
+        $this->assertFalse($product->status);
+        $this->assertSame('Renamed product', $product->translations()->where('locale', 'en')->value('name'));
+        $this->assertSame('Updated description', $product->translations()->where('locale', 'en')->value('description'));
+        $this->assertSame($payload['category_id'], $product->category_id);
+        $this->assertSame($payload['sub_category_id'], $product->sub_category_id);
+        $this->assertSame($payload['measurement_unit_id'], $product->measurement_unit_id);
+        $this->assertEquals(10, $product->default_purchase_price);
+        $this->assertEquals(15, $product->default_sale_price);
+        $this->assertSame($warehouse->id, $product->warehouseStocks()->sole()->warehouse_id);
+        $this->assertEquals(5, $product->warehouseStocks()->sole()->quantity);
+        $this->assertEquals(0, $product->warehouseStocks()->sole()->reserved_quantity);
+    }
+
+    public function test_edit_rejects_inventory_and_qr_changes(): void
+    {
+        [$payload, $gym] = $this->productPayload();
+        $warehouse = Warehouse::query()->create([
+            'gym_id' => $gym->id, 'name' => 'Sales', 'type' => 'cashier',
+        ]);
+        $other = Warehouse::query()->create([
+            'gym_id' => $gym->id, 'name' => 'Other', 'type' => 'main',
+        ]);
+        $payload['warehouse_id'] = $warehouse->id;
+        $payload['default_sale_price'] = 15;
+        $this->post(route('products.store', ['locale' => 'en']), $payload)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $product = InventoryProduct::query()->sole();
+        $locked = [
+            'category_id' => $payload['sub_category_id'],
+            'sub_category_id' => $payload['category_id'],
+            'measurement_unit_id' => $payload['measurement_unit_id'] + 1,
+            'warehouse_id' => $other->id,
+            'quantity' => 99,
+            'reserved_quantity' => 2,
+            'default_purchase_price' => 12,
+            'default_sale_price' => 25,
+            'average_cost' => 12,
+            'is_qr_type' => true,
+            'qr_codes' => ['NEW-QR'],
+        ];
+
+        $this->put(route('products.update', ['locale' => 'en', 'id' => $product->id]), [
+            'name' => ['en' => 'Rejected name'],
+            'sku' => 'REJECTED',
+            'adg_code' => '47.00',
+            'min_stock_alert' => 1,
+            'status' => true,
+            ...$locked,
+        ])->assertSessionHasErrors(array_keys($locked));
+
+        $product->refresh();
+        $this->assertSame('MAIN-1', $product->sku);
+        $this->assertSame($payload['category_id'], $product->category_id);
+        $this->assertSame($warehouse->id, $product->warehouseStocks()->sole()->warehouse_id);
+        $this->assertEquals(5, $product->warehouseStocks()->sole()->quantity);
+        $this->assertEquals(15, $product->default_sale_price);
+        $this->assertFalse($product->is_qr_type);
+    }
+
     private function productPayload(): array
     {
         $gym = Gym::query()->create(['name' => 'Product gym']);
@@ -101,6 +186,8 @@ class ProductSalePriceByWarehouseTest extends TestCase
             'measurement_unit_id' => $unit->id,
             'name' => ['en' => 'Test product'],
             'sku' => 'MAIN-1',
+            'adg_code' => '47.00',
+            'is_qr_type' => false,
             'default_purchase_price' => 10,
             'min_stock_alert' => 0,
             'status' => true,

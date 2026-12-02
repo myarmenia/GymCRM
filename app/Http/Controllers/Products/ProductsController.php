@@ -85,20 +85,14 @@ class ProductsController extends Controller
             ->with('success', 'Product created successfully');
     }
 
-    public function edit(string $locale, int $id, int $perPage = 100)
+    public function edit(string $locale, int $id)
     {
         $this->authorizeInventoryManagement();
 
         $product = $this->productsService->getProductForEdit($id);
-        $categories = $this->categoryService->getAll($locale);
 
-        $measurementUnits = $this->measurementUnitService->getAll($locale, $perPage);
-        $warehouses = $this->warehouseService->all($locale, $perPage);
         return Inertia::render('Products/Edit', [
             'product' => $product,
-            'categories' => $categories,
-            'measurementUnits' => $measurementUnits,
-            'warehouses' => $warehouses,
         ]);
     }
 
@@ -106,7 +100,7 @@ class ProductsController extends Controller
     {
         $this->authorizeInventoryManagement();
 
-        $data = $request->all();
+        $data = $request->validated();
 
         $this->productsService->updateProduct($id, $data);
 

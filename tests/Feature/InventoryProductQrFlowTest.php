@@ -6,6 +6,7 @@ use App\Http\Requests\Products\ProductStoreRequest;
 use App\Models\Gym;
 use App\Models\InventoryProduct;
 use App\Models\PaymentMethod;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseStock;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class InventoryProductQrFlowTest extends TestCase
@@ -97,6 +99,24 @@ class InventoryProductQrFlowTest extends TestCase
         ]]);
         $this->assertSame('consumed', $product->qrCodes()->where('code', 'QR-002')->value('status'));
         $this->assertSame(0.0, (float) WarehouseStock::query()->firstOrFail()->quantity);
+
+        $user->assignRole(Role::query()->firstOrCreate([
+            'name' => 'sales_manager',
+            'guard_name' => 'web',
+            'g_name' => 'sales_manager',
+        ]));
+        $this->actingAs($user)
+            ->get(route('products.edit', ['locale' => 'en', 'id' => $product->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Products/Edit')
+                ->where('product.is_qr_type', true)
+                ->has('product.qr_codes', 2)
+                ->where('product.qr_codes.0.code', 'QR-001')
+                ->where('product.qr_codes.0.status', 'sold')
+                ->where('product.qr_codes.1.code', 'QR-002')
+                ->where('product.qr_codes.1.status', 'consumed')
+                ->etc());
 
         try {
             app(PurchaseService::class)->refund($purchase, [
