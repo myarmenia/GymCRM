@@ -1,7 +1,7 @@
 <script setup>
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
-import { computed, watch, ref } from "vue";
+import { computed, watch, ref, nextTick } from "vue";
 import { useForm, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/Index.vue";
 
@@ -79,6 +79,8 @@ const form = useForm({
 
     quantity: 0,
     reserved_quantity: 0,
+    is_qr_type: false,
+    qr_codes: [],
     //average_cost: 0,
 });
 
@@ -104,9 +106,31 @@ watch(
     () => {
         if (!isSalesWarehouse.value) {
             form.default_sale_price = "";
+            form.is_qr_type = false;
+            form.qr_codes = [];
         }
     },
 );
+
+const qrInputs = ref([]);
+watch(
+    [() => form.quantity, () => form.is_qr_type],
+    () => {
+        if (!isSalesWarehouse.value || !form.is_qr_type) {
+            form.qr_codes = [];
+            return;
+        }
+        const count = Math.max(0, Math.trunc(Number(form.quantity) || 0));
+        form.qr_codes = Array.from({ length: count }, (_, index) => form.qr_codes[index] ?? "");
+        nextTick(() => qrInputs.value.find((input, index) => input && !form.qr_codes[index])?.focus());
+    },
+);
+
+const advanceQrInput = (index) => {
+    if (form.qr_codes[index]?.trim()) {
+        nextTick(() => qrInputs.value[index + 1]?.focus());
+    }
+};
 
 const imagePreview = ref(null);
 
@@ -262,6 +286,33 @@ const submit = () => {
                             <div class="text-danger">
                                 {{ form.errors.quantity }}
                             </div>
+                        </div>
+
+                        <div v-if="isSalesWarehouse" class="col-12 mb-3">
+                            <label class="form-check">
+                                <input v-model="form.is_qr_type" type="checkbox" class="form-check-input" />
+                                <span class="form-check-label">{{ t('inventory.qr_tracked_product') }}</span>
+                            </label>
+                            <div class="text-danger">{{ form.errors.is_qr_type }}</div>
+                        </div>
+
+                        <div v-if="isSalesWarehouse && form.is_qr_type" class="col-12 mb-3">
+                            <label class="form-label">{{ t('inventory.scan_each_unit_qr') }}</label>
+                            <div class="row g-2">
+                                <div v-for="(_, index) in form.qr_codes" :key="index" class="col-md-4">
+                                    <input
+                                        :ref="el => qrInputs[index] = el"
+                                        v-model.trim="form.qr_codes[index]"
+                                        type="text"
+                                        class="form-control"
+                                        :placeholder="`${t('inventory.qr_code')} #${index + 1}`"
+                                        @keydown.enter.prevent="advanceQrInput(index)"
+                                        @change="advanceQrInput(index)"
+                                    />
+                                    <div class="text-danger">{{ form.errors[`qr_codes.${index}`] }}</div>
+                                </div>
+                            </div>
+                            <div class="text-danger">{{ form.errors.qr_codes }}</div>
                         </div>
 
                         <div class="col-md-4 mb-3">

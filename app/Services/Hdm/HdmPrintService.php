@@ -4,11 +4,110 @@ namespace App\Services\Hdm;
 
 use App\Models\HdmConfig;
 use App\Models\MembershipPlanPayment;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class HdmPrintService extends HdmBaseService
 {
+    public function preparePurchasePrintData(\App\Models\Purchase $purchase, bool $processedExternally = false): array
+    {
+        if ($purchase->is_hdm !== true) {
+            return ['success' => true, 'need_print' => false];
+        }
+
+        try {
+            return $this->buildPurchasePrintData($purchase, $processedExternally);
+        } catch (\Throwable $exception) {
+            Log::error('HDM: Failed to prepare purchase receipt.', [
+                'purchase_id' => $purchase->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return ['success' => false, 'message' => 'Failed to prepare HDM receipt: '.$exception->getMessage()];
+        }
+    }
+
+    private function buildPurchasePrintData(\App\Models\Purchase $purchase, bool $processedExternally): array
+    {
+        $existing = \App\Models\HdmOperation::query()
+            ->where('operationable_type', \App\Models\Purchase::class)
+            ->where('operationable_id', $purchase->id)
+            ->where('transaction_type', 'sale')
+            ->first();
+        if ($existing) {
+            return ['success' => false, 'message' => 'The fiscal receipt has already been prepared.'];
+        }
+
+        $external = $processedExternally || $this->isExternalProcessing();
+        $device = $external ? null : $this->getDevice((int) $purchase->gym_id, 'reception');
+        if (! $external && ! $device) {
+            return ['success' => false, 'message' => 'Active HDM device was not found for the gym.'];
+        }
+        $cashier = $external ? null : $this->getCurrentCashier($device->id);
+        if (! $external && ! $cashier) {
+            return ['success' => false, 'message' => __('backend.membership_sales.current_hdm_cashier_missing')];
+        }
+
+        $purchase->loadMissing('items.product.translations');
+        $items = $purchase->items->map(function ($line) use ($device): array {
+            $product = $line->product;
+            $name = $product?->translations?->firstWhere('locale', 'hy')?->name
+                ?? $product?->translations?->first()?->name
+                ?? ('Product #'.$line->product_id);
+            return [
+                'qty' => (float) $line->quantity,
+                'price' => round((float) $line->unit_price, 2),
+                'productCode' => str_pad((string) $line->product_id, 3, '0', STR_PAD_LEFT),
+                'productName' => $name,
+                'dep' => $this->deviceDepartment($device),
+                'adgCode' => '47.00',
+                'unit' => __('backend_messages.pcs'),
+                'additionalDiscount' => (float) $line->discount_percent,
+                'additionalDiscountType' => (float) $line->discount_percent > 0 ? 8 : 0,
+                'discount' => 0,
+                'discountType' => 0,
+            ];
+        })->all();
+
+        $receiptData = $this->buildReceiptData($items, (float) $purchase->total, $purchase->payment_method_id);
+        $paymentType = $this->getPaymentType($purchase->payment_method_id);
+        $operation = $this->createOperation(
+            deviceId: $device?->id,
+            cashierId: $cashier?->id,
+            userId: $this->operatorId(),
+            operationableType: \App\Models\Purchase::class,
+            operationableId: $purchase->id,
+            transactionType: 'sale',
+            cashierNumber: $cashier?->login,
+            payments: [['method' => $paymentType === 'cash' ? 'cash' : 'card', 'amount' => (float) $purchase->total]],
+            request: $receiptData,
+            status: $external ? 'external' : 'pending',
+        );
+
+        if ($external) {
+            return ['success' => true, 'need_print' => false, 'operation_id' => $operation->id];
+        }
+
+        return $this->formatResponse($operation, $device, $cashier, $receiptData, [
+            'id' => $purchase->id,
+            'number' => $purchase->id,
+            'total' => (float) $purchase->total,
+        ]);
+    }
     public function preparePrintData($entity, bool $processedExternally = false): array
+    {
+        if (! $entity instanceof MembershipPlanPayment) {
+            return $this->unsupportedEntityResponse($entity);
+        }
+
+        return DB::transaction(function () use ($entity, $processedExternally): array {
+            $payment = MembershipPlanPayment::query()->lockForUpdate()->findOrFail($entity->id);
+
+            return $this->prepareLockedPrintData($payment, $processedExternally);
+        });
+    }
+
+    private function prepareLockedPrintData($entity, bool $processedExternally): array
     {
         try {
             if (! $entity instanceof MembershipPlanPayment) {
@@ -30,11 +129,17 @@ class HdmPrintService extends HdmBaseService
                 ];
             }
 
-            if ($entity->status !== 'paid' || (float) $entity->amount <= 0) {
+            $pendingCard = $entity->status === 'pending'
+                && HdmCardPaymentService::requiresConfirmation(true, $entity->paymentMethod, $processedExternally);
+            if (! ($entity->status === 'paid' || $pendingCard) || (float) $entity->amount <= 0) {
                 return [
                     'success' => false,
-                    'message' => 'Only a paid membership payment with a positive amount can be printed.',
+                    'message' => 'Only a paid payment or a pending integrated card payment with a positive amount can be printed.',
                 ];
+            }
+
+            if ($entity->hdmOperations()->where('transaction_type', 'sale')->exists()) {
+                return ['success' => false, 'message' => __('backend.membership_sales.hdm_operation_exists')];
             }
 
             $entity->loadMissing([
@@ -62,11 +167,11 @@ class HdmPrintService extends HdmBaseService
                 ];
             }
 
-            $cashier = $external ? null : $this->getCashier($device->id, $sale->user_id);
+            $cashier = $external ? null : $this->getCurrentCashier($device->id);
             if (! $external && ! $cashier) {
                 return [
                     'success' => false,
-                    'message' => 'Active HDM cashier was not found.',
+                    'message' => __('backend.membership_sales.current_hdm_cashier_missing'),
                 ];
             }
 
@@ -101,7 +206,7 @@ class HdmPrintService extends HdmBaseService
             $operation = $this->createOperation(
                 deviceId: $device?->id,
                 cashierId: $cashier?->id,
-                userId: $sale->user_id,
+                userId: $this->operatorId(),
                 operationableType: MembershipPlanPayment::class,
                 operationableId: $entity->id,
                 transactionType: 'sale',
@@ -150,8 +255,10 @@ class HdmPrintService extends HdmBaseService
     public function prepareRetryData(MembershipPlanPayment $payment): array
     {
         try {
+            $pendingCard = $payment->status === 'pending'
+                && HdmCardPaymentService::requiresConfirmation($payment->is_hdm, $payment->paymentMethod);
             if ($payment->type !== 'payment' || ! $payment->is_hdm
-                || $payment->status !== 'paid' || (float) $payment->amount <= 0) {
+                || ! ($payment->status === 'paid' || $pendingCard) || (float) $payment->amount <= 0) {
                 return [
                     'success' => false,
                     'message' => 'Only a paid HDM payment with a positive amount can be printed.',
@@ -189,6 +296,12 @@ class HdmPrintService extends HdmBaseService
                 ];
             }
 
+            $saleOperations = $payment->hdmOperations->where('transaction_type', 'sale');
+            if ($saleOperations->contains(fn ($operation) => HdmCardPaymentService::isIntegratedRequest($operation->request))
+                || ($payment->status === 'paid' && $payment->paymentMethod?->slug === 'card' && $saleOperations->isEmpty())) {
+                return ['success' => false, 'message' => __('backend.membership_sales.card_payment_check_before_retry')];
+            }
+
             $pendingOperation = $payment->hdmOperations
                 ->where('transaction_type', 'sale')
                 ->where('status', 'pending')
@@ -221,21 +334,15 @@ class HdmPrintService extends HdmBaseService
                 ];
             }
 
-            $cashier = $this->getCashier($device->id, $sale->user_id);
+            $cashier = $this->getCurrentCashier($device->id);
             if (! $cashier) {
                 return [
                     'success' => false,
-                    'message' => 'Active HDM cashier was not found.',
+                    'message' => __('backend.membership_sales.current_hdm_cashier_missing'),
                 ];
             }
 
-            if ((int) $operation->hdm_cashier_id !== (int) $cashier->id
-                || (string) $operation->cashier_number !== (string) $cashier->login) {
-                $operation->update([
-                    'hdm_cashier_id' => $cashier->id,
-                    'cashier_number' => $cashier->login,
-                ]);
-            }
+            $this->assignCurrentCashier($operation, $cashier);
 
             return $this->formatResponse(
                 operation: $operation,

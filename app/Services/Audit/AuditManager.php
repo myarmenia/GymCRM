@@ -17,6 +17,7 @@ class AuditManager
         array $snapshot,
         ?string $message = null,
         ?int $gymId = null,
+        ?int $userId = null,
     ): ActivityLog {
         return $this->activityLogService->log(
             action: $action,
@@ -25,6 +26,7 @@ class AuditManager
             changes: [],
             meta: ['snapshot' => $snapshot],
             gymId: $gymId,
+            userId: $userId,
         );
     }
 
@@ -35,6 +37,7 @@ class AuditManager
         array $newSnapshot,
         ?string $message = null,
         ?int $gymId = null,
+        ?int $userId = null,
     ): ?ActivityLog {
         $changes = [];
 
@@ -63,6 +66,27 @@ class AuditManager
             changes: $changes,
             meta: ['old_snapshot' => $oldSnapshot, 'snapshot' => $newSnapshot],
             gymId: $gymId,
+            userId: $userId,
+        );
+    }
+
+    public function performed(
+        Model $entity,
+        string $action,
+        array $snapshot,
+        ?string $message = null,
+        ?int $gymId = null,
+        ?int $userId = null,
+        array $meta = [],
+    ): ActivityLog {
+        return $this->activityLogService->log(
+            action: $action,
+            message: $message ?? sprintf('%s #%s action performed', class_basename($entity), $entity->getKey()),
+            entity: $entity,
+            changes: [],
+            meta: [...$meta, 'snapshot' => $snapshot],
+            gymId: $gymId,
+            userId: $userId,
         );
     }
 
@@ -72,6 +96,7 @@ class AuditManager
         array $oldSnapshot,
         ?string $message = null,
         ?int $gymId = null,
+        ?int $userId = null,
     ): ActivityLog {
         return $this->activityLogService->log(
             action: $action,
@@ -85,6 +110,7 @@ class AuditManager
             ]],
             meta: ['old_snapshot' => $oldSnapshot],
             gymId: $gymId,
+            userId: $userId,
         );
     }
 }

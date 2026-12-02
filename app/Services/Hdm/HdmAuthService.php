@@ -13,21 +13,12 @@ class HdmAuthService
      */
     public function getCashier(int $deviceId, ?int $userId = null): ?HdmCashier
     {
-
-        // По user_id
-        if ($userId) {
-            $cashier = HdmCashier::where('hdm_config_id', $deviceId)
-                ->where('user_id', $userId)
-                ->where('status', true)
-                ->first();
-
-            if ($cashier) {
-                return $cashier;
-            }
+        if (! $userId) {
+            return null;
         }
 
-        // Первый активный кассир
         return HdmCashier::where('hdm_config_id', $deviceId)
+            ->where('user_id', $userId)
             ->where('status', true)
             ->first();
     }

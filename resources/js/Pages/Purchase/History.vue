@@ -2,7 +2,7 @@
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { Head, router, useForm, usePage } from "@inertiajs/vue3";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import AppLayout from "@/Layouts/Index.vue";
 import Pagination from "@/Components/Pagination.vue";
 import { useAuth } from "@/composables/useAuth";
@@ -127,6 +127,7 @@ const openRefundModal = (purchase) => {
         .map((item) => ({
             purchase_item_id: item.id,
             quantity: Number(item.refundable_quantity),
+            qr_codes: item.is_qr_type ? Array(Number(item.refundable_quantity)).fill("") : [],
         }));
     showRefundModal.value = true;
 };
@@ -141,6 +142,15 @@ const closeRefundModal = () => {
 
 const submitRefund = () => {
     if (isFounder.value || !refundPurchase.value) return;
+    refundForm.clearErrors();
+    for (const [index, item] of refundForm.items.entries()) {
+        if (!getRefundItem(item.purchase_item_id)?.is_qr_type || Number(item.quantity) <= 0) continue;
+        const codes = item.qr_codes.map((code) => String(code).trim());
+        if (codes.length !== Number(item.quantity) || codes.some((code) => !code) || new Set(codes).size !== codes.length) {
+            refundForm.setError(`items.${index}.qr_codes`, t('inventory.scan_each_unit_qr'));
+            return;
+        }
+    }
 
     refundForm
         .transform((data) => ({
@@ -158,6 +168,17 @@ const submitRefund = () => {
                 onSuccess: closeRefundModal,
             },
         );
+};
+
+const syncRefundQr = (item) => {
+    if (!getRefundItem(item.purchase_item_id)?.is_qr_type) return;
+    const count = Math.max(0, Math.trunc(Number(item.quantity) || 0));
+    item.qr_codes = Array.from({ length: count }, (_, index) => item.qr_codes[index] ?? "");
+};
+
+const focusNextRefundQr = (item, index) => {
+    if (!String(item.qr_codes[index] ?? "").trim()) return;
+    nextTick(() => document.querySelector(`[data-refund-qr="${item.purchase_item_id}-${index + 1}"]`)?.focus());
 };
 
 const getRefundItem = (purchaseItemId) =>
@@ -613,7 +634,22 @@ const resetFilters = () => {
                                                     step="1"
                                                     :max="getRefundItem(formItem.purchase_item_id)?.refundable_quantity ?? 0"
                                                     class="form-control form-control-sm"
+                                                    @input="syncRefundQr(formItem)"
                                                 />
+                                                <div v-if="getRefundItem(formItem.purchase_item_id)?.is_qr_type" class="mt-2">
+                                                    <input
+                                                        v-for="(_, qrIndex) in formItem.qr_codes"
+                                                        :key="qrIndex"
+                                                        v-model="formItem.qr_codes[qrIndex]"
+                                                        :data-refund-qr="`${formItem.purchase_item_id}-${qrIndex}`"
+                                                        class="form-control form-control-sm mb-1"
+                                                        :placeholder="`${t('inventory.qr_code')} ${qrIndex + 1}`"
+                                                        autocomplete="off"
+                                                        @keydown.enter.prevent="focusNextRefundQr(formItem, qrIndex)"
+                                                        @change="focusNextRefundQr(formItem, qrIndex)"
+                                                    />
+                                                    <div class="text-danger small">{{ refundForm.errors[`items.${refundForm.items.indexOf(formItem)}.qr_codes`] }}</div>
+                                                </div>
                                             </td>
                                         </tr>
                                     </tbody>

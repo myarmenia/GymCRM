@@ -142,11 +142,11 @@ class HdmReturnService extends HdmBaseService
             }
 
             $sale = $refund->membershipSale;
-            $cashier = $this->getCashier($device->id, $sale?->user_id);
+            $cashier = $this->getCurrentCashier($device->id);
             if (! $cashier) {
                 return [
                     'success' => false,
-                    'message' => 'Active HDM cashier was not found.',
+                    'message' => __('backend.membership_sales.current_hdm_cashier_missing'),
                 ];
             }
 
@@ -180,7 +180,7 @@ class HdmReturnService extends HdmBaseService
             $operation = $this->operationRepository->createWithPayments([
                 'hdm_config_id' => $device->id,
                 'hdm_cashier_id' => $cashier->id,
-                'user_id' => $sale?->user_id,
+                'user_id' => $this->operatorId(),
                 'operationable_type' => MembershipPlanPayment::class,
                 'operationable_id' => $refund->id,
                 'transaction_type' => 'refund',
@@ -294,7 +294,7 @@ class HdmReturnService extends HdmBaseService
             $operation = $this->createOperation(
                 deviceId: null,
                 cashierId: null,
-                userId: (int) $sale->user_id,
+                userId: $this->operatorId(),
                 operationableType: MembershipPlanPayment::class,
                 operationableId: $refund->id,
                 transactionType: 'refund',
@@ -316,7 +316,7 @@ class HdmReturnService extends HdmBaseService
                 'status' => 'paid',
                 'parent_payment_id' => $originalPayment->id,
             ]);
-            $this->financialLedgerService->recordMembershipPayment($refund, (int) $sale->user_id);
+            $this->financialLedgerService->recordMembershipPayment($refund, $this->operatorId());
             $this->recalculateMembershipSalePaymentStatus($refund);
 
             return $operation;

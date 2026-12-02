@@ -12,6 +12,7 @@ use App\Models\Warehouse;
 use App\Models\WarehouseStock;
 use App\Services\Category\CategoryService;
 use App\Services\Purchase\PurchaseService;
+use App\Services\Hdm\HdmPrintService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -21,7 +22,11 @@ use Inertia\Inertia;
 
 class PurchaseController extends Controller
 {
-    public function __construct(protected CategoryService $categoryService, protected PurchaseService $purchaseService) {}
+    public function __construct(
+        protected CategoryService $categoryService,
+        protected PurchaseService $purchaseService,
+        protected HdmPrintService $hdmPrintService,
+    ) {}
 
     // public function index(Request $request, string $locale)
     // {
@@ -162,7 +167,10 @@ class PurchaseController extends Controller
             ]);
         }
 
-        return Inertia::render('Purchase/Index', $data);
+        return Inertia::render('Purchase/Index', [
+            ...$data,
+            'gateway' => ['url' => config('hdm.gateway.url'), 'token' => config('hdm.gateway.token')],
+        ]);
     }
 
     // public function history(Request $request, string $locale)
@@ -332,6 +340,8 @@ class PurchaseController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.purchase_item_id' => ['required', 'integer', 'distinct', 'exists:purchase_items,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.qr_codes' => ['nullable', 'array'],
+            'items.*.qr_codes.*' => ['required', 'string', 'distinct', 'max:2048'],
         ]);
 
         $gymId = auth()->user()->gym_id ?? auth()->user()->gym?->id;
@@ -493,6 +503,8 @@ class PurchaseController extends Controller
     public function sell(Request $request, string $locale)
     {
         $validated = $request->validate([
+            'is_hdm' => ['required', 'boolean'],
+            'hdm_processed_externally' => ['nullable', 'boolean'],
             'person_id' => ['nullable', 'exists:people,id'],
 
             'payment_method_id' => [
@@ -514,16 +526,34 @@ class PurchaseController extends Controller
             'items.*.quantity' => ['required', 'numeric', 'min:1'],
             'items.*.price' => ['required', 'numeric', 'min:0'],
             'items.*.total' => ['required', 'numeric', 'min:0'],
+            'items.*.qr_codes' => ['nullable', 'array'],
+            'items.*.qr_codes.*' => ['required', 'string', 'max:2048', 'distinct'],
         ]);
 
         $gymId = auth()->user()->gym_id ?? auth()->user()->gym?->id;
 
         try {
-            $this->purchaseService->sell(
+            $purchase = $this->purchaseService->sell(
                 validated: $validated,
                 gymId: $gymId,
                 userId: auth()->id()
             );
+
+            $printResult = $purchase->is_hdm
+                ? $this->hdmPrintService->preparePurchasePrintData(
+                    $purchase,
+                    (bool) ($validated['hdm_processed_externally'] ?? false),
+                )
+                : ['success' => true, 'need_print' => false];
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'purchase_id' => $purchase->id,
+                    'need_print' => ($printResult['success'] ?? false) && ($printResult['need_print'] ?? false),
+                    'print_data' => $printResult['data'] ?? null,
+                    'print_error' => ($printResult['success'] ?? false) ? null : $printResult,
+                ], 201);
+            }
 
             return back()->with('success', __('backend_messages.sale_completed_successfully'));
         } catch (ValidationException $e) {

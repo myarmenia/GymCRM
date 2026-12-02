@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Membership;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\MembershipSales\ChangeMembershipSaleTrainerRequest;
+use App\Http\Requests\MembershipSales\ResolveCardPaymentRequest;
 use App\Http\Requests\MembershipSales\StoreMembershipSaleFreezeRequest;
 use App\Http\Requests\MembershipSales\StoreMembershipSaleGuestRequest;
 use App\Http\Requests\MembershipSales\StoreMembershipSalePaymentRequest;
@@ -18,6 +19,7 @@ use App\Models\GymSetting;
 use App\Models\Person;
 use App\Models\SaleContractSetting;
 use App\Services\Hdm\HdmPrepaymentTerminationService;
+use App\Services\Hdm\HdmCardPaymentService;
 use App\Services\Hdm\HdmPrintService;
 use App\Services\Hdm\HdmReturnService;
 use App\Services\MembershipSales\MembershipSaleFreezeService;
@@ -97,7 +99,7 @@ class MembershipSaleController extends Controller
         if ($request->expectsJson()) {
             $payment = $membershipSale->payments
                 ->where('type', 'payment')
-                ->where('status', 'paid')
+                ->whereIn('status', ['paid', 'pending'])
                 ->filter(fn ($payment) => (float) $payment->amount > 0)
                 ->sortByDesc('id')
                 ->first();
@@ -252,6 +254,26 @@ class MembershipSaleController extends Controller
         return redirect()
             ->to($redirect)
             ->with('success', 'Payment saved successfully.');
+    }
+
+    public function checkPaymentHdmReceipt(Request $request, $locale, $id, $payment)
+    {
+        // Re-enable after the gateway command and receipt response adapter are verified.
+        return response()->json([
+            'success' => false,
+            'message' => __('backend.membership_sales.card_receipt_check_deferred'),
+        ], 422);
+    }
+
+    public function resolveCardPayment(ResolveCardPaymentRequest $request, $locale, $id, $payment)
+    {
+        $resolved = app(HdmCardPaymentService::class)->resolveManually((int) $id, (int) $payment, $request->validated());
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'payment_status' => $resolved->status]);
+        }
+
+        return to_route('membership_sale.payments', ['locale' => app()->getLocale(), 'id' => $id]);
     }
 
     public function retryPaymentHdmReceipt($locale, $id, $payment)
