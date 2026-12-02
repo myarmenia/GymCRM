@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'card_payment_income_correction' => 'Correction of incorrectly recorded card payment #:id — no charge occurred',
     'sale_contract_revision_queued' => 'A new contract version is being generated.',
     'sale_contract_created' => 'The contract was generated.',
     'accounting_type' => 'Accounting type',

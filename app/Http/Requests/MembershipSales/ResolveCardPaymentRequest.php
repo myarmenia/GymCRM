@@ -22,7 +22,7 @@ class ResolveCardPaymentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'outcome' => ['required', 'in:charged,not_charged'],
+            'outcome' => ['required', 'in:charged,not_charged,refunded_externally'],
             'evidence_source' => ['nullable', 'in:terminal,acquirer,bank'],
             'reason' => ['nullable', 'string', 'max:2000'],
             'confirmed' => ['required', 'accepted'],

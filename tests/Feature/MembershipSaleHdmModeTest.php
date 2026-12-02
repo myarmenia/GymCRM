@@ -1730,16 +1730,212 @@ class MembershipSaleHdmModeTest extends TestCase
         $this->assertSame('pending', $payment->fresh()->status);
     }
 
-    public function test_cash_and_legacy_paid_card_payments_cannot_be_changed_by_manual_resolution(): void
+    public function test_cash_payments_cannot_be_changed_by_manual_card_resolution(): void
     {
         [$sale, $payment, $operation] = $this->pendingCardOperation();
-        $payment->update(['status' => 'paid']);
-        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('not_charged'))->assertUnprocessable();
-        $this->assertSame('paid', $payment->fresh()->status);
         $payment->update(['status' => 'pending', 'payment_method_id' => $this->ids['paymentMethodId']]);
         $operation->update(['request' => ['paidAmount' => 40, 'paidAmountCard' => 0]]);
         $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData())->assertUnprocessable();
         $this->assertSame('pending', $payment->fresh()->status);
+    }
+
+    private function legacyCardOperation(bool $withIncome = true): array
+    {
+        [$sale, $payment, $operation] = $this->pendingCardOperation();
+        $payment->update(['status' => 'paid']);
+        $sale->refresh()->update(['payment_status' => 'partial']);
+        $operation->update(['status' => 'failed', 'response' => ['error' => 'DECRYPT_FAILED']]);
+        if ($withIncome) {
+            app(\App\Services\Finance\FinancialLedgerService::class)->recordMembershipPayment($payment, $sale->user_id);
+        }
+
+        return [$sale->fresh(), $payment->fresh(), $operation->fresh()];
+    }
+
+    public function test_legacy_paid_card_can_be_confirmed_without_recording_income_twice(): void
+    {
+        [$sale, $payment, $operation] = $this->legacyCardOperation();
+        $income = DB::table('financial_transactions')->where('source_id', $payment->id)->sole();
+        $original = $operation->getAttributes();
+        $page = $this->service->paymentPageData($sale->id)['membershipSale']->payments->find($payment->id);
+        $this->assertTrue($page->can_resolve_card_payment);
+        $this->assertSame(['charged', 'not_charged', 'refunded_externally'], $page->card_resolution_outcomes);
+        $this->postJson($this->resolveCardUrl($sale, $payment), ['outcome' => 'charged', 'confirmed' => true])->assertOk();
+        $this->assertSame((array) $income, (array) DB::table('financial_transactions')->where('id', $income->id)->sole());
+        $this->assertDatabaseCount('financial_transactions', 1);
+        $this->assertSame($original, $operation->fresh()->getAttributes());
+        $this->assertSame(['refunded_externally'], \App\Services\Hdm\HdmCardPaymentService::resolutionOutcomes($payment->fresh()));
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('not_charged'))->assertUnprocessable();
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData())->assertUnprocessable();
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_legacy_no_charge_cancels_payment_and_corrects_existing_income_once(bool $legacyKey): void
+    {
+        [$sale, $payment, $operation] = $this->legacyCardOperation();
+        if ($legacyKey) {
+            DB::table('financial_transactions')->update(['idempotency_key' => "membership-plan-payment:{$payment->id}"]);
+        }
+        $oldVersion = $sale->fresh()->version;
+        [$actor] = $this->shiftCashier($operation->config);
+        $this->actingAs($actor);
+        $this->postJson($this->resolveCardUrl($sale, $payment), ['outcome' => 'not_charged', 'confirmed' => true])
+            ->assertOk()->assertJsonPath('payment_status', 'cancelled');
+        $this->assertSame('unpaid', $sale->fresh()->payment_status);
+        $this->assertGreaterThan($oldVersion, $sale->fresh()->version);
+        $this->assertSame(80.0, $this->service->paymentPageData($sale->id)['debtAmount']);
+        $income = DB::table('financial_transactions')->where('source_type', 'membership_plan_payment')->sole();
+        $correction = DB::table('financial_transactions')->where('source_type', 'membership_payment_correction')->sole();
+        $this->assertSame('reversed', $income->status);
+        $this->assertSame('expense', $correction->direction);
+        $this->assertEquals(40, $correction->amount);
+        $this->assertEquals($income->id, $correction->reversal_of_id);
+        $this->assertEquals($actor->id, $correction->created_by);
+        $this->assertSame("membership-plan-payment-correction:{$payment->uuid}", $correction->idempotency_key);
+        $this->assertSame(0, $sale->payments()->where('type', 'refund')->count());
+        $this->assertSame('failed', $operation->fresh()->status);
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('not_charged'))->assertUnprocessable();
+        $event = $payment->hdmOperations()->where('transaction_type', 'card_resolution')->sole();
+        app(\App\Services\Finance\FinancialLedgerService::class)->reverseUnchargedMembershipPayment($payment->fresh(), $event);
+        $this->assertDatabaseCount('financial_transactions', 2);
+        $this->postJson(route('hdm.update_operation_status', ['locale' => 'hy']), [
+            'operation_id' => $operation->id, 'status' => 'success', 'crn' => 'LATE', 'rseq' => '50',
+            'response' => ['pos_response' => ['approved' => true, 'amount' => '40']],
+        ])->assertOk();
+        $this->assertSame('cancelled', $payment->fresh()->status);
+        $this->assertDatabaseCount('financial_transactions', 2);
+        $listed = $this->service->getAllPaginated()->items()[0]->payments->find($payment->id);
+        $this->assertTrue($listed->card_payment_manually_cancelled);
+        $this->assertFalse($listed->card_payment_manually_confirmed);
+        $this->service->cancelMembership($sale->id);
+        $this->assertSame('cancelled', $sale->personMemberships()->firstOrFail()->status);
+    }
+
+    public function test_legacy_no_charge_without_an_existing_income_does_not_create_an_expense(): void
+    {
+        [$sale, $payment] = $this->legacyCardOperation(false);
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('not_charged'))->assertOk();
+        $this->assertDatabaseCount('financial_transactions', 0);
+        $this->assertSame('cancelled', $payment->fresh()->status);
+        $next = $this->service->storePayment($sale->id, ['is_full_payment' => true, 'payment_method_id' => $payment->payment_method_id]);
+        $this->assertSame('pending', $next->status);
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_legacy_external_refund_records_a_real_refund_once_and_allows_membership_cancellation(bool $confirmFirst): void
+    {
+        [$sale, $payment, $operation] = $this->legacyCardOperation();
+        $original = $operation->getAttributes();
+        if ($confirmFirst) {
+            $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData())->assertOk();
+        }
+        $this->postJson($this->resolveCardUrl($sale, $payment), ['outcome' => 'refunded_externally', 'confirmed' => true])
+            ->assertOk()->assertJsonPath('payment_status', 'paid');
+        $refund = $payment->refunds()->sole();
+        $this->assertSame('paid', $refund->status);
+        $this->assertEquals(40, $refund->amount);
+        $this->assertTrue($refund->is_hdm);
+        $this->assertSame('refunded', $sale->fresh()->payment_status);
+        $this->assertSame($original, $operation->fresh()->getAttributes());
+        $this->assertSame(0, $refund->hdmOperations()->count());
+        $this->assertDatabaseCount('financial_transactions', 2);
+        $this->assertDatabaseHas('financial_transactions', ['source_type' => 'membership_plan_payment', 'source_id' => $refund->id, 'direction' => 'expense', 'amount' => 40]);
+        $event = $payment->hdmOperations()->where('transaction_type', 'card_resolution')->latest('id')->firstOrFail();
+        $this->assertSame($refund->uuid, $event->response['refund_payment_uuid']);
+        $this->assertNull($event->crn);
+        $this->assertNull($event->rseq);
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('refunded_externally'))->assertUnprocessable();
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('not_charged'))->assertUnprocessable();
+        $page = $this->service->paymentPageData($sale->id)['membershipSale']->payments;
+        $this->assertTrue($page->find($refund->id)->card_refund_processed_externally);
+        $this->assertFalse($page->find($payment->id)->can_resolve_card_payment);
+        $this->assertCount($confirmFirst ? 2 : 1, $page->find($payment->id)->card_resolution_history);
+        $listed = $this->service->getAllPaginated()->items()[0]->payments->find($payment->id);
+        $this->assertTrue($listed->card_payment_refunded_externally);
+        $this->service->cancelMembership($sale->id);
+        $this->assertSame('cancelled', $sale->personMemberships()->firstOrFail()->status);
+        $this->assertSame(0.0, $this->service->paymentPageData($sale->id)['debtAmount']);
+        $this->assertDatabaseCount('financial_transactions', 2);
+    }
+
+    #[TestWith(['charged'])]
+    #[TestWith(['not_charged'])]
+    #[TestWith(['refunded_externally'])]
+    public function test_legacy_card_without_an_hdm_operation_can_be_reviewed(string $outcome): void
+    {
+        [$sale, $payment, $operation] = $this->legacyCardOperation();
+        $operation->payments()->delete();
+        $operation->delete();
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData($outcome))->assertOk();
+        $event = $payment->hdmOperations()->where('transaction_type', 'card_resolution')->sole();
+        $this->assertNull($event->parent_operation_id);
+        $this->assertNull($event->hdm_config_id);
+        $this->assertNull($event->response['original_operation_uuid']);
+        $this->assertSame($outcome === 'not_charged' ? 'cancelled' : 'paid', $payment->fresh()->status);
+    }
+
+    #[TestWith(['success'])]
+    #[TestWith(['external'])]
+    #[TestWith(['failed_with_receipt'])]
+    #[TestWith(['failed_with_partial_receipt'])]
+    #[TestWith(['other_pos'])]
+    public function test_legacy_card_with_receipt_or_an_external_pos_cannot_use_the_exception_flow(string $case): void
+    {
+        [$sale, $payment, $operation] = $this->legacyCardOperation();
+        $operation->update(match ($case) {
+            'failed_with_receipt' => ['crn' => 'EXISTS', 'rseq' => '1'],
+            'failed_with_partial_receipt' => ['crn' => null, 'rseq' => '1'],
+            'other_pos' => ['request' => ['useExtPOS' => true, 'paidAmountCard' => 40]],
+            default => ['status' => $case],
+        });
+        foreach (['charged', 'not_charged', 'refunded_externally'] as $outcome) {
+            $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData($outcome))->assertUnprocessable();
+        }
+        $this->assertSame('paid', $payment->fresh()->status);
+        $this->assertDatabaseCount('financial_transactions', 1);
+    }
+
+    #[TestWith(['pending'])]
+    #[TestWith(['paid'])]
+    public function test_legacy_payment_with_an_existing_refund_cannot_be_corrected_or_refunded_twice(string $status): void
+    {
+        [$sale, $payment] = $this->legacyCardOperation();
+        $payment->refunds()->create([
+            'membership_sale_id' => $sale->id, 'amount' => 10, 'status' => $status, 'type' => 'refund',
+            'payment_method_id' => $payment->payment_method_id, 'is_hdm' => true,
+        ]);
+        foreach (['not_charged', 'refunded_externally'] as $outcome) {
+            $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData($outcome))->assertUnprocessable();
+        }
+        $this->assertSame(1, $payment->refunds()->count());
+    }
+
+    public function test_pending_card_payment_cannot_be_marked_refunded_externally(): void
+    {
+        [$sale, $payment] = $this->pendingCardOperation();
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('refunded_externally'))->assertUnprocessable();
+        $this->assertDatabaseCount('financial_transactions', 0);
+        $this->assertSame('pending', $payment->fresh()->status);
+    }
+
+    public function test_legacy_advance_in_a_later_final_receipt_cannot_be_corrected_separately(): void
+    {
+        [$sale, $payment, $operation] = $this->legacyCardOperation();
+        $next = $sale->payments()->create([
+            'amount' => 40, 'payment_method_id' => $payment->payment_method_id,
+            'status' => 'paid', 'type' => 'payment', 'is_hdm' => true,
+        ]);
+        $next->hdmOperations()->create([
+            'hdm_config_id' => $operation->hdm_config_id, 'user_id' => $sale->user_id,
+            'transaction_type' => 'sale', 'status' => 'success', 'crn' => 'FINAL', 'rseq' => '2',
+            'request' => ['mode' => 2, 'prePaymentAmount' => 40],
+        ]);
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('not_charged'))->assertUnprocessable();
+        $this->postJson($this->resolveCardUrl($sale, $payment), $this->cardResolutionData('refunded_externally'))->assertUnprocessable();
+        $this->assertSame('paid', $payment->fresh()->status);
+        $this->assertDatabaseCount('financial_transactions', 1);
     }
 
     public function test_hdm_164_header_is_recognized_without_treating_it_as_proof_of_no_charge(): void

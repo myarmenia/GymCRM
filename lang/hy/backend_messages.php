@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'card_payment_income_correction' => 'Սխալ հաշվառված #:id քարտային վճարման ուղղում՝ գանձում չի եղել',
     'sale_contract_revision_queued' => 'Պայմանագրի նոր տարբերակը ստեղծվում է։',
     'sale_contract_created' => 'Պայմանագիրը ստեղծվեց։',
     'accounting_type' => 'Հաշվառման տեսակ',
