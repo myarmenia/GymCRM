@@ -51,7 +51,7 @@ return [
     ],
 
     'membership_sales' => [
-        'card_resolution_unavailable' => 'Only a pending integrated card payment that was already submitted can be resolved. Refresh the page and check its current status.',
+        'card_resolution_unavailable' => 'This payment cannot be changed now. Refresh the page and check its status, receipts, refunds and previous decisions.',
         'card_resolution_receipt_exists' => 'A fiscal receipt already exists for this operation. Verify the bank result before declaring that no money was charged.',
         'card_receipt_check_deferred' => 'Automatic receipt lookup is temporarily unavailable pending verification of the gateway protocol. Check the bank operation and record its verified result.',
         'card_payment_pending' => 'The card payment result is not confirmed. Check the terminal operation before another payment or changing this sale.',

@@ -58,6 +58,44 @@ class HdmCardPaymentService
         return $user?->hasAnyRole(['owner', 'super_admin', 'admin', 'sales_manager', 'manager']) === true;
     }
 
+    /** Available decisions for an unresolved attempt or an old, already recorded card payment. */
+    public static function resolutionOutcomes(MembershipPlanPayment $payment, ?MembershipSale $sale = null): array
+    {
+        if ($payment->type !== 'payment' || ! $payment->is_hdm || (float) $payment->amount <= 0
+            || ! in_array($payment->status, ['pending', 'paid'], true)) {
+            return [];
+        }
+        $payment->loadMissing('hdmOperations', 'paymentMethod', 'refunds');
+        $operations = $payment->hdmOperations->where('transaction_type', 'sale');
+        $operation = $operations->sortByDesc('id')->first();
+        $resolution = $payment->hdmOperations->where('transaction_type', self::RESOLUTION_TYPE)->sortByDesc('id')->first();
+        $hasReceipt = $operations->contains(fn ($item) => in_array($item->status, ['success', 'external'], true)
+            || $item->crn || $item->rseq);
+        if ($payment->status === 'pending') {
+            return $resolution === null && self::isIntegratedRequest($operation?->request)
+                ? ($hasReceipt ? ['charged'] : ['charged', 'not_charged']) : [];
+        }
+        if ($payment->paymentMethod?->slug !== 'card' || $hasReceipt
+            || ($operation?->request && ! self::isIntegratedRequest($operation->request))
+            || $payment->refunds()->withTrashed()->whereIn('status', ['pending', 'paid'])->exists()
+            || ($resolution !== null && data_get($resolution->response, 'outcome') !== 'charged')) {
+            return [];
+        }
+
+        // A later final receipt may already include this payment as an advance.
+        $sale ??= $payment->membershipSale;
+        $sale->loadMissing('payments.hdmOperations');
+        if ($sale->payments->contains(fn ($other) => $other->id > $payment->id
+            && $other->hdmOperations->contains(fn ($item) => $item->transaction_type === 'sale'
+                && in_array($item->status, ['success', 'external'], true)
+                && (int) data_get($item->request, 'mode') === 2
+                && (float) data_get($item->request, 'prePaymentAmount', 0) > 0))) {
+            return [];
+        }
+
+        return $resolution === null ? ['charged', 'not_charged', 'refunded_externally'] : ['refunded_externally'];
+    }
+
     /** Interpret the unencrypted header without changing the original gateway error. */
     public static function normalizeResponse(array $response): array
     {
@@ -84,36 +122,56 @@ class HdmCardPaymentService
             abort_unless($actor->hasRole('owner') || (int) $actor->gym_id === (int) $sale->gym_id, 403);
             $payment = $sale->payments()->lockForUpdate()->findOrFail($paymentId);
             $operation = $payment->hdmOperations()->where('transaction_type', 'sale')->latest('id')->first();
-            if ($payment->type !== 'payment' || $payment->status !== 'pending' || ! $payment->is_hdm
-                || (float) $payment->amount <= 0 || ! self::isIntegratedRequest($operation?->request)
-                || $payment->hdmOperations()->where('transaction_type', self::RESOLUTION_TYPE)->exists()
-                || ! in_array($data['outcome'] ?? null, ['charged', 'not_charged'], true)) {
-                throw ValidationException::withMessages(['outcome' => __('backend.membership_sales.card_resolution_unavailable')]);
-            }
             // A fiscal receipt already exists: do not declare that no payment occurred.
-            if ($data['outcome'] === 'not_charged' && in_array($operation->status, ['success', 'external'], true)) {
+            if (($data['outcome'] ?? null) === 'not_charged' && $payment->hdmOperations()
+                ->where('transaction_type', 'sale')->whereIn('status', ['success', 'external'])->exists()) {
                 throw ValidationException::withMessages(['outcome' => __('backend.membership_sales.card_resolution_receipt_exists')]);
+            }
+            if (! in_array($data['outcome'] ?? null, self::resolutionOutcomes($payment, $sale), true)) {
+                throw ValidationException::withMessages(['outcome' => __('backend.membership_sales.card_resolution_unavailable')]);
             }
 
             $resolution = [
                 'outcome' => $data['outcome'],
+                'previous_payment_status' => $payment->status,
                 'evidence_source' => $data['evidence_source'] ?? null,
                 'reason' => $data['reason'] ?? null,
                 'actor_uuid' => $actor->uuid,
                 'actor_name' => trim($actor->name.' '.$actor->surname),
                 'resolved_at' => now()->toIso8601String(),
-                'original_operation_uuid' => $operation->uuid,
+                'original_operation_uuid' => $operation?->uuid,
             ];
+            if ($data['outcome'] === 'refunded_externally') {
+                // Record a full refund that the operator has already performed outside CRM.
+                // No gateway request and no fiscal success are manufactured here.
+                $this->ledger->recordMembershipPayment($payment, $actor->id);
+                $refund = $sale->payments()->create([
+                    'amount' => $payment->amount,
+                    'payment_method_id' => $payment->payment_method_id,
+                    'card_type_id' => $payment->card_type_id,
+                    'status' => 'paid', 'type' => 'refund', 'is_hdm' => true,
+                    'parent_payment_id' => $payment->id, 'notes' => $data['reason'] ?? null,
+                ]);
+                $resolution['refund_payment_uuid'] = $refund->uuid;
+                $this->ledger->recordMembershipPayment($refund, $actor->id);
+            }
             // A CRM decision is a separate event, never a successful fiscal receipt.
-            $payment->hdmOperations()->create([
-                'hdm_config_id' => $operation->hdm_config_id,
+            $event = $payment->hdmOperations()->create([
+                'hdm_config_id' => $operation?->hdm_config_id,
                 'user_id' => $actor->id,
                 'transaction_type' => self::RESOLUTION_TYPE,
-                'parent_operation_id' => $operation->id,
+                'parent_operation_id' => $operation?->id,
                 'status' => 'success',
                 'response' => $resolution,
             ]);
-            $this->applyResult($sale, $payment, $data['outcome'] === 'charged', $actor->id);
+            if ($data['outcome'] === 'not_charged' && $payment->status === 'paid') {
+                $this->ledger->reverseUnchargedMembershipPayment($payment, $event);
+            }
+            if ($data['outcome'] !== 'refunded_externally') {
+                $this->applyResult($sale, $payment, $data['outcome'] === 'charged', $actor->id);
+            } else {
+                $this->recalculateSale($sale);
+            }
             $this->audit->recordAction(
                 $sale, 'membership_sale.card_payment_manually_resolved',
                 "Card payment #{$payment->id} manually resolved as {$data['outcome']}",
@@ -172,6 +230,17 @@ class HdmCardPaymentService
             $this->ledger->recordMembershipPayment($payment, $actorId);
         }
 
+        $this->recalculateSale($sale);
+
+        if ($approved) {
+            $this->contracts->issueAfterPayment($sale->fresh());
+        }
+    }
+
+    private function recalculateSale(MembershipSale $sale): void
+    {
+        // Aggregate observers may have bumped the version while payments/events were saved.
+        $sale->refresh();
         $paid = (float) $sale->payments()->where('type', 'payment')->where('status', 'paid')->sum('amount');
         $refunded = (float) $sale->payments()->where('type', 'refund')->where('status', 'paid')->sum('amount');
         $net = max($paid - $refunded, 0);
@@ -181,10 +250,6 @@ class HdmCardPaymentService
         if ($status === 'paid') {
             $this->reminders->cancelForMembershipSale($sale->id);
             $sale->trainerCommissions()->get()->each(fn ($commission) => $commission->update(['is_kept' => true]));
-        }
-
-        if ($approved) {
-            $this->contracts->issueAfterPayment($sale->fresh());
         }
     }
 }

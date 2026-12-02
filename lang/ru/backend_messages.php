@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'card_payment_income_correction' => 'Корректировка ошибочно учтённой оплаты картой #:id — списания не было',
     'sale_contract_revision_queued' => 'Создаётся новая версия договора.',
     'sale_contract_created' => 'Договор создан.',
     'accounting_type' => 'Тип учёта',
