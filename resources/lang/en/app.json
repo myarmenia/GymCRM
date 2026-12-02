@@ -1,7 +1,7 @@
 {
     "daily_cashbox": {
         "title": "My daily cashbox",
-        "description": "My sales and payments received today",
+        "description": "My sales, money received and money paid out today",
         "timezone": "Yerevan time",
         "received_total": "Total received today",
         "payments_count": "Payments received",
@@ -15,7 +15,17 @@
         "received_amount": "Amount received",
         "previous_sale": "Previously sold",
         "today_sale": "Sold today",
-        "empty": "No sales or payments received today yet."
+        "expense_total": "Total paid out today",
+        "net_total": "Today's net amount",
+        "expenses_count": "Outgoing payments",
+        "payment": "Incoming",
+        "refund": "Refund",
+        "expense": "Outgoing",
+        "net": "Net amount",
+        "operation": "Transaction type",
+        "membership_or_details": "Membership / Description",
+        "amount": "Amount",
+        "empty": "No sales, incoming payments or outgoing payments today yet."
     },
     "trainer_freeze": {
         "freeze_trainer": "Freeze trainer",
