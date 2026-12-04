@@ -34,7 +34,7 @@ class TrainerFreezeService
         $membershipIds = [];
         $freeze = DB::transaction(function () use ($trainerId, $start, $end, &$membershipIds): TrainerFreeze {
             $trainer = User::query()->whereKey($trainerId)
-                ->whereHas('roles', fn ($query) => $query->where('roles.id', 7))
+                ->withTrainerRole()
                 ->when(! Auth::user()->hasRole('owner'), fn ($query) => $query->where('gym_id', Auth::user()->gym_id))
                 ->lockForUpdate()->firstOrFail();
 
@@ -109,7 +109,7 @@ class TrainerFreezeService
 
         $freeze = DB::transaction(function () use ($trainerId, $freezeId, $today, &$membershipIds): TrainerFreeze {
             $trainer = User::query()->whereKey($trainerId)
-                ->whereHas('roles', fn ($query) => $query->where('roles.id', 7))
+                ->withTrainerRole()
                 ->when(! Auth::user()->hasRole('owner'), fn ($query) => $query->where('gym_id', Auth::user()->gym_id))
                 ->lockForUpdate()->firstOrFail();
             $freeze = $trainer->trainerFreezes()->whereKey($freezeId)->lockForUpdate()->firstOrFail();

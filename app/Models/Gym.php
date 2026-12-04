@@ -96,6 +96,11 @@ class Gym extends Model
         return $this->hasOne(GymSetting::class);
     }
 
+    public function moduleSettings(): HasMany
+    {
+        return $this->hasMany(GymModule::class);
+    }
+
     public function salaryPayouts()
     {
         return $this->hasMany(SalaryPayout::class);

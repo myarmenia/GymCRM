@@ -39,6 +39,7 @@ const pagination = ref(props.gyms?.links ? props.gyms : null);
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="mb-0">{{ t('ui.gyms_list') }}</h5>
                 <Link
+                    v-if="canManageSettings"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     type="button"
@@ -92,7 +93,7 @@ const pagination = ref(props.gyms?.links ? props.gyms : null);
                                 <td>{{ gym.email }}</td>
 
                                 <td>
-                                    <div class="dropdown">
+                                    <div v-if="canManageSettings" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"

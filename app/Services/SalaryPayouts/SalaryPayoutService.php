@@ -1294,11 +1294,12 @@ class SalaryPayoutService
     protected function authorizeViewer(User $actor): void
     {
         abort_unless($actor->hasAnyRole(self::VIEWER_ROLES), 403);
+        abort_unless($this->hasFullReadAccess($actor) || $actor->gym_id, 403);
     }
 
     protected function hasFullReadAccess(User $actor): bool
     {
-        return $actor->hasAnyRole(['owner', 'founder']);
+        return $actor->hasRole('owner');
     }
 
     protected function ensureGymAccess(User $actor, int $gymId): void

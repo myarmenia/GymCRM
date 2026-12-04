@@ -6,6 +6,7 @@ import Pagination from '@/Components/Pagination.vue';
 import { useTrans } from '/resources/js/trans';
 
 defineProps({
+    canManage: Boolean,
     configs: {
         type: Object,
         required: true,
@@ -63,6 +64,7 @@ const toggleStatus = (config) => {
                     <div class="text-muted small">{{ trans('page.subtitle') }}</div>
                 </div>
                 <Link
+                    v-if="canManage"
                     :href="route('hdm-configurations.create', { locale: currentLocale })"
                     class="btn btn-primary"
                 >
@@ -107,7 +109,7 @@ const toggleStatus = (config) => {
                                             <i class="ti tabler-dots-vertical"></i>
                                         </button>
                                         <div class="dropdown-menu dropdown-menu-end">
-                                            <button type="button" class="dropdown-item" @click="toggleStatus(config)">
+                                            <button v-if="canManage" type="button" class="dropdown-item" @click="toggleStatus(config)">
                                                 <i class="ti me-2" :class="config.status ? 'tabler-toggle-left' : 'tabler-toggle-right'"></i>
                                                 {{ config.status ? trans('page.actions.deactivate') : trans('page.actions.activate') }}
                                             </button>
@@ -118,7 +120,7 @@ const toggleStatus = (config) => {
                                                 <i class="ti tabler-pencil me-2"></i>
                                                 {{ trans('page.actions.edit') }}
                                             </Link>
-                                            <button type="button" class="dropdown-item text-danger" @click="removeConfig(config)">
+                                            <button v-if="canManage" type="button" class="dropdown-item text-danger" @click="removeConfig(config)">
                                                 <i class="ti tabler-trash me-2"></i>
                                                 {{ trans('page.actions.delete') }}
                                             </button>

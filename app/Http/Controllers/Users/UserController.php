@@ -11,6 +11,7 @@ use App\Services\EntryCodes\EntryCodeService;
 use App\Services\Gyms\GymService;
 use App\Services\Roles\RoleService;
 use App\Services\Users\UserService;
+use App\Services\Users\StaffAccessService;
 use App\Services\Users\StaffAttendanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,6 +25,7 @@ class UserController extends Controller
             protected GymService $gymService,
             protected EntryCodeService $entryCodeService,
             protected StaffAttendanceService $staffAttendanceService,
+            protected StaffAccessService $staffAccessService,
 
     )
     {
@@ -32,11 +34,7 @@ class UserController extends Controller
 
     private function authorizeUserManagement(): void
     {
-        abort_unless(
-            Auth::user()?->hasAnyRole(['owner', 'super_admin', 'sales_manager','admin']),
-            403,
-            'You are not allowed to manage users.'
-        );
+        $this->staffAccessService->authorizeManagement(Auth::user());
     }
 
     private function authorizeStaffAttendance(): void
@@ -122,6 +120,7 @@ class UserController extends Controller
 
         $user = $this->userService->getById($userId);
         $authUser = Auth::user();
+        $this->staffAccessService->authorizeManagement($authUser, $user);
 
         $roles = $this->roleService->getAvailableRoles($authUser);
         $gyms = $authUser->hasRole('owner') ? $this->gymService->getAll() : [];

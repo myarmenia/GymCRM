@@ -35,7 +35,8 @@ class StoreUserRequest extends FormRequest
             'passport_expire_at' => ['nullable', 'date'],
             'birth_date' => ['nullable', 'date'],
             'image' => ['nullable', 'image', 'max:2048'],
-            'roles' => ['required', 'array'],
+            'roles' => ['required', 'array', 'min:1'],
+            'roles.*' => ['required', 'string', 'distinct'],
             'active' => ['boolean'],
             'gym_id' => [
                 Rule::requiredIf(function () {

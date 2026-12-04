@@ -6,6 +6,7 @@ import InputError from '@/Components/InputError.vue';
 import { useTrans } from '/resources/js/trans';
 
 const props = defineProps({
+    canManage: Boolean,
     config: { type: Object, required: true },
     users: { type: Array, default: () => [] },
 });
@@ -128,6 +129,7 @@ const formatDate = (value) => value
         <div class="card mb-4">
             <div class="card-header"><h5 class="mb-0">{{ trans('page.config_section') }}</h5></div>
             <form class="card-body" @submit.prevent="saveConfig">
+                <fieldset :disabled="!canManage">
                 <div class="row g-4">
                     <div class="col-md-12">
                         <label class="form-label">{{ trans('page.fields.gym') }}</label>
@@ -165,10 +167,11 @@ const formatDate = (value) => value
                         </div>
                     </div>
                 </div>
-                <button type="submit" class="btn btn-primary mt-4" :disabled="configForm.processing">
+                <button v-if="canManage" type="submit" class="btn btn-primary mt-4" :disabled="configForm.processing">
                     <span v-if="configForm.processing" class="spinner-border spinner-border-sm me-1"></span>
                     {{ trans('page.actions.save_changes') }}
                 </button>
+                </fieldset>
             </form>
         </div>
 
@@ -178,7 +181,7 @@ const formatDate = (value) => value
                     <h5 class="mb-1">{{ trans('page.cashiers_section') }}</h5>
                     <div class="small text-muted">{{ trans('page.cashiers_hint') }}</div>
                 </div>
-                <button type="button" class="btn btn-primary" @click="openAddCashier">
+                <button v-if="canManage" type="button" class="btn btn-primary" @click="openAddCashier">
                     <i class="ti tabler-plus me-1"></i>{{ trans('page.actions.add_cashier') }}
                 </button>
             </div>
@@ -203,8 +206,8 @@ const formatDate = (value) => value
                                 <td><span class="badge" :class="cashier.status ? 'bg-label-success' : 'bg-label-danger'">{{ cashier.status ? trans('page.status.active') : trans('page.status.inactive') }}</span></td>
                                 <td>{{ formatDate(cashier.last_login_at) }}</td>
                                 <td><div class="d-flex justify-content-end gap-1">
-                                    <button type="button" class="btn btn-sm btn-icon btn-outline-primary" @click="openEditCashier(cashier)"><i class="ti tabler-pencil"></i></button>
-                                    <button type="button" class="btn btn-sm btn-icon btn-outline-danger" @click="removeCashier(cashier)"><i class="ti tabler-trash"></i></button>
+                                    <button v-if="canManage" type="button" class="btn btn-sm btn-icon btn-outline-primary" @click="openEditCashier(cashier)"><i class="ti tabler-pencil"></i></button>
+                                    <button v-if="canManage" type="button" class="btn btn-sm btn-icon btn-outline-danger" @click="removeCashier(cashier)"><i class="ti tabler-trash"></i></button>
                                 </div></td>
                             </tr>
                             <tr v-if="!config.cashiers?.length"><td colspan="7" class="text-center text-muted py-4">{{ trans('page.messages.no_cashiers') }}</td></tr>

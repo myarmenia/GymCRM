@@ -252,7 +252,7 @@ Route::prefix('{locale}')
                 Route::middleware('check.gym:User,id')->group(function () {
                     Route::get('/edit/{id}', [GymController::class, 'edit'])->name('edit');
                     Route::patch('/update/{id}', [GymController::class, 'update'])->name('update');
-                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale']);
+                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale'])->where('model', 'gyms?');
                 });
             });
 
@@ -266,10 +266,10 @@ Route::prefix('{locale}')
                 Route::middleware('check.gym:EntryCode,id')->group(function () {
                     Route::get('/edit/{id}', [EntryCodeController::class, 'edit'])->name('edit');
                     Route::patch('/update/{id}', [EntryCodeController::class, 'update'])->name('update');
-                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale']);
+                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale'])->where('model', 'entry[-_]?codes?');
 
                     // Եթե ունեք active/inactive toggle (ըստ անհրաժեշտության)
-                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale']);
+                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale'])->where('model', 'entry[-_]?codes?');
                 });
             });
 
@@ -287,9 +287,9 @@ Route::prefix('{locale}')
                 Route::middleware('check.gym:Partner,id')->group(function () {
                     Route::get('/edit/{id}', [PartnerController::class, 'edit'])->name('edit');
                     Route::patch('/update/{id}', [PartnerController::class, 'update'])->name('update');
-                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale']);
+                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale'])->where('model', 'partners?');
 
-                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale']);
+                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale'])->where('model', 'partners?');
                 });
             });
 
@@ -302,8 +302,8 @@ Route::prefix('{locale}')
                 Route::middleware('check.gym:Warehouse,id')->group(function () {
                     Route::get('/edit/{id}', [WarehouseController::class, 'edit'])->name('edit');
                     Route::patch('/update/{id}', [WarehouseController::class, 'update'])->name('update');
-                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale']);
-                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale']);
+                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale'])->where('model', 'warehouses?');
+                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale'])->where('model', 'warehouses?');
                 });
             });
 
@@ -329,8 +329,8 @@ Route::prefix('{locale}')
                 // Route::middleware('check.gym:Discount,id')->group(function () {
                 Route::get('/{id}/edit', [DiscountController::class, 'edit'])->name('edit');
                 Route::patch('/{id}', [DiscountController::class, 'update'])->name('update');
-                Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale']);
-                Route::patch('/{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale']);
+                Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale'])->where('model', 'discounts?');
+                Route::patch('/{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale'])->where('model', 'discounts?');
                 // });
             });
 

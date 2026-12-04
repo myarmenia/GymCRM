@@ -20,13 +20,11 @@ class TrainerRepository extends BaseRepository implements TrainerInterface
     {
         return $this->query()
             ->where('id', $trainerId)
-            ->whereHas('roles', function ($q) {
-                $q->where('roles.id', 7);
-            })
+            ->withTrainerRole()
             ->firstOrFail();
     }
 
-    public function paginateForUser($user, int $perPage = 10, array $filters = [], int $roleId = 7)
+    public function paginateForUser($user, int $perPage = 10, array $filters = [])
     {
         return $this->query()
             ->with([
@@ -36,9 +34,7 @@ class TrainerRepository extends BaseRepository implements TrainerInterface
                     ->whereNull('cancel_effective_date')
                     ->orderBy('start_date'),
             ])
-            ->whereHas('roles', function ($q) use ($roleId) {
-                $q->where('roles.id', $roleId);
-            })
+            ->withTrainerRole()
             ->when(!$user->hasRole('owner'), function ($q) use ($user) {
                 $q->where('gym_id', $user->gym_id);
             })

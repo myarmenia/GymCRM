@@ -67,9 +67,7 @@ class TrainerService
                 'trainerMonthlySalaries.personMembership.membershipPlan.translations',
                 'trainerMonthlySalaries.trainerCommission',
             ])
-            ->whereHas('roles', function ($query) {
-                $query->where('roles.id', 7);
-            })
+            ->withTrainerRole()
             ->when(! $user->hasRole('owner'), function ($query) use ($user) {
                 $query->where('gym_id', $user->gym_id);
             })
@@ -100,9 +98,7 @@ class TrainerService
                 'trainerCommissions.monthlySalaries.personMembership.trainer',
                 'trainerCommissions.monthlySalaries.personMembership.membershipPlan.translations',
             ])
-            ->whereHas('roles', function ($query) {
-                $query->where('roles.id', 7);
-            })
+            ->withTrainerRole()
             ->when(! $user->hasRole('owner'), function ($query) use ($user) {
                 $query->where('gym_id', $user->gym_id);
             })
@@ -406,9 +402,7 @@ class TrainerService
 
         User::query()
             ->whereKey($trainerId)
-            ->whereHas('roles', function ($query) {
-                $query->where('roles.id', 7);
-            })
+            ->withTrainerRole()
             ->when(! $user->hasRole('owner'), function ($query) use ($user) {
                 $query->where('gym_id', $user->gym_id);
             })

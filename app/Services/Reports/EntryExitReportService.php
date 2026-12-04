@@ -270,10 +270,10 @@ class EntryExitReportService
                 ['value' => 'visitor', 'label' => __('backend_messages.client')],
                 ['value' => 'guest', 'label' => __('backend_messages.guest')],
             ],
-            'clients' => $user->hasAnyRole(['owner', 'founder'])
+            'clients' => $user->hasRole('owner')
                 ? Gym::query()->orderBy('name')->get(['id', 'name'])
                 : [],
-            'canSelectClient' => $user->hasAnyRole(['owner', 'founder']),
+            'canSelectClient' => $user->hasRole('owner'),
         ];
     }
 

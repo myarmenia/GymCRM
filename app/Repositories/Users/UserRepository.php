@@ -77,9 +77,7 @@ class UserRepository extends BaseRepository implements UserInterface
 
         return $this->query()
             ->where('gym_id', $gymId)
-            ->whereHas('roles', function ($query) {
-                $query->where('id', 7);
-            })
+            ->withTrainerRole()
             ->with([
                 'scheduleNames:id,name',
             ])

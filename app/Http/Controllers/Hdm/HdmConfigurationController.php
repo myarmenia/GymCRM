@@ -20,7 +20,9 @@ class HdmConfigurationController extends Controller
 {
     public function index(): Response
     {
+        $user = $this->authorizedViewer();
         $configs = HdmConfig::query()
+            ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
             ->with('gym:id,name')
             ->withCount('cashiers')
             ->latest('id')
@@ -29,11 +31,14 @@ class HdmConfigurationController extends Controller
 
         return Inertia::render('HdmConfigurations/Index', [
             'configs' => $configs,
+            'canManage' => $user->hasRole('owner'),
         ]);
     }
 
     public function create(): Response
     {
+        $this->authorizeOwner();
+
         return Inertia::render('HdmConfigurations/Create', [
             'gyms' => Gym::query()->orderBy('name')->get(['id', 'name']),
         ]);
@@ -41,6 +46,7 @@ class HdmConfigurationController extends Controller
 
     public function store(StoreHdmConfigRequest $request): RedirectResponse
     {
+        $this->authorizeOwner();
         $config = HdmConfig::query()->create($request->validated());
 
         return redirect()
@@ -53,6 +59,9 @@ class HdmConfigurationController extends Controller
 
     public function edit(string $locale, HdmConfig $hdmConfig): Response
     {
+        $user = $this->authorizedViewer();
+        abort_unless($user->hasRole('owner') || (int) $user->gym_id === (int) $hdmConfig->gym_id, 403);
+
         $hdmConfig->load([
             'gym:id,name',
             'cashiers' => fn ($query) => $query
@@ -62,6 +71,7 @@ class HdmConfigurationController extends Controller
 
         return Inertia::render('HdmConfigurations/Edit', [
             'config' => $hdmConfig,
+            'canManage' => $user->hasRole('owner'),
             'users' => User::query()
                 ->where('gym_id', $hdmConfig->gym_id)
                 ->orderBy('name')
@@ -75,6 +85,7 @@ class HdmConfigurationController extends Controller
         string $locale,
         HdmConfig $hdmConfig,
     ): RedirectResponse {
+        $this->authorizeOwner();
         $data = $request->validated();
 
         if (empty($data['password'])) {
@@ -88,6 +99,7 @@ class HdmConfigurationController extends Controller
 
     public function destroy(string $locale, HdmConfig $hdmConfig): RedirectResponse
     {
+        $this->authorizeOwner();
         if ($hdmConfig->operations()->exists()) {
             return back()->with('error', __('backend_messages.hdm_config_has_operations'));
         }
@@ -104,6 +116,7 @@ class HdmConfigurationController extends Controller
 
     public function toggleStatus(string $locale, HdmConfig $hdmConfig): RedirectResponse
     {
+        $this->authorizeOwner();
         $hdmConfig->update(['status' => ! $hdmConfig->status]);
 
         return back()->with('success', __('backend_messages.hdm_config_status_updated'));
@@ -114,6 +127,7 @@ class HdmConfigurationController extends Controller
         string $locale,
         HdmConfig $hdmConfig,
     ): RedirectResponse {
+        $this->authorizeOwner();
         $hdmConfig->cashiers()->create([
             ...$request->validated(),
             'gym_id' => $hdmConfig->gym_id,
@@ -128,6 +142,7 @@ class HdmConfigurationController extends Controller
         HdmConfig $hdmConfig,
         HdmCashier $cashier,
     ): RedirectResponse {
+        $this->authorizeOwner();
         $this->ensureCashierBelongsToConfig($hdmConfig, $cashier);
         $data = $request->validated();
 
@@ -145,10 +160,25 @@ class HdmConfigurationController extends Controller
         HdmConfig $hdmConfig,
         HdmCashier $cashier,
     ): RedirectResponse {
+        $this->authorizeOwner();
         $this->ensureCashierBelongsToConfig($hdmConfig, $cashier);
         $cashier->delete();
 
         return back()->with('success', __('backend_messages.hdm_cashier_deleted'));
+    }
+
+    private function authorizeOwner(): void
+    {
+        abort_unless(auth()->user()?->hasRole('owner'), 403);
+    }
+
+    private function authorizedViewer(): User
+    {
+        $user = auth()->user();
+        abort_unless($user?->hasAnyRole(['owner', 'founder']), 403);
+        abort_unless($user->hasRole('owner') || $user->gym_id, 403);
+
+        return $user;
     }
 
     private function ensureCashierBelongsToConfig(HdmConfig $config, HdmCashier $cashier): void

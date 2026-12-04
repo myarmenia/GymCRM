@@ -32,7 +32,7 @@ class MembershipPlanRepository extends BaseRepository implements MembershipPlanI
 
         // 'trainers' => User::query()
         //    ->where('gym_id', $gymId)
-        //    ->whereHas('roles', fn($q) => $q->where('id', 7))
+        //    ->withTrainerRole()
         //    ->with('scheduleNames:id,name')
         //    ->get(['id', 'gym_id', 'name', 'surname']),
 

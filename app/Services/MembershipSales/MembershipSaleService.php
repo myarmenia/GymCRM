@@ -137,9 +137,7 @@ class MembershipSaleService
 
         $trainers = User::query()
             ->with('roles')
-            ->whereHas('roles', function ($query) {
-                $query->where('roles.id', 7);
-            })
+            ->withTrainerRole()
             ->when(! $user->hasRole('owner'), function ($query) use ($user) {
                 $query->where('gym_id', $user->gym_id);
             })
@@ -826,9 +824,7 @@ class MembershipSaleService
         $trainers = User::query()
             ->with('roles')
             ->where('active', true)
-            ->whereHas('roles', function ($query) {
-                $query->where('roles.id', 7);
-            })
+            ->withTrainerRole()
             ->when(! $user->hasRole('owner'), function ($query) use ($user) {
                 $query->where('gym_id', $user->gym_id);
             })
@@ -1846,9 +1842,7 @@ class MembershipSaleService
             ->trainers()
             ->where('users.id', $trainerId)
             ->where('users.active', true)
-            ->whereHas('roles', function ($query) {
-                $query->where('roles.id', 7);
-            });
+            ->withTrainerRole();
 
         if (! $allowFrozen) {
             $query->where('users.trainer_status', 'active')

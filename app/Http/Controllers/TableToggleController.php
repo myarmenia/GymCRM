@@ -11,7 +11,7 @@ class TableToggleController extends Controller
 
     public function toggleChange(Request $request, $model, $id)
     {
-        $column = $request->input('column', 'active');
+        $column = $request->validate(['column' => ['sometimes', 'required', 'string']])['column'] ?? 'active';
 
         $active = $this->service->toggleChange($model, $id, $column);
 
@@ -23,7 +23,7 @@ class TableToggleController extends Controller
 
     public function toggleChangeLocale(Request $request, $locale, $model, $id)
     {
-        $column = $request->input('column', 'active');
+        $column = $request->validate(['column' => ['sometimes', 'required', 'string']])['column'] ?? 'active';
 
         $active = $this->service->toggleChange($model, $id, $column);
 

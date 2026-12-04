@@ -61,10 +61,26 @@ class ActivityLogController extends Controller
     {
         return ActivityLog::query()
             ->when(
-                ! $user->hasAnyRole(['owner', 'founder']),
-                fn (Builder $query) => $user->gym_id
-                    ? $query->where('gym_id', $user->gym_id)
-                    : $query->whereRaw('1 = 0'),
+                ! $user->hasRole('owner'),
+                function (Builder $query) use ($user): void {
+                    if (! $user->gym_id) {
+                        $query->whereRaw('1 = 0');
+
+                        return;
+                    }
+
+                    $ownerIds = User::withTrashed()
+                        ->select('users.id')
+                        ->whereHas('roles', fn (Builder $roles) => $roles->where('name', 'owner'));
+
+                    $query->where('gym_id', $user->gym_id)
+                        ->where(fn (Builder $visible) => $visible
+                            ->whereNull('user_id')
+                            ->orWhereNotIn('user_id', $ownerIds))
+                        ->where(fn (Builder $visible) => $visible
+                            ->whereNull('meta->actor_is_owner')
+                            ->orWhere('meta->actor_is_owner', false));
+                },
             );
     }
 

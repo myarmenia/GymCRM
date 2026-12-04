@@ -72,6 +72,13 @@ class User extends Authenticatable
         });
     }
 
+    public function scopeWithTrainerRole(Builder $query): Builder
+    {
+        return $query->whereHas('roles', fn (Builder $roles) => $roles
+            ->where('roles.name', 'trainer')
+            ->where('roles.guard_name', 'web'));
+    }
+
     public function documents()
     {
         return $this->morphMany(Document::class, 'owner');
