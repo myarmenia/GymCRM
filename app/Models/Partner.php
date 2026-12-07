@@ -24,6 +24,11 @@ class Partner extends Model
         'status',
     ];
 
+    public function membershipSales()
+    {
+        return $this->hasMany(MembershipSale::class);
+    }
+
     public function documents()
     {
         return $this->morphMany(Document::class, 'owner');
