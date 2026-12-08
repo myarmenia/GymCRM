@@ -5,6 +5,7 @@ namespace App\Services\Finance;
 use App\Models\FinancialCategory;
 use App\Models\FinancialTransaction;
 use App\Models\Gym;
+use App\Models\HdmOperation;
 use App\Models\MembershipPlanPayment;
 use App\Models\MembershipSale;
 use App\Models\PaymentMethod;
@@ -70,6 +71,51 @@ class FinancialLedgerService
             'description' => __('backend_messages.membership_genitive_prefix').($isRefund ? __('backend_messages.refund_lowercase') : __('backend_messages.payment_lowercase'))." #{$payment->membership_sale_id}",
             'idempotency_key' => $idempotencyKey,
         ], $connectionName);
+    }
+
+    /** Correct an old income entry only when an audited card decision confirms no charge. */
+    public function reverseUnchargedMembershipPayment(MembershipPlanPayment $payment, HdmOperation $resolution): ?FinancialTransaction
+    {
+        if ($payment->type !== 'payment' || $resolution->transaction_type !== 'card_resolution'
+            || $resolution->status !== 'success'
+            || $resolution->operationable_type !== $payment->getMorphClass()
+            || (int) $resolution->operationable_id !== (int) $payment->id
+            || data_get($resolution->response, 'outcome') !== 'not_charged'
+            || data_get($resolution->response, 'previous_payment_status') !== 'paid') {
+            throw new \InvalidArgumentException('An audited correction of a previously paid card payment is required.');
+        }
+
+        $connectionName = $payment->getConnectionName();
+
+        return DB::connection($connectionName)->transaction(function () use ($payment, $resolution, $connectionName) {
+            $income = (new FinancialTransaction)->setConnection($connectionName)->newQuery()
+                ->where('source_type', 'membership_plan_payment')->where('source_id', $payment->id)
+                ->whereIn('idempotency_key', ["membership-plan-payment:{$payment->uuid}", "membership-plan-payment:{$payment->id}"])
+                ->where('direction', 'income')->lockForUpdate()->first();
+            // A fresh mirror may never have recorded the incorrect income.
+            if ($income === null) {
+                return null;
+            }
+            $reversal = $income->reversal()->first();
+            if ($reversal !== null) {
+                return $reversal;
+            }
+            $reversal = $this->record([
+                'gym_id' => $income->gym_id, 'category_id' => $income->financial_category_id,
+                'direction' => 'expense', 'amount' => $income->amount,
+                'payment_method_id' => $income->payment_method_id, 'card_type_id' => $income->card_type_id,
+                'source_type' => 'membership_payment_correction', 'source_id' => $payment->id,
+                'reversal_of_id' => $income->id,
+                'occurred_at' => data_get($resolution->response, 'resolved_at') ?? $resolution->created_at,
+                'created_by' => $resolution->user_id,
+                'description' => __('backend_messages.card_payment_income_correction', ['id' => $payment->id]),
+                'metadata' => ['payment_uuid' => $payment->uuid, 'resolution_uuid' => $resolution->uuid],
+                'idempotency_key' => "membership-plan-payment-correction:{$payment->uuid}",
+            ], $connectionName);
+            $income->update(['status' => 'reversed']);
+
+            return $reversal;
+        });
     }
 
     public function recordProductSale(Purchase $purchase): FinancialTransaction

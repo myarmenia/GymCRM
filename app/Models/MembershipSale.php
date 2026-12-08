@@ -20,6 +20,10 @@ class MembershipSale extends Model
     protected static function booted(): void
     {
         static::updating(function (self $sale): void {
+            if ($sale->isDirty('partner_id') && (string) $sale->partner_id !== (string) $sale->getOriginal('partner_id')) {
+                throw ValidationException::withMessages(['partner_id' => __('partner_sales.partner_locked')]);
+            }
+
             if ($sale->isDirty('is_hdm')) {
                 throw ValidationException::withMessages([
                     'is_hdm' => __('backend_messages.sale_cash_register_mode_cannot_be_changed'),
@@ -128,6 +132,11 @@ class MembershipSale extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function partner()
+    {
+        return $this->belongsTo(Partner::class)->withTrashed();
     }
 
     public function person()

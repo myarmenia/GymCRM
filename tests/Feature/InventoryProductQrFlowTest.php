@@ -6,6 +6,7 @@ use App\Http\Requests\Products\ProductStoreRequest;
 use App\Models\Gym;
 use App\Models\InventoryProduct;
 use App\Models\PaymentMethod;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseStock;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class InventoryProductQrFlowTest extends TestCase
@@ -45,6 +47,25 @@ class InventoryProductQrFlowTest extends TestCase
             'inventory_product_id' => $product->id, 'quantity' => 2, 'reserved_quantity' => 0,
         ]);
         app(ProductQrService::class)->register($product, $warehouse->id, ['QR-001', 'QR-002']);
+
+        $originalLocale = app()->getLocale();
+        foreach ([
+            'hy' => 'Սկանավորեք այս ապրանքին և պահեստին պատկանող առկա QR կոդերը։',
+            'en' => 'Scan available QR codes belonging to this product and warehouse.',
+            'ru' => 'Отсканируйте доступные QR-коды, принадлежащие этому товару и складу.',
+        ] as $locale => $expected) {
+            app()->setLocale($locale);
+            try {
+                app(ProductQrService::class)->claim($product, 1, ['UNKNOWN-QR'], 'sold', (string) Str::uuid(), $warehouse->id);
+                $this->fail('Unknown QR code must fail.');
+            } catch (ValidationException $exception) {
+                $this->assertSame(
+                    $expected,
+                    $exception->errors()['qr_codes'][0],
+                );
+            }
+        }
+        app()->setLocale($originalLocale);
 
         $sale = [
             'is_hdm' => false, 'payment_method_id' => $cash->id, 'discount_percent' => 0,
@@ -78,6 +99,24 @@ class InventoryProductQrFlowTest extends TestCase
         ]]);
         $this->assertSame('consumed', $product->qrCodes()->where('code', 'QR-002')->value('status'));
         $this->assertSame(0.0, (float) WarehouseStock::query()->firstOrFail()->quantity);
+
+        $user->assignRole(Role::query()->firstOrCreate([
+            'name' => 'sales_manager',
+            'guard_name' => 'web',
+            'g_name' => 'sales_manager',
+        ]));
+        $this->actingAs($user)
+            ->get(route('products.edit', ['locale' => 'en', 'id' => $product->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Products/Edit')
+                ->where('product.is_qr_type', true)
+                ->has('product.qr_codes', 2)
+                ->where('product.qr_codes.0.code', 'QR-001')
+                ->where('product.qr_codes.0.status', 'sold')
+                ->where('product.qr_codes.1.code', 'QR-002')
+                ->where('product.qr_codes.1.status', 'consumed')
+                ->etc());
 
         try {
             app(PurchaseService::class)->refund($purchase, [
@@ -117,7 +156,7 @@ class InventoryProductQrFlowTest extends TestCase
         $request = ProductStoreRequest::create('/products', 'POST', [
             'category_id' => $categoryId, 'sub_category_id' => $categoryId,
             'measurement_unit_id' => $unitId, 'warehouse_id' => $warehouse->id,
-            'name' => ['hy' => 'Reserved QR product'], 'sku' => 'QR-RESERVED',
+            'name' => ['hy' => 'Reserved QR product'], 'sku' => 'QR-RESERVED', 'adg_code' => '47.00',
             'default_purchase_price' => 50, 'default_sale_price' => 100,
             'min_stock_alert' => 0, 'status' => true, 'quantity' => 2,
             'reserved_quantity' => 1, 'is_qr_type' => true,

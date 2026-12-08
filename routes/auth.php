@@ -155,6 +155,12 @@ Route::prefix('{locale}')
             });
 
             Route::prefix('reports')->name('reports.')->group(function () {
+                Route::middleware('role:owner|admin|founder|super_admin')->group(function () {
+                    Route::get('/partner-membership-sales', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'index'])->name('partner-membership-sales');
+                    Route::get('/partner-membership-sales/export', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'export'])->name('partner-membership-sales.export');
+                    Route::post('/partner-membership-sales/invoice', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'invoice'])->name('partner-membership-sales.invoice');
+                    Route::put('/partner-membership-sales/invoice-settings', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'saveInvoiceSettings'])->name('partner-membership-sales.invoice-settings');
+                });
                 Route::get('/membership-sales', [MembershipSalesReportController::class, 'index'])
                     ->name('membership-sales');
                 Route::get('/membership-sales/export', [MembershipSalesReportController::class, 'export'])
@@ -491,6 +497,7 @@ Route::prefix('{locale}')
                 Route::get('/history', [PurchaseController::class, 'history'])->name('history');
                 Route::post('/sell', [PurchaseController::class, 'sell'])->name('sell');
                 Route::post('/{purchase}/refund', [PurchaseController::class, 'refund'])->name('refund');
+                Route::post('/refunds/{refund}/retry-hdm', [PurchaseController::class, 'retryRefund'])->name('refund.retry_hdm');
             });
         });
     });

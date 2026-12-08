@@ -135,6 +135,7 @@ const unprintedHdmPayments = computed(() => transactions.value.filter(transactio
     && transaction.status === 'paid'
     && transaction.is_hdm
     && !transaction.has_successful_hdm_operation
+    && Number(transaction.refundable_amount || 0) > 0
 )))
 const retryableHdmPayments = computed(() => unprintedHdmPayments.value.filter(transaction => transaction.can_retry_hdm_receipt))
 const selectedActionMode = ref(null)
@@ -624,6 +625,10 @@ const cancelMembership = async () => {
     <Head :title="t('people.payments')" />
 
     <Index>
+        <div v-if="membershipSale.partner" class="alert alert-info mb-4">
+            <strong>{{ t('partner_sales.partner') }}: {{ membershipSale.partner.name }}</strong>
+            <div class="small">{{ t('partner_sales.partner_locked') }}</div>
+        </div>
         <template #header>
             <h2 class="text-xl font-semibold">
                 {{ t('people.payments') }}
@@ -874,10 +879,11 @@ const cancelMembership = async () => {
                         <label class="form-label" for="card-resolution-outcome">{{ t('sales.card_resolution_outcome') }}</label>
                         <select id="card-resolution-outcome" v-model="cardResolutionForm.outcome" class="form-select" required :disabled="cardResolutionForm.processing">
                             <option value="" disabled>{{ t('sales.card_resolution_select') }}</option>
-                            <option value="charged">{{ t('sales.card_resolution_charged') }}</option>
-                            <option value="not_charged">{{ t('sales.card_resolution_not_charged') }}</option>
+                            <option v-for="outcome in resolvingCardPayment.card_resolution_outcomes" :key="outcome" :value="outcome">{{ t(`sales.card_resolution_${outcome}`) }}</option>
                         </select>
                         <InputError :message="cardResolutionForm.errors.outcome" />
+                        <p v-if="cardResolutionForm.outcome === 'refunded_externally'" class="text-danger text-wrap mt-2 mb-0">{{ t('sales.card_resolution_refund_help') }}</p>
+                        <p v-if="cardResolutionForm.outcome === 'not_charged' && resolvingCardPayment.status === 'paid'" class="text-wrap mt-2 mb-0">{{ t('sales.card_resolution_correction_help') }}</p>
                     </div>
                     <div class="col-12">
                         <label class="form-label" for="card-resolution-reason">{{ t('sales.card_resolution_reason') }}</label>
@@ -941,11 +947,14 @@ const cancelMembership = async () => {
                                     <div v-if="transaction.card_decline_reason" class="text-danger text-wrap">{{ transaction.card_decline_reason }}</div>
                                     <details v-if="transaction.card_resolution" class="text-wrap mt-2" style="min-width: 180px; max-width: 320px">
                                         <summary>{{ t('sales.card_resolution_recorded') }}</summary>
-                                        <div>{{ t(`sales.card_resolution_${transaction.card_resolution.outcome}`) }}</div>
-                                        <div>{{ transaction.card_resolution.actor_name }} · {{ resolutionTime(transaction.card_resolution.resolved_at) }}</div>
-                                        <div v-if="transaction.card_resolution.evidence_source">{{ t(`sales.card_resolution_${transaction.card_resolution.evidence_source}`) }}</div>
-                                        <div v-if="transaction.card_resolution.reason" class="text-break" style="white-space: pre-wrap">{{ transaction.card_resolution.reason }}</div>
+                                        <div v-for="(resolution, index) in transaction.card_resolution_history" :key="index" class="mt-2">
+                                            <div>{{ t(`sales.card_resolution_${resolution.outcome}`) }}</div>
+                                            <div>{{ resolution.actor_name }} · {{ resolutionTime(resolution.resolved_at) }}</div>
+                                            <div v-if="resolution.evidence_source">{{ t(`sales.card_resolution_${resolution.evidence_source}`) }}</div>
+                                            <div v-if="resolution.reason" class="text-break" style="white-space: pre-wrap">{{ resolution.reason }}</div>
+                                        </div>
                                     </details>
+                                    <span v-if="transaction.card_refund_processed_externally" class="badge bg-label-info text-wrap mt-1">{{ t('sales.card_payment_refunded_externally') }}</span>
                                 </td>
                                 <td>
                                     <div>{{ transaction.is_hdm ? t('membership.yes') : t('membership.no') }}</div>
@@ -963,6 +972,9 @@ const cancelMembership = async () => {
                                         class="badge bg-label-info"
                                     >
                                         {{ t('sales.included_in_the_final_fiscal_receipt') }}
+                                    </span>
+                                    <span v-else-if="transaction.card_resolution?.outcome === 'refunded_externally'" class="badge bg-label-info text-wrap">
+                                        {{ t('sales.card_payment_refunded_externally') }}
                                     </span>
                                     <button
                                         v-else-if="transaction.can_retry_hdm_receipt"

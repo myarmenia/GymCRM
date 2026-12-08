@@ -6,6 +6,8 @@ import { computed, nextTick, ref } from "vue";
 import AppLayout from "@/Layouts/Index.vue";
 import Pagination from "@/Components/Pagination.vue";
 import { useAuth } from "@/composables/useAuth";
+import axios from 'axios';
+import { printHdmReceipt } from '@/composables/useHdmPrint';
 
 const translationPage = useTranslationPage()
 const t = (key, replacements = {}) => translate(translationPage.props.translations, `app.${key}`, replacements)
@@ -31,6 +33,7 @@ const props = defineProps({
         type: [Array, Object],
         default: () => [],
     },
+    gateway: { type: Object, default: () => ({}) },
 });
 
 const page = usePage();
@@ -47,6 +50,8 @@ const warehouseId = ref(props.filters?.warehouse_id ?? "");
 const expandedPurchaseIds = ref([]);
 const refundPurchase = ref(null);
 const showRefundModal = ref(false);
+const refundSubmitting = ref(false);
+const fiscalMessage = ref('');
 const refundForm = useForm({
     payment_method_id: "",
     card_type_id: "",
@@ -133,14 +138,36 @@ const openRefundModal = (purchase) => {
 };
 
 const closeRefundModal = () => {
-    if (refundForm.processing) return;
+    if (refundSubmitting.value) return;
     showRefundModal.value = false;
     refundPurchase.value = null;
     refundForm.reset();
     refundForm.clearErrors();
 };
 
-const submitRefund = () => {
+const handleFiscalReturn = async (data) => {
+    if (!data.success) {
+        fiscalMessage.value = data.message || t('inventory.hdm_return_failed');
+    } else if (data.print_data) {
+        const result = await printHdmReceipt(data.print_data, props.gateway, currentLocale);
+        fiscalMessage.value = result.success ? t('inventory.hdm_return_success') : (result.message || t('inventory.hdm_return_failed'));
+    } else {
+        fiscalMessage.value = data.message || t('inventory.refund_history');
+    }
+    router.reload({ only: ['purchases'], preserveScroll: true });
+};
+
+const retryFiscalReturn = async (refund) => {
+    fiscalMessage.value = '';
+    try {
+        const response = await axios.post(route('purchase.refund.retry_hdm', { locale: currentLocale, refund: refund.id }));
+        await handleFiscalReturn(response.data);
+    } catch (error) {
+        fiscalMessage.value = error.response?.data?.message || error.message;
+    }
+};
+
+const submitRefund = async () => {
     if (isFounder.value || !refundPurchase.value) return;
     refundForm.clearErrors();
     for (const [index, item] of refundForm.items.entries()) {
@@ -152,22 +179,25 @@ const submitRefund = () => {
         }
     }
 
-    refundForm
-        .transform((data) => ({
-            ...data,
-            card_type_id: data.card_type_id || null,
-            items: data.items.filter((item) => Number(item.quantity) > 0),
-        }))
-        .post(
-            route("purchase.refund", {
-                locale: currentLocale,
-                purchase: refundPurchase.value.id,
-            }),
-            {
-                preserveScroll: true,
-                onSuccess: closeRefundModal,
-            },
-        );
+    refundSubmitting.value = true;
+    fiscalMessage.value = '';
+    try {
+        const response = await axios.post(route('purchase.refund', {
+            locale: currentLocale, purchase: refundPurchase.value.id,
+        }), {
+            ...refundForm.data(),
+            card_type_id: refundForm.card_type_id || null,
+            items: refundForm.items.filter((item) => Number(item.quantity) > 0),
+        });
+        refundSubmitting.value = false;
+        closeRefundModal();
+        await handleFiscalReturn(response.data);
+    } catch (error) {
+        refundSubmitting.value = false;
+        const errors = error.response?.data?.errors;
+        if (errors) Object.entries(errors).forEach(([key, messages]) => refundForm.setError(key, messages[0]));
+        else refundForm.setError('refund', error.response?.data?.message || error.message);
+    }
 };
 
 const syncRefundQr = (item) => {
@@ -259,6 +289,7 @@ const resetFilters = () => {
             </div>
 
             <div class="card-body">
+                <div v-if="fiscalMessage" class="alert alert-info">{{ fiscalMessage }}</div>
                 <div class="row g-3 mb-4">
                     <div class="col-lg-3 col-md-6">
                         <label class="form-label">{{ t('inventory.search_2') }}</label>
@@ -536,6 +567,7 @@ const resetFilters = () => {
                                                             <th>{{ t('people.payment') }}</th>
                                                             <th>{{ t('inventory.recorded_by') }}</th>
                                                             <th>{{ t('inventory.reason_reference') }}</th>
+                                                            <th v-if="purchase.is_hdm">{{ t('inventory.hdm_return') }}</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -546,6 +578,10 @@ const resetFilters = () => {
                                                             <td>{{ getPaymentMethodLabel(refund.payment_method) }}</td>
                                                             <td>{{ refund.refunder ?? "-" }}</td>
                                                             <td>{{ refund.reason || refund.reference || "-" }}</td>
+                                                            <td v-if="purchase.is_hdm">
+                                                                <button v-if="!isFounder && (!refund.hdm_status || refund.hdm_status === 'failed')" type="button" class="btn btn-sm btn-outline-warning" @click="retryFiscalReturn(refund)">{{ t('inventory.retry_hdm_return') }}</button>
+                                                                <span v-else>{{ refund.hdm_status }}</span>
+                                                            </td>
                                                         </tr>
                                                     </tbody>
                                                 </table>
@@ -597,7 +633,7 @@ const resetFilters = () => {
                         <button
                             type="button"
                             class="btn-close"
-                            :disabled="refundForm.processing"
+                            :disabled="refundSubmitting"
                             @click="closeRefundModal"
                         ></button>
                     </div>
@@ -698,15 +734,15 @@ const resetFilters = () => {
                         </div>
 
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-label-secondary" :disabled="refundForm.processing" @click="closeRefundModal">
+                            <button type="button" class="btn btn-label-secondary" :disabled="refundSubmitting" @click="closeRefundModal">
                                 {{ t('confirm.close') }}
                             </button>
                             <button
                                 type="submit"
                                 class="btn btn-warning"
-                                :disabled="refundForm.processing || !refundForm.payment_method_id || !hasRefundQuantity || (refundCardTypes.length && !refundForm.card_type_id)"
+                                :disabled="refundSubmitting || !refundForm.payment_method_id || !hasRefundQuantity || (refundCardTypes.length && !refundForm.card_type_id)"
                             >
-                                <span v-if="refundForm.processing" class="spinner-border spinner-border-sm me-1"></span>
+                                <span v-if="refundSubmitting" class="spinner-border spinner-border-sm me-1"></span>
                                 {{ t('inventory.record_the_refund') }}
                             </button>
                         </div>
