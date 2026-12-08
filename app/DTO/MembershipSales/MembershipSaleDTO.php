@@ -19,6 +19,7 @@ class MembershipSaleDTO
         public float $discount_membership_amount,
         public ?string $sold_at,
         public ?bool $is_hdm = null,
+        public ?int $partner_id = null,
     ) {}
 
     public static function fromArray(array $data): self
@@ -38,6 +39,7 @@ class MembershipSaleDTO
             discount_membership_amount: (float) ($data['discount_membership_amount'] ?? 0),
             sold_at: $data['sold_at'] ?? null,
             is_hdm: isset($data['is_hdm']) ? (bool) $data['is_hdm'] : null,
+            partner_id: isset($data['partner_id']) ? (int) $data['partner_id'] : null,
         );
     }
 
@@ -58,6 +60,7 @@ class MembershipSaleDTO
             'discount_membership_amount' => $this->discount_membership_amount,
             'sold_at' => $this->sold_at,
             'is_hdm' => $this->is_hdm,
+            'partner_id' => $this->partner_id,
         ];
     }
 }
