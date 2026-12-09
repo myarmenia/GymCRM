@@ -625,6 +625,10 @@ const cancelMembership = async () => {
     <Head :title="t('people.payments')" />
 
     <Index>
+        <div v-if="membershipSale.partner" class="alert alert-info mb-4">
+            <strong>{{ t('partner_sales.partner') }}: {{ membershipSale.partner.name }}</strong>
+            <div class="small">{{ t('partner_sales.partner_locked') }}</div>
+        </div>
         <template #header>
             <h2 class="text-xl font-semibold">
                 {{ t('people.payments') }}

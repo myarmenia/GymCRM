@@ -144,6 +144,22 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
+                v-if="hasAnyRole(['owner', 'admin', 'founder', 'super_admin', 'sales_manager'])"
+                :class="[
+                    'menu-item',
+                    route().current('partner.*') ? 'active' : '',
+                ]"
+            >
+                <Link
+                    :href="route('partner.list', { locale: currentLocale })"
+                    class="menu-link"
+                >
+                    <i class="menu-icon icon-base ti tabler-friends"></i>
+                    <div>{{ useTrans("app.ui.partners_list") }}</div>
+                </Link>
+            </li>
+
+            <li
                 v-if="page.props.auth?.user?.gym_id != null"
                 :class="[
                     'menu-item',
@@ -492,6 +508,11 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                     <div>{{ useTrans("app.sidebar.reports") }}</div>
                 </a>
                 <ul class="menu-sub">
+                    <li :class="['menu-item', route().current('reports.partner-membership-sales*') ? 'active' : '']">
+                        <Link :href="route('reports.partner-membership-sales', { locale: currentLocale })" class="menu-link">
+                            <div>{{ useTrans('app.partner_sales.report_title') }}</div>
+                        </Link>
+                    </li>
                     <li
                         :class="[
                             'menu-item',
