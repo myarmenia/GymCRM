@@ -3,13 +3,21 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Link, usePage } from '@inertiajs/vue3'
 import { useAuth } from '@/composables/useAuth'
 import { useTrans } from '/resources/js/trans'
+import { translate } from '/resources/js/trans'
 import LanguageSwitcher from '@/Components/LanguageSwitcher.vue'
+import axios from 'axios'
 
 const page = usePage()
-const { user } = useAuth()
+const { user, hasAnyRole } = useAuth()
 
 const currentLocale = computed(() => page.props.locale ?? page.props.lang ?? 'hy')
+const t = (key, replacements = {}) => translate(page.props.translations, `app.${key}`, replacements)
 const unreadCount = ref(Number(page.props.notificationUnreadCount || 0))
+const expiredServiceModal = ref(null)
+const expiredServiceQueue = ref([])
+const acknowledgingExpiredService = ref(false)
+let expiredServicePollInterval = null
+const canReceiveServiceExpiry = computed(() => hasAnyRole(['manager', 'sales_manager']))
 
 watch(
     () => page.props.notificationUnreadCount,
@@ -33,18 +41,68 @@ const handleNotification = event => {
     unreadCount.value = Number(event?.unread_count ?? unreadCount.value + 1)
 }
 
+const handleExpiredService = event => {
+    if (Number(event?.seller_id) !== Number(user.value?.id) || !event?.service_use_id) {
+        return
+    }
+    if (expiredServiceModal.value?.service_use_id === event.service_use_id
+        || expiredServiceQueue.value.some(item => item.service_use_id === event.service_use_id)) {
+        return
+    }
+    if (expiredServiceModal.value) {
+        expiredServiceQueue.value.push(event)
+    } else {
+        expiredServiceModal.value = event
+    }
+}
+
+const pollExpiredServices = async () => {
+    if (!canReceiveServiceExpiry.value) return
+    try {
+        const { data } = await axios.get(route('visitor-services.expired-sessions.pending', {
+            locale: currentLocale.value,
+        }))
+        unreadCount.value = Number(data.unread_count ?? unreadCount.value)
+        data.sessions?.forEach(handleExpiredService)
+    } catch (error) {
+        console.warn('Could not load expired service sessions', error)
+    }
+}
+
+const closeExpiredServiceModal = async () => {
+    if (!expiredServiceModal.value || acknowledgingExpiredService.value) return
+    acknowledgingExpiredService.value = true
+    try {
+        await axios.post(route('visitor-services.expired-sessions.acknowledge', {
+            locale: currentLocale.value,
+            use: expiredServiceModal.value.service_use_id,
+        }))
+        expiredServiceModal.value = expiredServiceQueue.value.shift() ?? null
+        void pollExpiredServices()
+    } catch (error) {
+        console.warn('Could not acknowledge expired service session', error)
+    } finally {
+        acknowledgingExpiredService.value = false
+    }
+}
+
 onMounted(() => {
     const userId = user.value?.id
 
-    if (!userId || !window.Echo) {
-        return
+    if (canReceiveServiceExpiry.value) {
+        void pollExpiredServices()
+        expiredServicePollInterval = window.setInterval(pollExpiredServices, 30000)
     }
 
-    window.Echo.private(`App.Models.User.${userId}`)
-        .listen('.user.notification.created', handleNotification)
+    if (userId && window.Echo) {
+        window.Echo.private(`App.Models.User.${userId}`)
+            .listen('.user.notification.created', handleNotification)
+            .listen('.visitor.service.session.expired', handleExpiredService)
+    }
 })
 
 onBeforeUnmount(() => {
+    if (expiredServicePollInterval) window.clearInterval(expiredServicePollInterval)
     const userId = user.value?.id
 
     if (userId && window.Echo) {
@@ -162,9 +220,44 @@ onBeforeUnmount(() => {
             </ul>
         </div>
     </nav>
+    <div v-if="expiredServiceModal" class="modal fade show d-block service-expiry-modal"
+        role="alertdialog" aria-modal="true" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">{{ t('visitor_services.expiry_modal_title') }}</h5>
+                    <button type="button" class="btn-close" :aria-label="t('confirm.close')" :disabled="acknowledgingExpiredService"
+                        @click="closeExpiredServiceModal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>{{ t('visitor_services.expiry_modal_message', {
+                        person: expiredServiceModal.person_name,
+                        service: expiredServiceModal.service_name,
+                    }) }}</p>
+                    <div class="text-muted small">
+                        {{ t('visitor_services.session_end') }}: {{ expiredServiceModal.expires_at?.slice(0, 16) }}
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" :disabled="acknowledgingExpiredService" @click="closeExpiredServiceModal">
+                        {{ t('confirm.close') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div v-if="expiredServiceModal" class="modal-backdrop fade show service-expiry-backdrop"></div>
 </template>
 
 <style scoped>
+.service-expiry-modal {
+    z-index: 1101;
+}
+
+.service-expiry-backdrop {
+    z-index: 1100;
+}
+
 .notification-link {
     position: relative;
 }

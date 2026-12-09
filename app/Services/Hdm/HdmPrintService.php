@@ -9,6 +9,74 @@ use Illuminate\Support\Facades\Log;
 
 class HdmPrintService extends HdmBaseService
 {
+    public function prepareVisitorServicePrintData(\App\Models\VisitorServiceSale $sale, bool $processedExternally = false): array
+    {
+        if ($sale->is_hdm !== true) {
+            return ['success' => true, 'need_print' => false];
+        }
+
+        try {
+            if ($sale->hdmOperations()->where('transaction_type', 'sale')->exists()) {
+                return ['success' => false, 'message' => 'The fiscal receipt has already been prepared.'];
+            }
+            if (blank($sale->adg_code)) {
+                return ['success' => false, 'message' => 'The service ADG code is required for an HDM receipt.'];
+            }
+
+            $external = $processedExternally || $this->isExternalProcessing();
+            $device = $external ? null : $this->getDevice((int) $sale->gym_id, 'reception');
+            if (! $external && ! $device) {
+                return ['success' => false, 'message' => 'Active HDM device was not found for the gym.'];
+            }
+            $cashier = $external ? null : $this->getCurrentCashier($device->id);
+            if (! $external && ! $cashier) {
+                return ['success' => false, 'message' => __('backend.membership_sales.current_hdm_cashier_missing')];
+            }
+
+            $items = [[
+                'qty' => 1,
+                'price' => round((float) $sale->price, 2),
+                'productCode' => str_pad((string) $sale->visitor_service_id, 3, '0', STR_PAD_LEFT),
+                'productName' => $sale->name,
+                'dep' => $this->deviceDepartment($device),
+                'adgCode' => $sale->adg_code,
+                'unit' => __('backend_messages.pcs'),
+                'additionalDiscount' => 0,
+                'additionalDiscountType' => 0,
+                'discount' => 0,
+                'discountType' => 0,
+            ]];
+            $receipt = $this->buildReceiptData($items, (float) $sale->price, $sale->payment_method_id);
+            $paymentType = $this->getPaymentType($sale->payment_method_id);
+            $operation = $this->createOperation(
+                deviceId: $device?->id,
+                cashierId: $cashier?->id,
+                userId: $this->operatorId(),
+                operationableType: \App\Models\VisitorServiceSale::class,
+                operationableId: $sale->id,
+                transactionType: 'sale',
+                cashierNumber: $cashier?->login,
+                payments: [['method' => $paymentType === 'cash' ? 'cash' : 'card', 'amount' => (float) $sale->price]],
+                request: $receipt,
+                status: $external ? 'external' : 'pending',
+            );
+            if ($external) {
+                return ['success' => true, 'need_print' => false, 'operation_id' => $operation->id];
+            }
+            return $this->formatResponse($operation, $device, $cashier, $receipt, [
+                'id' => $sale->id,
+                'number' => $sale->id,
+                'total' => (float) $sale->price,
+            ]);
+        } catch (\Throwable $exception) {
+            Log::error('HDM: Failed to prepare visitor service receipt.', [
+                'visitor_service_sale_id' => $sale->id,
+                'error' => $exception->getMessage(),
+            ]);
+            return ['success' => false, 'message' => 'Failed to prepare HDM receipt: '.$exception->getMessage()];
+        }
+    }
+
     public function preparePurchasePrintData(\App\Models\Purchase $purchase, bool $processedExternally = false): array
     {
         if ($purchase->is_hdm !== true) {

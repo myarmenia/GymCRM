@@ -14,6 +14,7 @@ use App\Models\Person;
 use App\Models\PersonMembership;
 use App\Models\User;
 use App\Services\People\GuestEntryService;
+use App\Services\VisitorServices\VisitorServiceAccess;
 use Carbon\Carbon;
 use Illuminate\Broadcasting\BroadcastException;
 use Illuminate\Support\Facades\DB;
@@ -86,6 +87,7 @@ class EntryExitSystemService
         $displayOwnerType = $this->displayOwnerType($ownerType, $owner);
         $selectedMembership = null;
         $selectedMemberships = collect();
+        $selectedServiceUse = null;
 
         if ($ownerType === 'person' && $action === 'entry' && $owner->is_blocked) {
             $payload = $this->makeSocketPayload([
@@ -109,15 +111,19 @@ class EntryExitSystemService
         if (
             $ownerType === 'person' &&
             $action === 'entry' &&
-            !$this->hasActiveSubscription($owner, (int) $clientId, $detectedAt)
+            !$this->hasActiveSubscription($owner, (int) $clientId, $detectedAt) &&
+            !($owner->type !== 'guest' && app(VisitorServiceAccess::class)->canEnter($owner, (int) $clientId, $detectedAt))
         ) {
             $reason = $owner->type === 'guest'
                 && app(GuestEntryService::class)->hasExhaustedGuestEntryLimit($owner, (int) $clientId, $detectedAt)
                     ? 'guest_entry_limit_reached'
-                    : 'subscription_expired';
-            $message = $reason === 'guest_entry_limit_reached'
-                ? __('backend_messages.guest_entry_limit_reached')
-                : __('backend_messages.entry_denied_membership_has_expired_or_there_no_active_membership');
+                    : (app(VisitorServiceAccess::class)->hasSoldService($owner, (int) $clientId)
+                        ? 'service_unavailable' : 'subscription_expired');
+            $message = match ($reason) {
+                'guest_entry_limit_reached' => __('backend_messages.guest_entry_limit_reached'),
+                'service_unavailable' => __('visitor_services.entry_unavailable'),
+                default => __('backend_messages.entry_denied_membership_has_expired_or_there_no_active_membership'),
+            };
 
             $payload = $this->makeSocketPayload([
                 'status' => 'denied',
@@ -147,7 +153,41 @@ class EntryExitSystemService
             return $this->deniedResponse('denied', $reason, $displayOwnerType, $action);
         }
 
-        if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
+        $serviceOnly = $ownerType === 'person' && $action === 'entry'
+            && $owner->type !== 'guest'
+            && ! $this->hasActiveSubscription($owner, (int) $clientId, $detectedAt);
+        if ($serviceOnly
+            && app(VisitorServiceAccess::class)->activeUse($owner, (int) $clientId, $detectedAt)
+            && ! app(VisitorServiceAccess::class)->availableSale($owner, (int) $clientId, $detectedAt)) {
+            return $this->duplicateEntryResponse($owner, $action, $clientId, $entryCode, $detectedAt, [
+                'reason' => 'service_session_active',
+                'message' => 'Service session is already active.',
+            ]);
+        }
+        if ($ownerType === 'person' && $action === 'entry' && $owner->type !== 'guest'
+            && ($availableServices = app(VisitorServiceAccess::class)->selectableSales($owner, (int) $clientId, $detectedAt))
+                ->isNotEmpty()
+            && (! $serviceOnly || $availableServices->count() > 1)) {
+            return $this->pendingServiceChoiceResponse($owner, (int) $clientId, $entryCode, $detectedAt, [
+                'mac' => $data->mac ?? null,
+                'scan_type' => $data->type ?? null,
+                'online' => $data->online ?? null,
+                'local_ip' => $data->local_ip ?? null,
+            ]);
+        }
+
+        if ($ownerType === 'person' && $action === 'entry' && $owner->type !== 'guest'
+            && $this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)
+            && $this->hasUnusedMembershipForEntry($owner, (int) $clientId, $detectedAt)) {
+            return $this->pendingServiceChoiceResponse($owner, (int) $clientId, $entryCode, $detectedAt, [
+                'mac' => $data->mac ?? null,
+                'scan_type' => $data->type ?? null,
+                'online' => $data->online ?? null,
+                'local_ip' => $data->local_ip ?? null,
+            ]);
+        }
+
+        if (! $serviceOnly && $this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
             return $this->duplicateEntryResponse($owner, $action, $clientId, $entryCode, $detectedAt, [
                 'mac' => $data->mac ?? null,
                 'scan_type' => $data->type ?? null,
@@ -213,12 +253,14 @@ class EntryExitSystemService
             $data,
             $action,
             &$selectedMemberships,
+            &$selectedServiceUse,
+            $serviceOnly,
             &$duplicateEntry,
         ): ?AttendanceSheet {
             if ($owner instanceof Person) {
                 $owner = Person::query()->lockForUpdate()->findOrFail($owner->id);
 
-                if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
+                if (! $serviceOnly && $this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
                     $duplicateEntry = true;
 
                     return null;
@@ -251,6 +293,14 @@ class EntryExitSystemService
             if ($selectedMemberships->isNotEmpty()) {
                 $attendance->personMemberships()->sync($selectedMemberships->pluck('id')->all());
             }
+            if ($serviceOnly) {
+                $selectedServiceUse = app(VisitorServiceAccess::class)
+                    ->useForEntry($owner, (int) $clientId, $detectedAt, $attendance);
+                if (! $selectedServiceUse) {
+                    throw ValidationException::withMessages(['service' => 'Service is no longer available.']);
+                }
+                $selectedServiceUse->load('sale');
+            }
 
             return $attendance;
         });
@@ -282,6 +332,11 @@ class EntryExitSystemService
             'client_id' => $clientId,
             'mac' => $data->mac ?? null,
             'scan_type' => $data->type ?? null,
+            'selected_service' => $selectedServiceUse ? [
+                'sale_id' => $selectedServiceUse->visitor_service_sale_id,
+                'name' => $selectedServiceUse->sale->name,
+                'expires_at' => $selectedServiceUse->expires_at?->toDateTimeString(),
+            ] : null,
             'selected_membership' => $selectedMembership ? $this->membershipPayload($selectedMembership) : null,
             'selected_memberships' => $selectedMemberships
                 ->map(fn(PersonMembership $membership) => $this->membershipPayload($membership))
@@ -373,6 +428,7 @@ class EntryExitSystemService
         $owner = $resolved['owner'];
         $displayOwnerType = $this->displayOwnerType($ownerType, $owner);
         $selectedMemberships = collect();
+        $selectedServiceUse = null;
 
         if ($ownerType === 'person' && $action === 'entry' && $owner->is_blocked) {
             $payload = $this->makeSocketPayload([
@@ -395,19 +451,23 @@ class EntryExitSystemService
             return $this->deniedResponse('denied', 'person_blocked', $displayOwnerType, $action);
         }
 
-        if ($ownerType === 'person' && $action === 'entry' && !$this->hasActiveSubscription($owner, $clientId, $detectedAt)) {
+        if ($ownerType === 'person' && $action === 'entry' && !$this->hasActiveSubscription($owner, $clientId, $detectedAt)
+            && !($owner->type !== 'guest' && app(VisitorServiceAccess::class)->canEnter($owner, $clientId, $detectedAt))) {
             $reason = $this->isGuestEntryPerson($owner)
                 && app(GuestEntryService::class)->hasExhaustedGuestEntryLimit($owner, $clientId, $detectedAt)
                 ? 'guest_entry_limit_reached'
-                : 'subscription_expired';
+                : (app(VisitorServiceAccess::class)->hasSoldService($owner, (int) $clientId)
+                    ? 'service_unavailable' : 'subscription_expired');
             $payload = $this->makeSocketPayload([
                 'status' => 'denied',
                 'access_allowed' => false,
                 'owner_type' => $displayOwnerType,
                 'reason' => $reason,
-                'message' => $reason === 'guest_entry_limit_reached'
-                    ? 'No guest entries left for this membership.'
-                    : 'Subscription expired or unavailable.',
+                'message' => match ($reason) {
+                    'guest_entry_limit_reached' => 'No guest entries left for this membership.',
+                    'service_unavailable' => __('visitor_services.entry_unavailable'),
+                    default => 'Subscription expired or unavailable.',
+                },
                 'person' => $this->personPayload($owner),
                 'entry_code' => $entryCode,
                 'client_id' => $clientId,
@@ -421,7 +481,37 @@ class EntryExitSystemService
             return $this->deniedResponse('denied', $reason, $displayOwnerType, $action);
         }
 
-        if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
+        $serviceOnly = $ownerType === 'person' && $action === 'entry'
+            && $owner->type !== 'guest'
+            && ! $this->hasActiveSubscription($owner, (int) $clientId, $detectedAt);
+        if ($serviceOnly
+            && app(VisitorServiceAccess::class)->activeUse($owner, (int) $clientId, $detectedAt)
+            && ! app(VisitorServiceAccess::class)->availableSale($owner, (int) $clientId, $detectedAt)) {
+            return $this->duplicateEntryResponse($owner, $action, $clientId, $entryCode, $detectedAt, [
+                'reason' => 'service_session_active',
+                'message' => 'Service session is already active.',
+            ]);
+        }
+        if ($ownerType === 'person' && $action === 'entry' && $owner->type !== 'guest'
+            && ($availableServices = app(VisitorServiceAccess::class)->selectableSales($owner, (int) $clientId, $detectedAt))
+                ->isNotEmpty()
+            && (! $serviceOnly || $availableServices->count() > 1)) {
+            return $this->pendingServiceChoiceResponse($owner, (int) $clientId, $entryCode, $detectedAt, [
+                'scan_type' => 'rfId',
+                'manual_scan' => true,
+            ]);
+        }
+
+        if ($ownerType === 'person' && $action === 'entry' && $owner->type !== 'guest'
+            && $this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)
+            && $this->hasUnusedMembershipForEntry($owner, (int) $clientId, $detectedAt)) {
+            return $this->pendingServiceChoiceResponse($owner, (int) $clientId, $entryCode, $detectedAt, [
+                'scan_type' => 'rfId',
+                'manual_scan' => true,
+            ]);
+        }
+
+        if (! $serviceOnly && $this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
             return $this->duplicateEntryResponse($owner, $action, $clientId, $entryCode, $detectedAt, [
                 'scan_type' => 'rfId',
                 'manual_scan' => true,
@@ -485,12 +575,14 @@ class EntryExitSystemService
             $detectedAt,
             $action,
             &$selectedMemberships,
+            &$selectedServiceUse,
+            $serviceOnly,
             &$duplicateEntry,
         ): ?AttendanceSheet {
             if ($owner instanceof Person) {
                 $owner = Person::query()->lockForUpdate()->findOrFail($owner->id);
 
-                if ($this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
+                if (! $serviceOnly && $this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
                     $duplicateEntry = true;
 
                     return null;
@@ -520,6 +612,14 @@ class EntryExitSystemService
             if ($selectedMemberships->isNotEmpty()) {
                 $attendance->personMemberships()->sync($selectedMemberships->pluck('id')->all());
             }
+            if ($serviceOnly) {
+                $selectedServiceUse = app(VisitorServiceAccess::class)
+                    ->useForEntry($owner, (int) $clientId, $detectedAt, $attendance);
+                if (! $selectedServiceUse) {
+                    throw ValidationException::withMessages(['service' => 'Service is no longer available.']);
+                }
+                $selectedServiceUse->load('sale');
+            }
 
             return $attendance;
         });
@@ -548,6 +648,11 @@ class EntryExitSystemService
             'client_id' => $clientId,
             'scan_type' => 'rfId',
             'manual_scan' => true,
+            'selected_service' => $selectedServiceUse ? [
+                'sale_id' => $selectedServiceUse->visitor_service_sale_id,
+                'name' => $selectedServiceUse->sale->name,
+                'expires_at' => $selectedServiceUse->expires_at?->toDateTimeString(),
+            ] : null,
             'selected_membership' => $selectedMembership ? $this->membershipPayload($selectedMembership) : null,
             'selected_memberships' => $selectedMemberships
                 ->map(fn(PersonMembership $membership) => $this->membershipPayload($membership))
@@ -718,9 +823,50 @@ class EntryExitSystemService
         return null;
     }
 
+    private function pendingServiceChoiceResponse(
+        Person $person,
+        int $clientId,
+        ?string $entryCode,
+        Carbon $detectedAt,
+        array $details,
+    ): object {
+        $payload = $this->makeSocketPayload(array_merge([
+            'status' => 'success',
+            'access_allowed' => true,
+            'owner_type' => 'person',
+            'action' => 'entry',
+            'message' => 'Select a membership or service for this entry.',
+            'person' => $this->personPayload($person),
+            'membership_activation_context' => $this->membershipSelectionContext($person, $clientId, $detectedAt),
+            'available_services' => app(VisitorServiceAccess::class)->selectableSales($person, $clientId, $detectedAt)->all(),
+            'pending_attendance_selection' => true,
+            'entry_code' => $entryCode,
+            'client_id' => $clientId,
+            'detected_at' => $detectedAt->toDateTimeString(),
+        ], $details));
+        $this->broadcastEntryAttempt($clientId, $payload);
+
+        return (object) [
+            'message' => 'success',
+            'result' => [
+                'access_allowed' => true,
+                'status' => 'success',
+                'owner_type' => 'person',
+                'action' => 'entry',
+            ],
+        ];
+    }
+
     private function hasActiveSubscription(Person $person, int $clientId, Carbon $referenceTime): bool
     {
         return $this->validMembershipsForTurnstile($person, $clientId, $referenceTime)->isNotEmpty();
+    }
+
+    private function hasUnusedMembershipForEntry(Person $person, int $clientId, Carbon $referenceTime): bool
+    {
+        return $this->validMembershipsForTurnstile($person, $clientId, $referenceTime)
+            ->contains(fn (PersonMembership $membership) =>
+                ! $this->membershipAlreadyEnteredOnDate($membership, $referenceTime, $person->id));
     }
 
     public function finalizeTurnstileMembershipSelection(array $membershipIds, User $user, array $context): array
@@ -794,9 +940,31 @@ class EntryExitSystemService
                 if (!$this->membershipIsValidForTurnstile($membership, $detectedAt)) {
                     throw ValidationException::withMessages(['membership_ids' => 'Every selected membership must be active and have visits remaining.']);
                 }
+
+                if ($this->membershipAlreadyEnteredOnDate($membership, $detectedAt, $person->id)) {
+                    throw ValidationException::withMessages([
+                        'membership_ids' => 'This membership already has an entry recorded for today.',
+                    ]);
+                }
             }
 
-            if ($this->isDuplicatePersonEntryOnDetectedDate($person, 'entry', $detectedAt)) {
+            if ($guestId === 0) {
+                $automaticMemberships = $this->validMembershipsForTurnstile($person, (int) $first->gym_id, $detectedAt);
+                $availableMembershipIds = $automaticMemberships
+                    ->reject(fn (PersonMembership $membership) =>
+                        $this->membershipAlreadyEnteredOnDate($membership, $detectedAt, $person->id))
+                    ->pluck('id')->sort()->values()->all();
+                if ($automaticMemberships->count() > 1
+                    && $automaticMemberships->count() <= $this->automaticMembershipLimit((int) $first->gym_id, false)
+                    && count($availableMembershipIds) > 1
+                    && $availableMembershipIds !== collect($membershipIds)->sort()->values()->all()) {
+                    throw ValidationException::withMessages([
+                        'membership_ids' => 'All automatically selected memberships must be recorded together.',
+                    ]);
+                }
+            }
+
+            if ($guestId > 0 && $this->isDuplicatePersonEntryOnDetectedDate($person, 'entry', $detectedAt)) {
                 throw ValidationException::withMessages([
                     'membership_ids' => 'This person already has an entry recorded for this day.',
                 ]);
@@ -885,6 +1053,8 @@ class EntryExitSystemService
         array $details = [],
     ): object {
         $usedMemberships = $this->membershipsUsedForPersonEntryOnDetectedDate($person, $detectedAt);
+        $reason = $details['reason'] ?? 'entry_already_recorded_today';
+        $message = $details['message'] ?? 'This person already has an entry recorded for this day.';
 
         Log::info('duplicate_person_entry_ignored', [
             'client_id' => $clientId,
@@ -901,8 +1071,8 @@ class EntryExitSystemService
             'access_allowed' => true,
             'owner_type' => 'person',
             'action' => $action,
-            'reason' => 'entry_already_recorded_today',
-            'message' => 'This person already has an entry recorded for this day.',
+            'reason' => $reason,
+            'message' => $message,
             'person' => $this->personPayload($person),
             'membership_activation_context' => null,
             'selected_membership' => $usedMemberships->first(),
@@ -913,11 +1083,11 @@ class EntryExitSystemService
         ], $details)));
 
         return (object) [
-            'message' => 'entry_already_recorded_today',
+            'message' => $reason,
             'result' => [
                 'access_allowed' => true,
                 'status' => 'duplicate',
-                'reason' => 'entry_already_recorded_today',
+                'reason' => $reason,
                 'owner_type' => 'person',
                 'action' => $action,
             ],
@@ -1093,11 +1263,16 @@ class EntryExitSystemService
             ->filter()
             ->unique()
             ->values();
-        $selectionMemberships = $memberships->values();
+        $selectionMemberships = $memberships
+            ->reject(fn (PersonMembership $membership) =>
+                $this->membershipAlreadyEnteredOnDate($membership, $referenceTime, $person->id))
+            ->values();
         $guestEntry = $this->isGuestEntryPerson($person);
 
         return [
             'requires_manager_selection' => $selectionMemberships->count() > $this->automaticMembershipLimit($clientId, $guestEntry),
+            'automatic_membership_limit' => $this->automaticMembershipLimit($clientId, $guestEntry),
+            'eligible_membership_count' => $memberships->count(),
             'guest_entry' => $guestEntry,
             'has_multiple_plans' => $distinctPlanIds->count() > 1,
             'has_multiple_categories' => $distinctCategoryIds->count() > 1,
@@ -1189,8 +1364,10 @@ class EntryExitSystemService
 
     private function consumeMembershipVisit(PersonMembership $membership, Carbon $entryAt): PersonMembership
     {
-        if ($membership->visits_left !== null && $this->membershipAlreadyEnteredOnDate($membership, $entryAt)) {
-            return $membership;
+        if ($this->membershipAlreadyEnteredOnDate($membership, $entryAt)) {
+            throw ValidationException::withMessages([
+                'membership' => 'This membership already has an entry recorded for today.',
+            ]);
         }
 
         if ($membership->visits_left !== null && (int) $membership->visits_left <= 0) {
@@ -1222,14 +1399,14 @@ class EntryExitSystemService
             || $this->membershipAlreadyEnteredOnDate($membership, $entryAt);
     }
 
-    private function membershipAlreadyEnteredOnDate(PersonMembership $membership, Carbon $entryAt): bool
+    private function membershipAlreadyEnteredOnDate(PersonMembership $membership, Carbon $entryAt, ?int $entrantId = null): bool
     {
         $dayStart = $entryAt->copy()->timezone(self::LOCAL_TIMEZONE)->startOfDay();
         $dayEnd = $dayStart->copy()->addDay();
 
         return AttendanceSheet::query()
             ->where('relation_type', Person::class)
-            ->where('relation_id', $membership->person_id)
+            ->where('relation_id', $entrantId ?? $membership->person_id)
             ->where('direction', 'entry')
             ->where('date', '>=', $dayStart)
             ->where('date', '<', $dayEnd)

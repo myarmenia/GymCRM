@@ -384,6 +384,7 @@ const resetFilters = () => {
                                 <th>{{ t('filter.date') }}</th>
                                 <th>{{ t('sales.client') }}</th>
                                 <th>{{ t('people.payment') }}</th>
+                                <th>{{ t('inventory.purchase_status') }}</th>
                                 <th>{{ t('inventory.subtotal') }}</th>
                                 <th>{{ t('sales.discount') }}</th>
                                 <th>{{ t('inventory.total') }}</th>
@@ -423,6 +424,14 @@ const resetFilters = () => {
                                                 {{ purchase.card_type.name }}
                                             </span>
                                         </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge" :class="{
+                                            'bg-label-success': purchase.status === 'completed',
+                                            'bg-label-warning': purchase.status === 'pending',
+                                            'bg-label-danger': purchase.status === 'failed',
+                                            'bg-label-secondary': ['cancelled', 'refunded'].includes(purchase.status),
+                                        }">{{ t(`inventory.purchase_${purchase.status}`) }}</span>
                                     </td>
                                     <td>{{ formatMoney(purchase.subtotal) }}</td>
                                     <td>
@@ -489,7 +498,7 @@ const resetFilters = () => {
                                 </tr>
 
                                 <tr v-if="isExpanded(purchase.id)">
-                                    <td colspan="10" class="bg-light">
+                                    <td colspan="11" class="bg-light">
                                         <div class="table-responsive">
                                             <table class="table table-sm mb-0">
                                                 <thead>
@@ -593,7 +602,7 @@ const resetFilters = () => {
 
                             <tr v-if="!purchases.data.length">
                                 <td
-                                    colspan="10"
+                                    colspan="11"
                                     class="text-center text-muted py-4"
                                 >
                                     {{ t('inventory.no_sales_found') }}

@@ -69,6 +69,8 @@ const showEntryModal = ref(false);
 const entryData = ref(null);
 const activatingMembershipId = ref(null);
 const selectedMembershipIds = ref([]);
+const selectedServiceId = ref(null);
+const enteringServiceId = ref(null);
 const entryQueue = ref([]);
 
 let subscribedChannelName = null;
@@ -81,10 +83,13 @@ const isDenied = computed(() => {
 });
 
 const isDuplicateEntry = computed(
-    () => entryData.value?.reason === "entry_already_recorded_today",
+    () => ["entry_already_recorded_today", "service_session_active"].includes(entryData.value?.reason),
 );
 
 const modalTitle = computed(() => {
+    if (entryData.value?.reason === 'service_session_active') {
+        return t('visitor_services.recorded');
+    }
     if (isDuplicateEntry.value) {
         return t('operations.entry_already_recorded_today');
     }
@@ -111,6 +116,9 @@ const actionLabel = computed(() => {
 });
 
 const reasonLabel = computed(() => {
+    if (entryData.value?.reason === 'service_session_active') {
+        return entryData.value?.message ?? '-';
+    }
     if (isDuplicateEntry.value) {
         return t('operations.entry_already_recorded_today_message');
     }
@@ -123,6 +131,9 @@ const reasonLabel = computed(() => {
         return t('operations.entry_denied_the_membership_has_expired_or_there_is_no_active_me');
     }
 
+    if (entryData.value?.reason === "service_unavailable") {
+        return t('visitor_services.unavailable');
+    }
     if (entryData.value?.reason === "guest_entry_limit_reached") {
         return t('operations.guest_entry_limit_reached');
     }
@@ -158,6 +169,9 @@ const membershipSelectionContext = computed(() => {
     return entryData.value?.membership_activation_context ?? null;
 });
 
+const availableServices = computed(() => entryData.value?.available_services ?? []);
+const recordedService = computed(() => entryData.value?.selected_service ?? null);
+
 const isGuestSelection = computed(() => Boolean(membershipSelectionContext.value?.guest_entry));
 
 const membershipReferenceDate = computed(() => {
@@ -192,6 +206,32 @@ const selectableMemberships = computed(() => {
     return membershipsValidForDetectedDate(membershipSelectionContext.value?.selectable_memberships);
 });
 
+const groupAutomaticMemberships = computed(() => {
+    const limit = Number(membershipSelectionContext.value?.automatic_membership_limit ?? 0);
+    const eligibleCount = Number(membershipSelectionContext.value?.eligible_membership_count
+        ?? selectableMemberships.value.length);
+
+    return !isGuestSelection.value
+        && selectableMemberships.value.length > 1
+        && eligibleCount <= limit;
+});
+
+const toggleMembershipGroup = (checked) => {
+    selectedMembershipIds.value = checked ? selectableMemberships.value.map((membership) => membership.id) : [];
+    if (checked) selectedServiceId.value = null;
+};
+
+const toggleServiceOption = (serviceId, checked) => {
+    selectedServiceId.value = checked ? serviceId : null;
+    if (checked) selectedMembershipIds.value = [];
+};
+
+const recordGroupedEntry = () => {
+    const service = availableServices.value.find((item) => item.id === selectedServiceId.value);
+    if (service) return selectService(service);
+    if (selectedMembershipIds.value.length) return selectMembership();
+};
+
 const recordedMemberships = computed(() => {
     const memberships = entryData.value?.selected_memberships;
 
@@ -211,7 +251,7 @@ const requiresManagerSelection = computed(() => {
     return Boolean(
         entryData.value?.action === "entry" &&
         selectionPending &&
-        selectableMemberships.value.length,
+        (selectableMemberships.value.length || availableServices.value.length),
     );
 });
 
@@ -274,6 +314,8 @@ const showNextEntry = (event) => {
     entryData.value = event;
     activatingMembershipId.value = null;
     selectedMembershipIds.value = [];
+    selectedServiceId.value = null;
+    enteringServiceId.value = null;
     showEntryModal.value = true;
 };
 
@@ -289,15 +331,19 @@ const closeModal = () => {
     entryData.value = null;
     activatingMembershipId.value = null;
     selectedMembershipIds.value = [];
+    selectedServiceId.value = null;
+    enteringServiceId.value = null;
 };
 
 const selectMembership = async () => {
     const selectableIds = new Set(selectableMemberships.value.map((membership) => membership.id));
-    const validSelectedIds = selectedMembershipIds.value
+    const validSelectedIds = (groupAutomaticMemberships.value
+        ? selectableMemberships.value.map((membership) => membership.id)
+        : selectedMembershipIds.value)
         .filter((id) => selectableIds.has(id))
         .slice(0, isGuestSelection.value ? 1 : undefined);
 
-    if (!validSelectedIds.length || activatingMembershipId.value) {
+    if (!selectedMembershipIds.value.length || !validSelectedIds.length || activatingMembershipId.value) {
         return;
     }
 
@@ -336,6 +382,31 @@ const selectMembership = async () => {
         );
     } finally {
         activatingMembershipId.value = null;
+    }
+};
+
+const selectService = async (sale) => {
+    if (activatingMembershipId.value || enteringServiceId.value) return;
+    enteringServiceId.value = sale.id;
+    try {
+        const { data } = await axios.post(route('visitor-services.sales.entry', {
+            locale: currentLocale.value, sale: sale.id,
+        }), {
+            action: entryData.value?.action,
+            detected_at: entryData.value?.detected_at ?? entryData.value?.date,
+            entry_code: entryData.value?.entry_code,
+            scan_type: entryData.value?.scan_type,
+            online: entryData.value?.online,
+            local_ip: entryData.value?.local_ip,
+            mac: entryData.value?.mac,
+        });
+        if (!data?.attendance_id) throw new Error('Entry was not recorded.');
+        toast.success(t('visitor_services.success'));
+        closeModal();
+    } catch (error) {
+        toast.error(error?.response?.data?.message ?? t('operations.could_not_activate_the_selected_membership'));
+    } finally {
+        enteringServiceId.value = null;
     }
 };
 
@@ -573,16 +644,23 @@ onBeforeUnmount(() => {
                             </div>
                         </div>
 
+                        <div v-if="recordedService && !requiresManagerSelection" class="alert alert-info mt-3 mb-0">
+                            <strong>{{ t('visitor_services.recorded') }}:</strong> {{ recordedService.name }}
+                            <div v-if="recordedService.expires_at" class="small">
+                                {{ t('visitor_services.session_end') }}: {{ recordedService.expires_at }}
+                            </div>
+                        </div>
+
                         <div
                             v-if="requiresManagerSelection"
                             class="alert alert-warning mt-4 mb-0"
                         >
                             <div class="fw-semibold mb-3">
-                                {{ t('operations.this_person_has_more_than_one_active_membership_select_the_membe') }}
+                                {{ availableServices.length ? t('visitor_services.choose_entry') : t('operations.this_person_has_more_than_one_active_membership_select_the_membe') }}
                             </div>
 
                             <div
-                                v-if="activeMemberships.length"
+                                v-if="activeMemberships.length && !groupAutomaticMemberships"
                                 class="mb-3"
                             >
                                 <div class="small text-muted mb-2">
@@ -611,11 +689,21 @@ onBeforeUnmount(() => {
                                 </div>
                             </div>
 
-                            <div>
+                            <div v-if="selectableMemberships.length">
                                 <div class="small text-muted mb-2">
                                     {{ t('operations.memberships_available_for_selection') }}
                                 </div>
 
+                                <label v-if="groupAutomaticMemberships" class="border rounded p-3 bg-white d-flex justify-content-between align-items-center gap-3 mb-2">
+                                    <span class="fw-semibold">{{ t('operations.memberships_available_for_selection') }} ({{ selectableMemberships.length }})</span>
+                                    <span class="membership-select" :class="{ 'is-disabled': activatingMembershipId || enteringServiceId }">
+                                        <input type="checkbox"
+                                            :checked="selectedMembershipIds.length === selectableMemberships.length"
+                                            :disabled="Boolean(activatingMembershipId || enteringServiceId)"
+                                            @change="toggleMembershipGroup($event.target.checked)">
+                                        <span class="membership-select__box" aria-hidden="true"></span>
+                                    </span>
+                                </label>
                                 <div class="d-flex flex-column gap-2">
                                     <div
                                         v-for="membership in selectableMemberships"
@@ -653,6 +741,7 @@ onBeforeUnmount(() => {
                                             </div>
 
                                             <label
+                                                v-if="!groupAutomaticMemberships"
                                                 class="membership-select"
                                                 :class="{ 'is-disabled': activatingMembershipId }"
                                             >
@@ -693,8 +782,42 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
 
+                <div v-if="requiresManagerSelection && availableServices.length" class="px-4 pb-3">
+                    <div class="fw-semibold mb-2">{{ t('visitor_services.choose_entry') }}</div>
+                    <div class="d-flex flex-column gap-2">
+                        <div v-for="service in availableServices" :key="'service-' + service.id"
+                            class="border rounded p-3 d-flex justify-content-between align-items-center gap-3">
+                            <div>
+                                <div class="fw-semibold">{{ service.name }}</div>
+                                <div class="small text-muted">
+                                    {{ t('visitor_services.ends_on') }}: {{ service.ends_on }}
+                                    ? {{ t('visitor_services.minutes') }}: {{ service.duration_minutes ?? '-' }}
+                                    ? {{ t('visitor_services.remaining') }}: {{ service.visits_left ?? '?' }}
+                                </div>
+                            </div>
+                            <label v-if="groupAutomaticMemberships" class="membership-select"
+                                :class="{ 'is-disabled': enteringServiceId || activatingMembershipId }">
+                                <input type="checkbox" :checked="selectedServiceId === service.id"
+                                    :disabled="Boolean(enteringServiceId || activatingMembershipId)"
+                                    @change="toggleServiceOption(service.id, $event.target.checked)">
+                                <span class="membership-select__box" aria-hidden="true"></span>
+                            </label>
+                            <button v-else type="button" class="btn btn-primary btn-sm"
+                                :disabled="Boolean(enteringServiceId || activatingMembershipId)"
+                                @click="selectService(service)">
+                                {{ t('visitor_services.choose_service') }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="modal-footer">
-                    <button v-if="requiresManagerSelection" class="btn btn-primary" :disabled="!selectedMembershipIds.length || activatingMembershipId" @click="selectMembership">
+                    <button v-if="requiresManagerSelection && groupAutomaticMemberships" class="btn btn-primary"
+                        :disabled="(!selectedMembershipIds.length && !selectedServiceId) || Boolean(activatingMembershipId || enteringServiceId)"
+                        @click="recordGroupedEntry">
+                        {{ selectedServiceId ? t('visitor_services.choose_service') : t('operations.record_entry_for_selected_memberships') }}
+                    </button>
+                    <button v-else-if="requiresManagerSelection && selectableMemberships.length" class="btn btn-primary" :disabled="!selectedMembershipIds.length || activatingMembershipId" @click="selectMembership">
                         {{ t('operations.record_entry_for_selected_memberships') }}
                     </button>
                     <button class="btn btn-secondary" @click="closeModal">

@@ -51,7 +51,7 @@ class PersonVisitService
         }
 
         $recentAttendances = AttendanceSheet::query()
-            ->with('personMemberships.membershipPlan.translations')
+            ->with(['personMemberships.membershipPlan.translations', 'visitorServiceUses.sale:id,name'])
             ->where('relation_type', Person::class)
             ->where('relation_id', $person->id)
             ->when(!$user->hasRole('owner'), function ($query) use ($user) {
