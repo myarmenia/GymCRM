@@ -40,10 +40,10 @@ class UserListGymColumnTest extends TestCase
     public function test_non_owner_does_not_receive_the_gym_column_or_gym_relation(): void
     {
         $gym = Gym::query()->create(['name' => 'Central Gym']);
-        $manager = $this->userWithRole('manager', $gym->id);
+        $admin = $this->userWithRole('admin', $gym->id);
         User::factory()->create(['gym_id' => $gym->id]);
 
-        $this->actingAs($manager)
+        $this->actingAs($admin)
             ->get(route('user.list', ['locale' => 'en']))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Users/List')
@@ -70,7 +70,8 @@ class UserListGymColumnTest extends TestCase
             ]);
         }
 
-        $admin = User::factory()->create();
+        $gym = Gym::query()->create(['name' => 'Central Gym']);
+        $admin = User::factory()->create(['gym_id' => $gym->id]);
         $admin->assignRole('admin');
 
         $this->actingAs($admin)

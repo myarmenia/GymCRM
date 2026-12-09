@@ -92,6 +92,9 @@ class HandleInertiaRequests extends Middleware
             ],
 
             'client_id' => $user?->gym_id,
+            'roleEditorLink' => $user?->active && ($user->hasRole('owner', 'web')
+                || ($user->gym_id !== null && $user->hasRole('super_admin', 'web')))
+                    ? ['label' => __('gym_roles.title')] : null,
 
             'notificationUnreadCount' => $user
                 ? app(NotificationService::class)->unreadCount($user)

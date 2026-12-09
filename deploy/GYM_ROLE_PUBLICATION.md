@@ -1,0 +1,35 @@
+# Versioned gym-role publication building block
+
+Implemented on 2026-12-08 for the future coordinated cutover. This is internal infrastructure, not live permission enforcement or a publish button. `permission.teams` remains false. Existing editor saves still affect inactive drafts only. No HTTP route, apply command, queue handler, registry entry or old user-sync caller invokes the new writers.
+
+## Shared publication service
+
+`GymRolePublicationService::plan(gymUuid)` previews the selected default database without writes. `publish(gymUuid, expectedPlan)` replans under transaction locks and refuses stale fingerprints. Both publication and explicit-target `receive` require team mode, coordinated maintenance and stopped writers in both applications. A maintenance flag alone does not stop the other application or its workers; the future orchestration must establish those conditions.
+
+The empty metadata migration `2026_12_08_000000_create_gym_role_publications_table.php` stores one publication per local gym, a portable UUID, an independent increasing version, a fingerprint and the complete packet/history. It creates no role, grant or assignment. Saved publications block rollback and hard deletion of their gym. This migration has **not** been applied to persistent databases. Do not run a blanket `migrate` or activate teams at this stage: scoped uniqueness and the complete coordinated assignment/runtime rollout remain prerequisites.
+
+The first publication copies the saved draft's eight reviewed `web` gym roles. Platform `owner` is never included; `founder` remains a gym role. Draft grants replace permissions inside the explicitly reviewed scope. Known legacy gym grants outside that scope are retained; unknown, platform or other-guard legacy grants require review. Existing complete, identical, unassigned scoped copies can be adopted. Partial, custom, differing or already assigned untracked copies are refused.
+
+Subsequent publications verify that the actual role names, guards, delegation and full grants still equal the last published definitions. Manual drift is never silently overwritten or exported. The new draft must descend from the last published draft, with matching UUID and bounded revision ancestry. Reviewed scope may expand for future catalog modules; contraction requires a separate explicit decision. Grants outside the new reviewed scope are preserved from the preceding publication, independently of later global legacy-role changes. Role IDs and employee pivots remain stable. Repeating an identical publication is a no-op without another audit row.
+
+Role/grant writes, publication metadata and a system audit share the explicit target transaction. Audit failure or an outer rollback restores all writes. Remote numeric auth IDs are never used as local audit actors. This helper does not create accounts, edit user profiles/versions, move employee assignments, change direct grants or edit drafts/modules.
+
+## Portable packets and transport
+
+`GymRolePublicationSnapshot` validates `gym_role_publication_v1`. The packet contains gym UUID, stable publication UUID (the saved draft UUID in this separate domain), publication version, exact draft UUID/version/fingerprint, reviewed permission scope, all eight full role definitions and up to 128 publication revision fingerprints. It contains no local gym, role, permission or user IDs. Object keys and permission lists are canonical; MySQL JSON object ordering does not change identity. Publication version 1 can reference draft version 3; these are separate revision sequences.
+
+`snapshot(connection, gymUuid)` exports the actual last publication, even if the inactive draft has since advanced. `receivePlan(connection, packet)` maps the existing live gym by UUID and prepares local role/permission IDs. A changed publication requires the target saved draft to match its provenance exactly before applying. The target's actual previous roles must match its own publication. Missing/divergent ancestry, identity changes, older/equal-but-different versions, UUID collisions and changes outside the reviewed draft scope are refused. Identical retries leave a newer inactive draft untouched. Initial target inheritance must match too; local differences require review rather than overwriting either database.
+
+SEV-only `GymRolePublicationSyncService` chooses the source in either direction or by the newer publication version in Auto mode. It uses the existing `SYNC_ENABLED` setting and selected-gym guard. It refuses ambient source/target transactions, so uncommitted source publications cannot be exported. Source reads finish before target planning/writes; the target is rechecked under locks. It propagates explicit refusals for the future orchestrator to handle. It deliberately has **no** live sync aggregate/registry/dashboard/queue integration. SPITAK receives the shared publication service and codec, not SEV's orchestration. This stage does not make publication synchronization automatic.
+
+## Permission cache observation
+
+The prepared `GymPermissionContext` refreshes `GymRolePublicationCache` at scope/lifecycle boundaries in team mode. Its Spatie cache key incorporates the local database identity and committed publication revisions/fingerprints. A target app therefore observes a received revision at its next permission boundary and drops the old in-memory permission collection and reused user relations. Source and target databases cannot share cached local role IDs even when using the same Redis store. Old epoch entries expire normally; no remote cache deletion or extra sync/cache flag is needed.
+
+Legacy mode does not read publication storage or change the existing cache key. Missing/empty publication storage preserves the current base key for preparation fixtures; it does not establish cutover readiness. Future cutover readiness must require publication storage and a tracked publication for each gym using scoped permissions. Role/permission changes outside this publication workflow retain their existing cache invalidation responsibilities.
+
+## Verification and remaining work
+
+`GymRolePublicationTest` exercises shared publication, two independent temporary databases with different local IDs, bidirectional role changes, explicit empty grants, draft/publication ancestry, future scope expansion, stale plans, manual drift, owner/assignment retention, audit failure/rollback and cached revocation in a running process. SEV additionally tests its internal direction/switch/scope adapter. Both selected regression runners include the shared tests. The standalone disposable MySQL fixture exercises actual migrations/generated uniqueness, JSON metadata, adoption, publication versions and permission cache revocation.
+
+Aggregate integration, coordinated legacy assignment conversion, direct-grant/privileged-account decisions, queued legacy payload handling and runtime/business-route activation remain separate required work. Neither these tests nor schema preparation establishes production rollout readiness. No browser interface changed in this step.

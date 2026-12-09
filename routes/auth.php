@@ -19,6 +19,7 @@ use App\Http\Controllers\EntryCode\EntryCodeController;
 use App\Http\Controllers\EntryReportController;
 use App\Http\Controllers\FinancialTransactionController;
 use App\Http\Controllers\Gyms\GymController;
+use App\Http\Controllers\Gyms\GymRoleController;
 use App\Http\Controllers\Gyms\GymSettingController;
 use App\Http\Controllers\Hdm\HdmConfigurationController;
 use App\Http\Controllers\Hdm\HdmOperationController;
@@ -239,8 +240,12 @@ Route::prefix('{locale}')
                 // });
             });
 
+            Route::get('/access/roles', [GymRoleController::class, 'index'])->name('access.roles.index');
+
             // ====== gym ================
             Route::prefix('gym')->name('gym.')->group(function () {
+                Route::get('/{gym}/roles', [GymRoleController::class, 'edit'])->name('roles.edit');
+                Route::patch('/{gym}/roles', [GymRoleController::class, 'update'])->name('roles.update');
                 Route::get('/list', [GymController::class, 'list'])->name('list');
                 Route::get('/create', [GymController::class, 'create'])->name('create');
                 Route::post('/store', [GymController::class, 'store'])->name('store');

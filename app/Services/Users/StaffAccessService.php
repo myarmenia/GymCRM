@@ -9,6 +9,17 @@ use Illuminate\Validation\ValidationException;
 
 class StaffAccessService
 {
+    public function canViewList(?User $actor): bool
+    {
+        return $actor !== null && ($actor->hasRole('owner')
+            || ($actor->gym_id !== null && $actor->hasAnyRole(['super_admin', 'admin'])));
+    }
+
+    public function authorizeList(?User $actor): void
+    {
+        abort_unless($this->canViewList($actor), 403);
+    }
+
     public function authorizeManagement(?User $actor, ?User $target = null): void
     {
         abort_unless($actor?->hasAnyRole(['owner', 'super_admin', 'admin', 'sales_manager']), 403);

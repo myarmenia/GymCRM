@@ -20,6 +20,7 @@ const props = defineProps({
     roles: Array,
     selectedEntryCodeId: Number,
     lastAttendance: Object,
+    canViewStaffList: Boolean,
 });
 
 const localDateTime = () => {
@@ -129,7 +130,7 @@ const recordAttendance = (action) => {
                     </div>
                 </div>
 
-                <Link :href="route('user.list', { locale: currentLocale })" class="btn btn-secondary">
+                <Link v-if="canViewStaffList" :href="route('user.list', { locale: currentLocale })" class="btn btn-secondary">
                     {{ t('staff_reports.return_to_list') }}
                 </Link>
             </div>

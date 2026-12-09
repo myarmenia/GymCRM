@@ -50,6 +50,7 @@ class UserController extends Controller
     public function list(Request $request){
 
         $authUser = Auth::user();
+        $this->staffAccessService->authorizeList($authUser);
         $users = $this->userService->getAllPaginated($request->query());
         $roles = $this->roleService
             ->getUserListFilterRoles()
@@ -150,7 +151,10 @@ class UserController extends Controller
             'image' => $request->file('image') ?? $existingUser->image,
         ]));
 
-        return redirect()->route('user.list', ['locale' => app()->getLocale()])
+        return redirect()->route(
+            $this->staffAccessService->canViewList(Auth::user()->fresh()) ? 'user.list' : 'dashboard',
+            ['locale' => app()->getLocale()],
+        )
                         ->with('success', 'User updated successfully');
     }
 
@@ -173,6 +177,7 @@ class UserController extends Controller
             'roles' => $roles,
             'selectedEntryCodeId' => $selectedEntryCodeId,
             'lastAttendance' => $this->staffAttendanceService->lastAttendance($user),
+            'canViewStaffList' => $this->staffAccessService->canViewList($authUser),
             'canSelectGym' => $authUser->hasRole('owner'), // եթե անհրաժեշտ է, կարող եք նաև gym-երի ցուցակը
         ]);
     }

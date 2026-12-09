@@ -5,6 +5,8 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureGymSubscriptionIsActive;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\MyGuest;
+use App\Http\Middleware\IsolatePermissionContext;
+use App\Http\Middleware\SetGymPermissionContext;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -24,6 +26,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(IsolatePermissionContext::class);
+        $middleware->prependToPriorityList(\Illuminate\Routing\Middleware\SubstituteBindings::class, SetGymPermissionContext::class);
         $middleware->redirectGuestsTo(
             fn (Request $request) => '/'.($request->route('locale') ?? config('app.locale')).'/login',
         );
@@ -43,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'my_guest' => MyGuest::class,
             'setLocale' => SetLocale::class,
             'check.gym' => CheckGymAccess::class,
+            'gym.permissions' => SetGymPermissionContext::class,
             'mobile.person' => \App\Http\Middleware\EnsureMobilePerson::class,
 
         ]);

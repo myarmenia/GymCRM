@@ -1,0 +1,35 @@
+<?php
+
+return [
+    'title' => 'Roles and permissions', 'choose_gym' => 'Choose a gym',
+    'draft_notice' => 'Draft settings: these changes do not change employee access yet.',
+    'scope_notice' => 'Staff permissions are available in this step. Other sections retain their current access rules.',
+    'owner_notice' => 'The platform owner is managed separately and cannot be assigned through these settings.',
+    'not_configured' => 'These are the initial settings. Create a draft once to start editing this gym.',
+    'initialize' => 'Create initial settings', 'initializing' => 'Creating…',
+    'initialize_in_sev' => 'Create initial settings in SEV, then synchronize this gym to SPITAK before editing here.',
+    'storage_missing' => 'Role settings are not ready yet. Ask the platform owner to finish preparing this CRM.',
+    'invalid_draft' => 'The saved settings need review. Editing is unavailable to preserve them.',
+    'save' => 'Save draft', 'saving' => 'Saving…', 'reload' => 'Reload saved settings',
+    'permission' => 'Permission', 'role' => 'Role', 'changes' => 'You have unsaved changes.',
+    'unsaved_confirm' => 'Leave this page and discard unsaved changes?',
+    'stale' => 'These settings changed after you opened them. Your changes were not saved. Reload the saved settings before trying again.',
+    'saved' => 'Draft saved in this CRM. Employee access has not changed.',
+    'initialized' => 'Initial draft created. Employee access has not changed.',
+    'failed' => 'Could not confirm the save. Reload the saved settings before retrying.',
+    'validation_failed' => 'Check the selected permissions. Nothing was saved.',
+    'invalid_roles' => 'Choose only the available gym roles.',
+    'invalid_permissions' => 'Choose each available permission at most once.',
+    'delivery' => [
+        'queued' => 'Changes are queued for SPITAK. Saving here does not confirm delivery.',
+        'disabled' => 'Synchronization is disabled. Changes are saved only in this CRM.',
+        'import' => 'To send changes to SEV, run synchronization for this gym from SEV.',
+    ],
+    'roles' => ['super_admin' => 'Super administrator', 'admin' => 'Administrator', 'sales_manager' => 'Sales manager',
+        'manager' => 'Manager', 'founder' => 'Gym founder', 'accountant' => 'Accountant', 'trainer' => 'Trainer', 'cleaner' => 'Cleaner'],
+    'permissions' => [
+        'staff.view' => 'View staff list', 'staff.profile.view' => 'View staff profiles', 'staff.create' => 'Create staff',
+        'staff.update' => 'Edit staff', 'staff.delete' => 'Delete staff', 'staff.status.update' => 'Change staff status',
+        'staff.roles.assign' => 'Assign permitted staff roles', 'staff.attendance.record' => 'Record staff entry and exit',
+    ],
+];

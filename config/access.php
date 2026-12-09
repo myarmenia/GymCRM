@@ -8,7 +8,7 @@ return [
             'label' => 'Staff',
             'assignment_scope' => 'gym',
             'requires' => [],
-            'permissions' => ['staff.view', 'staff.create', 'staff.update', 'staff.delete', 'staff.status.update', 'staff.roles.assign', 'staff.attendance.record'],
+            'permissions' => ['staff.view', 'staff.profile.view', 'staff.create', 'staff.update', 'staff.delete', 'staff.status.update', 'staff.roles.assign', 'staff.attendance.record'],
         ],
         'members' => [
             'label' => 'Members',

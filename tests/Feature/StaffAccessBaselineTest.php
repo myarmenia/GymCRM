@@ -117,7 +117,7 @@ class StaffAccessBaselineTest extends TestCase
         $this->assertSame(['trainer'], $target->fresh()->getRoleNames()->all());
     }
 
-    #[DataProvider('gymManagementRoles')]
+    #[DataProvider('staffListRoles')]
     public function test_staff_list_excludes_employees_of_another_gym(string $role): void
     {
         $gym = Gym::query()->create(['name' => 'Assigned gym']);
@@ -142,6 +142,11 @@ class StaffAccessBaselineTest extends TestCase
             'admin' => ['admin'],
             'sales manager' => ['sales_manager'],
         ];
+    }
+
+    public static function staffListRoles(): array
+    {
+        return [['super_admin'], ['admin']];
     }
 
     public function test_admin_without_a_gym_cannot_edit_an_employee(): void

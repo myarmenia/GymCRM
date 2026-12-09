@@ -41,6 +41,12 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
 
         <div class="menu-inner-shadow"></div>
         <ul class="menu-inner py-1">
+            <li v-if="page.props.roleEditorLink" :class="['menu-item', route().current('access.roles.*') || route().current('gym.roles.*') ? 'active' : '']">
+                <Link :href="route('access.roles.index', { locale: currentLocale })" class="menu-link">
+                    <i class="menu-icon icon-base ti tabler-shield-lock"></i>
+                    <div>{{ page.props.roleEditorLink.label }}</div>
+                </Link>
+            </li>
             <li
                 v-if="hasAnyRole(['sales_manager', 'manager']) && page.props.auth?.user?.gym_id != null"
                 :class="['menu-item', route().current('daily-cashbox.index') ? 'active' : '']"
@@ -52,14 +58,8 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
             <li
                 v-if="
-                    hasAnyRole([
-                        'owner',
-                        'admin',
-                        'founder',
-                        'super_admin',
-                        'sales_manager',
-                        'manager',
-                    ])
+                    hasRole('owner') ||
+                    (hasAnyRole(['admin', 'super_admin']) && page.props.auth?.user?.gym_id != null)
                 "
                 :class="[
                     'menu-item',
