@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'product_batch_received_successfully' => 'Новая партия добавлена на склад.',
     'product_hdm_adg_code_required' => 'Перед продажей через ККМ укажите код АДГ товара :sku.',
     'product_hdm_original_not_confirmed' => 'Перед возвратом исходная фискальная продажа должна быть подтверждена.',
     'product_hdm_return_prepare_failed' => 'Возврат записан, но фискальный чек не подготовлен. Повторите из истории продаж.',

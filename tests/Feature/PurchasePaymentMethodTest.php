@@ -7,6 +7,7 @@ use App\Models\CardType;
 use App\Models\Gym;
 use App\Models\PaymentMethod;
 use App\Models\Purchase;
+use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\Purchase\PurchaseService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -60,6 +61,30 @@ class PurchasePaymentMethodTest extends TestCase
         $this->assertCount(1, $purchases);
         $this->assertSame($cashPurchase->id, $purchases->first()->id);
         $this->assertTrue($purchases->first()->relationLoaded('paymentMethod'));
+    }
+
+    public function test_purchase_history_shows_the_user_who_made_each_sale(): void
+    {
+        $gym = Gym::query()->create(['name' => 'Main gym']);
+        $cash = PaymentMethod::query()->create(['slug' => 'cash']);
+        $seller = User::query()->create([
+            'gym_id' => $gym->id,
+            'name' => 'Anna',
+            'surname' => 'Petrosyan',
+            'email' => 'anna-purchase-history@example.com',
+            'password' => 'password',
+        ]);
+        $soldPurchase = $this->createPurchase($gym, $cash, 1000);
+        $soldPurchase->update(['user_id' => $seller->id]);
+        $unknownSellerPurchase = $this->createPurchase($gym, $cash, 2000);
+        $seller->delete();
+
+        $purchases = app(PurchaseService::class)
+            ->getHistoryData(locale: 'hy', gymId: $gym->id)['purchases']
+            ->getCollection();
+
+        $this->assertSame('Anna Petrosyan', $purchases->firstWhere('id', $soldPurchase->id)['seller']);
+        $this->assertNull($purchases->firstWhere('id', $unknownSellerPurchase->id)['seller']);
     }
 
     public function test_card_type_is_required_when_the_payment_method_has_card_types(): void

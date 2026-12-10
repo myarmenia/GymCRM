@@ -124,6 +124,7 @@ class PurchaseService
                     'name' => $purchase->person->name,
                     'surname' => $purchase->person->surname,
                 ] : null,
+                'seller' => trim(($purchase->user?->name ?? '').' '.($purchase->user?->surname ?? '')) ?: null,
 
                 'warehouse' => $purchase->warehouse ? [
                     'id' => $purchase->warehouse->id,

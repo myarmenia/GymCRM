@@ -288,6 +288,22 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
+                v-if="hasRole('trainer')"
+                :class="[
+                    'menu-item',
+                    route().current('trainer.today-visits') ? 'active' : '',
+                ]"
+            >
+                <Link
+                    :href="route('trainer.today-visits', { locale: currentLocale })"
+                    class="menu-link"
+                >
+                    <i class="menu-icon icon-base ti tabler-calendar-check"></i>
+                    <div>{{ useTrans("app.sidebar.today_visits") }}</div>
+                </Link>
+            </li>
+
+            <li
                 v-if="
                     hasAnyRole([
                         'owner',

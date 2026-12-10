@@ -55,6 +55,62 @@ class TrainerPortalController extends Controller
         ]);
     }
 
+    public function todayVisits(Request $request)
+    {
+        $trainer = $this->trainer($request);
+        $today = today();
+        $dayStart = $today->copy()->startOfDay();
+        $dayEnd = $dayStart->copy()->addDay();
+        $validMemberships = $this->todayMembershipsForTrainer($trainer->id);
+        $entriesToday = static function ($query) use ($dayStart, $dayEnd): void {
+            $query->where('direction', 'entry')
+                ->where('relation_type', Person::class)
+                ->whereColumn('relation_id', 'person_memberships.person_id')
+                ->whereColumn('gym_id', 'person_memberships.gym_id')
+                ->where('date', '>=', $dayStart)
+                ->where('date', '<', $dayEnd);
+        };
+        $enteredMemberships = static function ($query) use ($validMemberships, $entriesToday): void {
+            $validMemberships($query);
+            $query->whereHas('attendanceSheets', $entriesToday);
+        };
+        $canVisitMemberships = static function ($query) use ($validMemberships): void {
+            $validMemberships($query);
+            $query->where(function ($query): void {
+                $query->whereNull('visits_left')->orWhere('visits_left', '>', 0);
+            });
+        };
+        $withMembershipDetails = static function ($filter, $entryFilter = null): \Closure {
+            return static function ($query) use ($filter, $entryFilter): void {
+                $filter($query);
+                $query->with('membershipPlan.translations')->latest('id');
+                if ($entryFilter !== null) {
+                    $query->withMin(['attendanceSheets as first_entry_at' => $entryFilter], 'date');
+                }
+            };
+        };
+
+        $canVisit = Person::query()
+            ->whereHas('memberships', $canVisitMemberships)
+            ->whereDoesntHave('memberships', $enteredMemberships)
+            ->with(['memberships' => $withMembershipDetails($canVisitMemberships)])
+            ->orderBy('name')->orderBy('surname')->orderBy('id')
+            ->paginate(20, ['*'], 'can_page')
+            ->withQueryString();
+        $alreadyVisited = Person::query()
+            ->whereHas('memberships', $enteredMemberships)
+            ->with(['memberships' => $withMembershipDetails($enteredMemberships, $entriesToday)])
+            ->orderBy('name')->orderBy('surname')->orderBy('id')
+            ->paginate(20, ['*'], 'visited_page')
+            ->withQueryString();
+
+        return Inertia::render('Trainer/TodayVisits', [
+            'canVisit' => $canVisit,
+            'alreadyVisited' => $alreadyVisited,
+            'activeView' => $request->query('view') === 'visited' ? 'visited' : 'can',
+        ]);
+    }
+
     public function myCustomer(Request $request, string $locale, string $personId)
     {
         $trainer = $this->trainer($request);
@@ -250,6 +306,25 @@ class TrainerPortalController extends Controller
                                 });
                         });
                 });
+        };
+    }
+
+    private function todayMembershipsForTrainer(int $trainerId): \Closure
+    {
+        $currentMemberships = $this->currentMembershipsForTrainer($trainerId);
+        $today = today()->toDateString();
+
+        return function ($query) use ($currentMemberships, $today): void {
+            $currentMemberships($query);
+            $query
+                ->whereIn('status', ['active', 'waiting'])
+                ->where(function ($query) use ($today): void {
+                    $query->whereDate('start_date', '<=', $today)
+                        ->orWhere(function ($query): void {
+                            $query->where('status', 'waiting')->whereNull('start_date');
+                        });
+                })
+                ->whereDoesntHave('freezes', fn ($query) => $query->effectiveOn($today));
         };
     }
 }

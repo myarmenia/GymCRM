@@ -383,6 +383,7 @@ const resetFilters = () => {
                                 <th width="70">#</th>
                                 <th>{{ t('filter.date') }}</th>
                                 <th>{{ t('sales.client') }}</th>
+                                <th>{{ t('inventory.sold_by') }}</th>
                                 <th>{{ t('people.payment') }}</th>
                                 <th>{{ t('inventory.purchase_status') }}</th>
                                 <th>{{ t('inventory.subtotal') }}</th>
@@ -403,6 +404,7 @@ const resetFilters = () => {
                                     <td>#{{ purchase.id }}</td>
                                     <td>{{ purchase.date ?? "-" }}</td>
                                     <td>{{ getPersonName(purchase.person) }}</td>
+                                    <td>{{ purchase.seller ?? '-' }}</td>
                                     <td>
                                         <span
                                             class="badge"
@@ -498,7 +500,7 @@ const resetFilters = () => {
                                 </tr>
 
                                 <tr v-if="isExpanded(purchase.id)">
-                                    <td colspan="11" class="bg-light">
+                                    <td colspan="12" class="bg-light">
                                         <div class="table-responsive">
                                             <table class="table table-sm mb-0">
                                                 <thead>
@@ -602,7 +604,7 @@ const resetFilters = () => {
 
                             <tr v-if="!purchases.data.length">
                                 <td
-                                    colspan="11"
+                                    colspan="12"
                                     class="text-center text-muted py-4"
                                 >
                                     {{ t('inventory.no_sales_found') }}

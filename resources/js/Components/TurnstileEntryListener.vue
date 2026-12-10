@@ -182,6 +182,32 @@ const membershipReferenceDate = computed(() => {
     ).slice(0, 10);
 });
 
+const membershipWarningDate = computed(() => {
+    const [year, month, day] = membershipReferenceDate.value.split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day + 2));
+    return date.toISOString().slice(0, 10);
+});
+
+const membershipAlertClass = (membership) => {
+    const today = membershipReferenceDate.value;
+    const startDate = membership?.start_date?.slice(0, 10);
+    const endDate = membership?.end_date?.slice(0, 10);
+    const validAt = membership?.valid_at?.slice(0, 10);
+    const expiryDate = validAt ?? endDate;
+    const isCurrent = ["waiting", "active", "frozen", "trainer_frozen"].includes(membership?.status)
+        && (!startDate || startDate <= today)
+        && (!expiryDate || expiryDate >= today);
+
+    if (!isCurrent) return "bg-white";
+
+    const nearEnd = expiryDate && expiryDate <= membershipWarningDate.value;
+    const lowVisits = membership?.visits_left !== null
+        && membership?.visits_left !== undefined
+        && Number(membership.visits_left) <= 2;
+
+    return nearEnd || lowVisits ? "entry-membership-expiring" : "bg-white";
+};
+
 const membershipIsExpiredForDetectedDate = (membership) => {
     const validUntil = membership?.valid_at;
 
@@ -623,7 +649,8 @@ onBeforeUnmount(() => {
                                 <div
                                     v-for="membership in recordedMemberships"
                                     :key="`recorded-${membership.id}`"
-                                    class="border rounded p-3 bg-white"
+                                    class="border rounded p-3"
+                                    :class="membershipAlertClass(membership)"
                                 >
                                     <div class="fw-semibold">
                                         {{ membership.membership_plan_name }}
@@ -671,7 +698,8 @@ onBeforeUnmount(() => {
                                     <div
                                         v-for="membership in activeMemberships"
                                         :key="`active-${membership.id}`"
-                                        class="border rounded p-2 bg-white"
+                                        class="border rounded p-2"
+                                        :class="membershipAlertClass(membership)"
                                     >
                                         <div class="fw-semibold">
                                             {{ membership.membership_plan_name }}
@@ -684,6 +712,9 @@ onBeforeUnmount(() => {
                                         </div>
                                         <div class="small text-muted">
                                             {{ formatMembershipPeriod(membership) }}
+                                        </div>
+                                        <div class="small text-muted">
+                                            {{ t('sales.remaining_visits') }}: {{ membership.visits_left ?? "-" }}
                                         </div>
                                     </div>
                                 </div>
@@ -708,7 +739,8 @@ onBeforeUnmount(() => {
                                     <div
                                         v-for="membership in selectableMemberships"
                                         :key="`selectable-${membership.id}`"
-                                        class="border rounded p-3 bg-white"
+                                        class="border rounded p-3"
+                                        :class="membershipAlertClass(membership)"
                                     >
                                         <div
                                             class="d-flex justify-content-between align-items-start gap-3 flex-wrap"
@@ -737,6 +769,9 @@ onBeforeUnmount(() => {
                                                 </div>
                                                 <div class="small text-muted">
                                                     {{ formatMembershipPeriod(membership) }}
+                                                </div>
+                                                <div class="small text-muted">
+                                                    {{ t('sales.remaining_visits') }}: {{ membership.visits_left ?? "-" }}
                                                 </div>
                                             </div>
 
@@ -830,6 +865,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.entry-membership-expiring {
+    background-color: rgba(234, 84, 85, 0.14) !important;
+}
+
 .turnstile-entry-layout {
     display: grid;
     grid-template-columns: 280px minmax(0, 1fr);

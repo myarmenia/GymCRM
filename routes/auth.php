@@ -464,6 +464,8 @@ Route::prefix('{locale}')
                 Route::post('/', [ProductsController::class, 'store'])->name('store');
 
                 Route::middleware('check.gym:InventoryProduct,id')->group(function () {
+                    Route::get('/{id}/receive', [ProductsController::class, 'receiveBatch'])->name('batches.create');
+                    Route::post('/{id}/receive', [ProductsController::class, 'storeBatch'])->name('batches.store');
                     Route::get('/edit/{id}', [ProductsController::class, 'edit'])->name('edit');
                     Route::put('/{id}', [ProductsController::class, 'update'])->name('update');
                     Route::delete('/{id}', [ProductsController::class, 'destroy'])->name('destroy');
@@ -502,6 +504,8 @@ Route::prefix('{locale}')
                 Route::post('/', [ProductsController::class, 'store'])->name('store');
 
                 Route::middleware('check.gym:InventoryProduct,id')->group(function () {
+                    Route::get('/{id}/receive', [ProductsController::class, 'receiveBatch'])->name('batches.create');
+                    Route::post('/{id}/receive', [ProductsController::class, 'storeBatch'])->name('batches.store');
                     Route::get('/edit/{id}', [ProductsController::class, 'edit'])->name('edit');
                     Route::put('/{id}', [ProductsController::class, 'update'])->name('update');
                     Route::delete('/{id}', [ProductsController::class, 'destroy'])->name('destroy');
@@ -511,6 +515,7 @@ Route::prefix('{locale}')
             Route::prefix('trainer')->name('trainer.')->group(function () {
                 Route::get('/my-schedules', [TrainerPortalController::class, 'mySchedules'])->name('my-schedules');
                 Route::get('/my-customers', [TrainerPortalController::class, 'myCustomers'])->name('my-customers');
+                Route::get('/today-visits', [TrainerPortalController::class, 'todayVisits'])->name('today-visits');
                 Route::get('/my-customers/{personId}', [TrainerPortalController::class, 'myCustomer'])->name('my-customers.show');
                 Route::get('/my-salaries', [TrainerPortalController::class, 'mySalaries'])->name('my-salaries');
                 Route::get('/', [TrainerController::class, 'index'])->name('index');
