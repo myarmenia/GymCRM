@@ -162,6 +162,25 @@ class FinancialLedgerService
         ], $connectionName);
     }
 
+    public function reconcileProductSale(Purchase $purchase): void
+    {
+        if (in_array($purchase->status, ['completed', 'refunded'], true)) {
+            $income = $this->recordProductSale($purchase);
+            if ($income->status === 'reversed') {
+                $income->update(['status' => 'posted']);
+            }
+
+            return;
+        }
+
+        (new FinancialTransaction)->setConnection($purchase->getConnectionName())
+            ->newQuery()
+            ->where('source_type', 'purchase')
+            ->where('source_id', $purchase->id)
+            ->where('status', 'posted')
+            ->update(['status' => 'reversed']);
+    }
+
     public function recordProductRefund(PurchaseRefund $refund): FinancialTransaction
     {
         $refund->loadMissing('purchase');

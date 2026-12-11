@@ -8,6 +8,13 @@ const decodeRecord = value => {
         const decoded = JSON.parse(value)
         return record(decoded) ? decoded : null
     } catch {
+        // Some gateway PHP warnings precede a valid JSON response.
+        for (let start = value.indexOf('{'); start !== -1; start = value.indexOf('{', start + 1)) {
+            try {
+                const decoded = JSON.parse(value.slice(start).trim())
+                if (record(decoded)) return decoded
+            } catch {}
+        }
         return null
     }
 }
@@ -74,20 +81,25 @@ export const printHdmReceipt = async (printData, gateway, locale) => {
         return { success: false, pending: isIntegratedCard, message }
     }
 
-    const result = decodeRecord(raw) ?? { success: false, error: 'INVALID_GATEWAY_RESPONSE', raw_result: raw }
+    const result = decodeRecord(raw) ?? { success: false, error: 'INVALID_GATEWAY_RESPONSE' }
     const decoded = result.result === undefined ? result : decodeRecord(result.result)
-    const payload = decoded ? { ...decoded } : { error: 'INVALID_GATEWAY_RESPONSE', raw_result: result.result }
+    const payload = decoded ? { ...decoded } : { error: 'INVALID_GATEWAY_RESPONSE' }
     // The session key has a separate, validated callback field.
     delete payload.new_session_key
     delete payload.cashier_id
     const fiscalSuccess = result.success === true && payload.crn !== undefined && payload.crn !== null
         && payload.crn !== '' && payload.rseq !== undefined && payload.rseq !== null && payload.rseq !== ''
-    const status = fiscalSuccess ? 'success' : (result.success === true || !decoded ? 'pending' : 'failed')
+    const cardDeclined = [false, 0, '0', 'false'].includes(payload.pos_response?.approved)
+    const status = fiscalSuccess ? 'success'
+        : isIntegratedCard ? (cardDeclined ? 'failed' : 'pending')
+        : (result.success === true || !decoded ? 'pending' : 'failed')
 
+    let paymentStatus = null
     try {
         const saved = await saveResult(result, payload, status)
-        if (isIntegratedCard && saved.payment_status !== 'paid') {
-            return { success: false, pending: saved.payment_status !== 'cancelled', message: saved.payment_status === 'cancelled'
+        paymentStatus = saved.payment_status ?? null
+        if (isIntegratedCard && !['paid', 'completed'].includes(paymentStatus)) {
+            return { success: false, pending: paymentStatus === 'pending', payment_status: paymentStatus, message: paymentStatus === 'cancelled'
                 ? 'The card payment was declined by the bank.'
                 : saved.hdm_response_code === 164
                 ? 'HDM reported a cashless payment failure (164). Verify the bank operation before another payment.'
@@ -105,6 +117,6 @@ export const printHdmReceipt = async (printData, gateway, locale) => {
     }
 
     return fiscalSuccess
-        ? { success: true, result }
-        : { success: false, message: result.message ?? payload.message ?? payload.error ?? 'HDM printing failed.', result }
+        ? { success: true, payment_status: paymentStatus, result }
+        : { success: false, payment_status: paymentStatus, message: result.message ?? payload.message ?? payload.error ?? 'HDM printing failed.', result }
 }

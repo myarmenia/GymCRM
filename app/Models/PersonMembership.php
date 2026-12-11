@@ -84,6 +84,12 @@ class PersonMembership extends Model
         return $this->hasMany(PersonMembershipFreeze::class);
     }
 
+    public function attendanceSheets()
+    {
+        return $this->belongsToMany(AttendanceSheet::class, 'attendance_person_memberships')
+            ->withTimestamps();
+    }
+
     public function trainerMembershipFreezes()
     {
         return $this->hasMany(TrainerMembershipFreeze::class);

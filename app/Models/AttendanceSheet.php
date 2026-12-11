@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AttendanceSheet extends Model
 {
@@ -89,6 +90,17 @@ class AttendanceSheet extends Model
     public function personMemberships(): BelongsToMany
     {
         return $this->belongsToMany(PersonMembership::class, 'attendance_person_memberships')
+            ->withTimestamps();
+    }
+
+    public function visitorServiceUses(): HasMany
+    {
+        return $this->hasMany(VisitorServiceUse::class, 'attendance_id');
+    }
+
+    public function visitorServiceSales(): BelongsToMany
+    {
+        return $this->belongsToMany(VisitorServiceSale::class, 'attendance_person_service', 'attendance_sheet_id', 'visitor_service_sale_id')
             ->withTimestamps();
     }
 

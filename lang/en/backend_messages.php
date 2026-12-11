@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'product_batch_received_successfully' => 'The new batch was added to stock.',
     'product_hdm_adg_code_required' => 'Set the ADG code for product :sku before an HDM sale.',
     'product_hdm_original_not_confirmed' => 'The original fiscal sale must be confirmed before its return.',
     'product_hdm_return_prepare_failed' => 'The return was recorded, but its fiscal receipt could not be prepared. Retry it from sales history.',
