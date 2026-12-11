@@ -440,6 +440,14 @@ console.log(props.products.data);
                                             <Link
                                                 v-if="canManageInventory"
                                                 class="product-action-item"
+                                                :href="route('products.batches.create', { locale: currentLocale, id: product.id })"
+                                            >
+                                                <i class="icon-base ti tabler-package-import me-1"></i>
+                                                <span>{{ t('inventory.receive_batch') }}</span>
+                                            </Link>
+                                            <Link
+                                                v-if="canManageInventory"
+                                                class="product-action-item"
                                                 :href="
                                                     route('products.edit', {
                                                         locale: currentLocale,

@@ -7,6 +7,7 @@ use App\Models\AttendanceSheet;
 use App\Models\EntryCode;
 use App\Models\EntryPermission;
 use App\Models\Person;
+use App\Models\VisitorServiceSale;
 use App\Services\Audit\PersonAuditService;
 use App\Services\EntryCodes\EntryCodeService;
 use App\Services\FileUploadService;
@@ -89,6 +90,11 @@ class PersonService
 
         return [
             'person' => $person,
+            'visitorServiceSales' => VisitorServiceSale::query()
+                ->where('person_id', $person->id)
+                ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
+                ->latest('id')
+                ->get(['id', 'name', 'price', 'starts_on', 'ends_on', 'visits_used', 'visits_limit', 'status']),
             'entryCode' => $entryPermission?->entryCode,
             'visitStats' => [
                 'total' => (clone $entries)->count(),

@@ -1,0 +1,46 @@
+<script setup>
+import { computed } from 'vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import Index from '@/Layouts/Index.vue';
+import { useTrans } from '/resources/js/trans';
+import { useAuth } from '@/composables/useAuth';
+defineProps({ services: Array });
+const page = usePage();
+const locale = computed(() => page.props.locale ?? page.props.lang ?? 'hy');
+const t = key => useTrans('app.visitor_services.' + key);
+const { hasAnyRole } = useAuth();
+const canEditCatalog = computed(() => hasAnyRole(['super_admin', 'sales_manager']));
+const money = value => Number(value ?? 0).toLocaleString(locale.value === 'hy' ? 'hy-AM' : locale.value === 'ru' ? 'ru-RU' : 'en-US');
+</script>
+
+<template>
+    <Head :title="t('title')" />
+    <Index>
+        <template #header><h2 class="mb-0">{{ t('title') }}</h2></template>
+        <div class="container-fluid py-4">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">{{ t('catalog') }}</h5>
+                    <Link v-if="canEditCatalog" :href="route('visitor-services.services.create', { locale })" class="btn btn-primary">{{ t('new_service') }}</Link>
+                </div>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead><tr><th>{{ t('name') }}</th><th>{{ t('category') }}</th><th>{{ t('price') }}</th><th>{{ t('minutes') }}</th><th>{{ t('visits_limit') }}</th><th>{{ t('status') }}</th><th v-if="canEditCatalog">{{ t('actions') }}</th></tr></thead>
+                        <tbody>
+                            <tr v-for="service in services" :key="service.id">
+                                <td>{{ service.name }}</td>
+                                <td>{{ service.category?.name ?? '-' }}</td>
+                                <td>{{ money(service.price) }}</td>
+                                <td>{{ service.duration_minutes ?? '-' }}</td>
+                                <td>{{ service.visits_limit ?? '-' }}</td>
+                                <td>{{ service.active ? t('active') : t('inactive') }}</td>
+                                <td v-if="canEditCatalog"><Link :href="route('visitor-services.services.edit', { locale, service: service.id })" class="btn btn-sm btn-outline-primary">{{ t('edit') }}</Link></td>
+                            </tr>
+                            <tr v-if="!services.length"><td :colspan="canEditCatalog ? 7 : 6" class="text-center text-muted">{{ t('no_services') }}</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </Index>
+</template>

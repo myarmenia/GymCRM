@@ -14,6 +14,7 @@ use App\Models\InventoryProduct;
 use App\Models\Purchase;
 use App\Models\PurchaseRefund;
 use App\Repositories\CategoryTranslations\CategoryTranslationsRepository;
+use App\Services\Hdm\HdmCardPaymentService;
 use App\Services\Finance\FinancialLedgerService;
 use App\Services\Products\ProductQrService;
 use Illuminate\Http\Request;
@@ -123,6 +124,7 @@ class PurchaseService
                     'name' => $purchase->person->name,
                     'surname' => $purchase->person->surname,
                 ] : null,
+                'seller' => trim(($purchase->user?->name ?? '').' '.($purchase->user?->surname ?? '')) ?: null,
 
                 'warehouse' => $purchase->warehouse ? [
                     'id' => $purchase->warehouse->id,
@@ -373,7 +375,11 @@ class PurchaseService
                 'total' => $total,
                 'cash_received' => $cashReceived,
                 'change_amount' => $changeAmount,
-                'status' => 'completed',
+                'status' => $total > 0 && HdmCardPaymentService::requiresConfirmation(
+                    (bool) ($validated['is_hdm'] ?? false),
+                    $paymentMethod,
+                    (bool) ($validated['hdm_processed_externally'] ?? false),
+                ) ? 'pending' : 'completed',
                 'is_hdm' => (bool) ($validated['is_hdm'] ?? false),
                 'payment_method_id' => $paymentMethod->id,
                 'card_type_id' => $cardTypeId,
@@ -400,7 +406,9 @@ class PurchaseService
                 );
             }
 
-            $this->financialLedgerService->recordProductSale($purchase);
+            if ($purchase->status === 'completed') {
+                $this->financialLedgerService->recordProductSale($purchase);
+            }
             return $purchase;
         });
     }

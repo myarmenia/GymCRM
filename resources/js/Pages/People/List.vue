@@ -64,7 +64,8 @@ const filters = ref({
 });
 const sectionHref = section => route('person.list', {
     locale: currentLocale.value,
-    ...Object.fromEntries(Object.entries(filters.value).filter(([, value]) => value !== '')),
+    ...Object.fromEntries(Object.entries(filters.value).filter(([key, value]) =>
+        value !== '' && (section === 'clients' || key !== 'membership_alert'))),
     section,
 });
 const peopleFilterTextFields = computed(() => [
@@ -84,6 +85,15 @@ const peopleFilterSelectFields = computed(() => [
             { value: "without", label: t('without_membership') },
         ],
     },
+    ...(props.section === 'clients' ? [{
+        name: "membership_alert",
+        label: t('membership_alert'),
+        placeholder: t('all'),
+        options: [
+            { value: "expired", label: t('membership_expired_alert') },
+            { value: "expiring", label: t('membership_expiring_alert') },
+        ],
+    }] : []),
 ]);
 const peopleFilterDateFields = computed(() => [
     { value: "birth_date", label: t('birth_date') },
@@ -341,7 +351,10 @@ const submitManualScan = async () => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="person in peopleList" :key="person.id">
+                            <tr v-for="person in peopleList" :key="person.id" :class="{
+                                'membership-alert-expired': person.membership_alert === 'expired',
+                                'membership-alert-expiring': person.membership_alert === 'expiring',
+                            }">
                                 <td>{{ person.id }}</td>
                                 <td>
                                     {{ person.name || '-' }}
@@ -426,6 +439,17 @@ const submitManualScan = async () => {
                                             >
                                                 <i class="icon-base ti tabler-credit-card-pay me-1"></i>
                                                 {{ t('sell_membership') }}
+                                            </Link>
+                                            <Link
+                                                v-if="canSalesPersonVisitsForManager && section === 'clients' && person.type !== 'guest'"
+                                                class="dropdown-item waves-effect"
+                                                :href="route('visitor-services.sales.create', {
+                                                    locale: currentLocale,
+                                                    person: person.id,
+                                                })"
+                                            >
+                                                <i class="icon-base ti tabler-clock-dollar me-1"></i>
+                                                {{ translate(page.props.translations, 'app.visitor_services.sell') }}
                                             </Link>
                                             <Link
                                                 v-if="canSalesPersonVisitsForManager && section === 'newcomers'"
@@ -513,6 +537,14 @@ const submitManualScan = async () => {
 </template>
 
 <style scoped>
+.membership-alert-expired > td {
+    background-color: rgba(234, 84, 85, 0.14) !important;
+}
+
+.membership-alert-expiring > td {
+    background-color: rgba(255, 159, 67, 0.17) !important;
+}
+
 .manual-scan-input {
     min-width: 260px;
 }

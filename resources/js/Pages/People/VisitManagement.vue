@@ -47,11 +47,14 @@ const translatedName = (item) =>
 
 const membershipPlanName = (membership) => translatedName(membership?.membership_plan);
 const membershipCategoryName = (membership) => translatedName(membership?.membership_plan?.membership_category);
-const attendanceMembershipNames = (attendance) =>
-    (attendance?.person_memberships ?? [])
+const attendanceEntryNames = (attendance) => [
+    ...(attendance?.person_memberships ?? [])
         .map(membershipPlanName)
-        .filter((name) => name && name !== "-")
-        .join(", ") || "-";
+        .filter((name) => name && name !== "-"),
+    ...(attendance?.visitor_service_uses ?? [])
+        .map((use) => use.sale?.name)
+        .filter(Boolean),
+].join(", ") || "-";
 
 const membershipStatusLabel = (status) => ({
     waiting: t('waiting'),
@@ -409,7 +412,7 @@ const submitEntry = (membershipId) => {
                                     <tr>
                                         <th>{{ t('date') }}</th>
                                         <th>{{ t('action') }}</th>
-                                        <th>{{ t('membership') }}</th>
+                                        <th>{{ t('visit_source') }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -427,7 +430,7 @@ const submitEntry = (membershipId) => {
                                             </span>
                                         </td>
                                         <td>
-                                            {{ attendanceMembershipNames(attendance) }}
+                                            {{ attendanceEntryNames(attendance) }}
                                         </td>
                                     </tr>
                                 </tbody>
