@@ -22,10 +22,13 @@ class GymRoleDraftSnapshot
             throw new InvalidArgumentException('Invalid draft identity/version.');
         }
         try {
-            $configuration = (new GymRoleTemplate($this->catalog, [
+            $modules = $this->json($row->modules);
+            $scope = $this->json($row->permission_scope);
+            $catalog = $this->storedCatalog($modules, $scope);
+            $configuration = (new GymRoleTemplate($catalog, [
                 'key' => $row->template_key, 'version' => (int) $row->template_version,
-                'guard_name' => $row->guard_name, 'modules' => $this->json($row->modules),
-                'permission_scope' => $this->json($row->permission_scope), 'roles' => $this->json($row->roles),
+                'guard_name' => $row->guard_name, 'modules' => $modules,
+                'permission_scope' => $scope, 'roles' => $this->json($row->roles),
             ]))->snapshot();
         } catch (LogicException|JsonException $error) {
             throw new InvalidArgumentException('Invalid draft configuration.', previous: $error);
@@ -87,6 +90,21 @@ class GymRoleDraftSnapshot
         }
 
         return $payload;
+    }
+
+    /** Recognize complete historical modules without rewriting saved history. */
+    private function storedCatalog(mixed $modules, mixed $scope): AccessCatalog
+    {
+        if (! is_array($modules) || ! is_array($scope)) return $this->catalog;
+        $definitions = $this->catalog->modules();
+        foreach (['members' => ['members.profile.view'],
+            'memberships' => ['memberships.profile.view', 'memberships.payments.create']] as $module => $added) {
+            if (! in_array($module, $modules, true) || ! isset($definitions[$module])
+                || array_intersect($added, $scope) !== []) continue;
+            $previous = array_values(array_diff($definitions[$module]['permissions'], $added));
+            if (array_diff($previous, $scope) === []) $definitions[$module]['permissions'] = $previous;
+        }
+        return new AccessCatalog($definitions);
     }
 
     private function json(mixed $value): mixed

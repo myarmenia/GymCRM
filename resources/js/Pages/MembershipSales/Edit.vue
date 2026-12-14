@@ -1,4 +1,5 @@
 <script setup>
+import { useMembershipAccess } from '@/composables/useMembershipAccess'
 import { translate } from '/resources/js/trans'
 import { computed, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
@@ -8,6 +9,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue'
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3'
 
 const page = usePage()
+const membershipCan = useMembershipAccess()
 const t = (key, replacements = {}) => translate(page.props.translations, `app.${key}`, replacements)
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy')
 
@@ -184,7 +186,7 @@ const existingMembershipDiscounts = computed(() => {
     })
 })
 const availableMembershipDiscounts = computed(() => {
-    if (props.discountsLocked) {
+    if (props.discountsLocked || !membershipCan('discount')) {
         return []
     }
 
@@ -277,7 +279,7 @@ const membershipDiscountRowAmount = discount => {
 }
 
 const toggleMembershipDiscount = discountId => {
-    if (props.discountsLocked) {
+    if (props.discountsLocked || !membershipCan('discount')) {
         return
     }
 
@@ -677,7 +679,7 @@ const submit = () => {
                     </div>
 
                     <label
-                        v-else-if="!discountsLocked"
+                        v-else-if="!discountsLocked && membershipCan('discount')"
                         class="form-check mt-2"
                     >
                         <input
@@ -698,7 +700,7 @@ const submit = () => {
                     <InputError :message="form.errors.apply_discount" />
 
                     <div
-                        v-if="!discountsLocked && !hasExistingManualDiscount && form.apply_discount"
+                        v-if="!discountsLocked && !hasExistingManualDiscount && membershipCan('discount') && form.apply_discount"
                         class="mt-4"
                     >
                         <div class="row">

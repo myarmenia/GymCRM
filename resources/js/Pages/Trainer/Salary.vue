@@ -305,7 +305,7 @@ const transferSalary = salaryId => {
                                 <td>{{ formatMonth(row.salary.salary_month) }}</td>
                                 <td>
                                     <Link
-                                        v-if="row.membership?.person?.id"
+                                        v-if="row.membership?.person?.id && page.props.canViewMemberProfile !== false"
                                         :href="route('person.profile', {
                                             locale: currentLocale,
                                             id: row.membership.person.id,

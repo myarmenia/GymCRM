@@ -109,7 +109,9 @@ class Person extends Authenticatable
             $permissionQuery
                 ->where('status', true)
                 ->whereHas('entryCode', function (Builder $entryCodeQuery) use ($value) {
-                    $entryCodeQuery->where('token', 'like', "%{$value}%");
+                    $entryCodeQuery->where('token', 'like', "%{$value}%")
+                        ->when(config('permission.teams') && ! auth()->user()?->hasRole('owner'),
+                            fn ($q) => $q->where('gym_id', auth()->user()?->gym_id));
                 });
         });
     }

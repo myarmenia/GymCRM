@@ -44,6 +44,8 @@ class UpdateUserRequest extends FormRequest
             'image' => ['nullable', 'image', 'max:2048'],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['required', 'string', 'distinct'],
+            'role_publication' => ['nullable', 'string', 'regex:/^[a-f0-9]{64}$/'],
+            'staff_version' => ['nullable', 'integer', 'min:1'],
             'gym_id' => ['nullable', 'exists:gyms,id'],
             'active' => ['boolean'],
             'entry_code_id' => 'nullable|exists:entry_codes,id',

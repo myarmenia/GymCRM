@@ -71,7 +71,7 @@ class ActivityLogController extends Controller
 
                     $ownerIds = User::withTrashed()
                         ->select('users.id')
-                        ->whereHas('roles', fn (Builder $roles) => $roles->where('name', 'owner'));
+                        ->withStoredRoleNames(['owner']);
 
                     $query->where('gym_id', $user->gym_id)
                         ->where(fn (Builder $visible) => $visible

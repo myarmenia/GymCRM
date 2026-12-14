@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 use RuntimeException;
 use Spatie\Permission\PermissionRegistrar;
 
-/** Internal offline building block; no route, queue, command or legacy-sync caller. */
+/** Guarded offline role transfer, also used by SEV's prepared scoped user aggregate adapter. */
 class ScopedUserRoleTransferService
 {
     public function __construct(
@@ -36,12 +36,29 @@ class ScopedUserRoleTransferService
         return $this->build($target, $this->normalize($packet));
     }
 
-    /** Rehearsal/cutover only. The future aggregate caller must authorize and sync the profile first. */
+    /** Rehearsal/cutover only. The aggregate caller must authorize and sync the profile first. */
     public function apply(ConnectionInterface $target, array $packet, string $expectedPlan): array
     {
         if (! config('permission.teams') || ! app()->isDownForMaintenance()) {
             throw new RuntimeException('Scoped role transfer requires team mode and coordinated maintenance.');
         }
+
+        return $this->applyPacket($target, $packet, $expectedPlan);
+    }
+
+    /** Called by the aggregate adapter after publication/profile reconciliation. */
+    public function applyReviewed(ConnectionInterface $target, array $packet, string $expectedPlan): array
+    {
+        if (! config('permission.teams')) {
+            throw new RuntimeException('Reviewed role transfer requires permission teams.');
+        }
+        app(ScopedPermissionState::class)->assertPrepared($target);
+
+        return $this->applyPacket($target, $packet, $expectedPlan);
+    }
+
+    private function applyPacket(ConnectionInterface $target, array $packet, string $expectedPlan): array
+    {
         $packet = $this->normalize($packet);
 
         return $target->transaction(function () use ($target, $packet, $expectedPlan): array {

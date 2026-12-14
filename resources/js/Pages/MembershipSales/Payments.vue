@@ -1,4 +1,5 @@
 <script setup>
+import { useMembershipAccess } from '@/composables/useMembershipAccess'
 import { computed, nextTick, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
 import InputError from '@/Components/InputError.vue'
@@ -12,6 +13,7 @@ import axios from 'axios'
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 
 const page = usePage()
+const membershipCan = useMembershipAccess()
 const t = (key, replacements = {}) => translate(page.props.translations, `app.${key}`, replacements)
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy')
 const { confirm } = useConfirm()
@@ -154,22 +156,22 @@ const selectedOriginalPayment = computed(() => refundablePayments.value.find(pay
 const requiresFullHdmRefund = computed(() => Boolean(selectedOriginalPayment.value?.is_final_hdm_payment))
 
 const actionMode = computed(() => {
-    if (selectedActionMode.value === 'refund'
+    if (membershipCan('refund') && selectedActionMode.value === 'refund'
         && availableRefund.value > 0
         && refundablePayments.value.length > 0
         && !terminationRequiresWorkflow.value) {
         return selectedActionMode.value
     }
 
-    if (selectedActionMode.value === 'payment' && debt.value > 0) {
+    if (membershipCan('pay') && selectedActionMode.value === 'payment' && debt.value > 0) {
         return selectedActionMode.value
     }
 
-    if (debt.value > 0) {
+    if (membershipCan('pay') && debt.value > 0) {
         return 'payment'
     }
 
-    if (availableRefund.value > 0
+    if (membershipCan('refund') && availableRefund.value > 0
         && refundablePayments.value.length > 0
         && !terminationRequiresWorkflow.value) {
         return 'refund'
@@ -668,7 +670,7 @@ const cancelMembership = async () => {
                             </span>
                         </div>
                         <button
-                            v-if="!isMembershipCancelled && !terminationRequiresWorkflow"
+                            v-if="membershipCan('cancel') && !isMembershipCancelled && !terminationRequiresWorkflow"
                             type="button"
                             class="btn btn-label-danger w-100"
                             :disabled="cancelForm.processing || pendingCardPayments.length > 0"
@@ -744,7 +746,7 @@ const cancelMembership = async () => {
                 <h5 class="mb-0">{{ t('sales.contract_termination_and_prepayment_refund') }}</h5>
             </div>
             <div class="card-body">
-                <div v-if="pendingTermination" class="alert alert-warning mb-3">
+                <div v-if="membershipCan('cancel') && membershipCan('refund') && pendingTermination" class="alert alert-warning mb-3">
                     <div class="fw-bold mb-1">{{ t('sales.the_fiscal_operation_has_not_finished_yet') }}</div>
                     <div>{{ t('sales.service_refund_summary', {
                         service: formatAmount(prepaymentTermination.workflow.service_amount),
@@ -764,7 +766,7 @@ const cancelMembership = async () => {
 
                 <div v-else-if="prepaymentTermination.reason" class="alert alert-danger mb-0">
                     <div>{{ prepaymentTermination.reason }}</div>
-                    <div v-if="retryableHdmPayments.length" class="d-flex flex-wrap gap-2 mt-3">
+                    <div v-if="membershipCan('pay') && retryableHdmPayments.length" class="d-flex flex-wrap gap-2 mt-3">
                         <button
                             v-for="payment in retryableHdmPayments"
                             :key="payment.id"
@@ -784,7 +786,7 @@ const cancelMembership = async () => {
                     </div>
                 </div>
 
-                <form v-else-if="prepaymentTermination.can_start" @submit.prevent="submitTermination">
+                <form v-else-if="membershipCan('cancel') && membershipCan('refund') && prepaymentTermination.can_start" @submit.prevent="submitTermination">
                     <div class="alert alert-info py-2">
                         {{ t('sales.visits_are_not_calculated_automatically_yet_the_cashier_sets_the') }}
                     </div>
@@ -847,7 +849,7 @@ const cancelMembership = async () => {
                     </div>
                 </form>
 
-                <div v-if="pendingTermination" class="d-flex justify-content-end">
+                <div v-if="membershipCan('cancel') && membershipCan('refund') && pendingTermination" class="d-flex justify-content-end">
                     <button
                         type="button"
                         class="btn btn-warning"
@@ -973,7 +975,7 @@ const cancelMembership = async () => {
                                         {{ t('sales.card_payment_refunded_externally') }}
                                     </span>
                                     <button
-                                        v-else-if="transaction.can_retry_hdm_receipt"
+                                        v-else-if="membershipCan('pay') && transaction.can_retry_hdm_receipt"
                                         type="button"
                                         class="btn btn-sm btn-outline-danger"
                                         :disabled="retryingHdmPaymentId !== null"
@@ -988,7 +990,7 @@ const cancelMembership = async () => {
                                         {{ t('sales.card_payment_check_required') }}
                                     </span>
                                     <button
-                                        v-else-if="transaction.type === 'payment' && transaction.status === 'paid' && Number(transaction.refundable_amount || 0) > 0"
+                                        v-else-if="membershipCan('refund') && transaction.type === 'payment' && transaction.status === 'paid' && Number(transaction.refundable_amount || 0) > 0"
                                         type="button"
                                         class="btn btn-sm btn-outline-warning"
                                         @click="selectRefundPayment(transaction.id)"
@@ -1061,7 +1063,7 @@ const cancelMembership = async () => {
                     <div class="card-header d-flex align-items-center justify-content-between gap-2">
                         <h5 class="mb-0">{{ actionText.title }}</h5>
                         <div
-                            v-if="debt > 0 && availableRefund > 0"
+                            v-if="membershipCan('pay') && membershipCan('refund') && debt > 0 && availableRefund > 0"
                             class="btn-group btn-group-sm"
                         >
                             <button

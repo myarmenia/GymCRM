@@ -58,7 +58,7 @@ class StoreNotificationRequest extends FormRequest
                     $allowedCount = User::query()
                         ->whereIn('id', $recipientIds)
                         ->whereKeyNot($sender->id)
-                        ->whereDoesntHave('roles', fn ($query) => $query->where('name', 'owner'))
+                        ->withoutStoredRoleNames(['owner'])
                         ->when(! $sender->hasRole('owner'), fn ($query) => $query->where('gym_id', $sender->gym_id))
                         ->count();
 

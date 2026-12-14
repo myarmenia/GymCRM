@@ -155,7 +155,7 @@ class StoreMembershipSaleRequest extends FormRequest
                     ->whereIn('id', $recipientIds)
                     ->where(function ($query) use ($actor) {
                         $query
-                            ->whereHas('roles', fn ($roleQuery) => $roleQuery->where('name', 'owner'))
+                            ->withStoredRoleNames(['owner'])
                             ->when(! $actor->hasRole('owner'), fn ($userQuery) => $userQuery->orWhere('gym_id', '!=', $actor->gym_id));
                     })
                     ->exists();

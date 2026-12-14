@@ -71,12 +71,14 @@ class MembershipSaleService
 
     public function getAllPaginated(int $perPage = 10, array $filters = [])
     {
+        app(MembershipAccessService::class)->authorize('view');
+
         $user = Auth::user();
 
         return $this->membershipSaleRepository
             ->query()
             ->with([
-                'person',
+                'person' => fn ($q) => $q->when(config('permission.teams'), fn ($q) => $q->select(['id', 'name', 'surname', 'phone', 'email', 'type'])),
                 'gym',
                 'gym.setting',
                 'membershipPlan.translations',
@@ -126,6 +128,7 @@ class MembershipSaleService
             ->get();
 
         $people = Person::query()
+            ->when(config('permission.teams'), fn ($q) => $q->select(['id', 'name', 'surname', 'phone']))
             ->when(! $user->hasRole('owner'), function ($query) use ($user) {
                 $query->whereHas('gyms', function ($q) use ($user) {
                     $q->where('gyms.id', $user->gym_id);
@@ -243,6 +246,9 @@ class MembershipSaleService
             $payment->setAttribute('card_resolution', $resolution?->response);
             $outcomes = HdmCardPaymentService::canResolve(auth()->user())
                 ? HdmCardPaymentService::resolutionOutcomes($payment, $membershipSale) : [];
+            if (config('permission.teams') && ! app(MembershipAccessService::class)->capabilities(auth()->user())['refund']) {
+                $outcomes = array_values(array_diff($outcomes, ['refunded_externally']));
+            }
             $payment->setAttribute('card_resolution_outcomes', $outcomes);
             $payment->setAttribute('can_resolve_card_payment', $outcomes !== []);
             $payment->setAttribute('card_resolution_history', $payment->hdmOperations
@@ -505,6 +511,8 @@ class MembershipSaleService
 
     public function storePayment(int $id, array $data): MembershipPlanPayment
     {
+        app(MembershipAccessService::class)->authorize('pay', $this->getById($id));
+
         DB::beginTransaction();
 
         try {
@@ -600,6 +608,8 @@ class MembershipSaleService
 
     public function storeRefund(int $id, array $data): MembershipPlanPayment
     {
+        app(MembershipAccessService::class)->authorize('refund', $this->getById($id));
+
         DB::beginTransaction();
 
         try {
@@ -725,6 +735,8 @@ class MembershipSaleService
 
     public function cancelMembership(int $id): MembershipSale
     {
+        app(MembershipAccessService::class)->authorize('cancel', $this->getById($id));
+
         DB::beginTransaction();
 
         try {
@@ -795,7 +807,7 @@ class MembershipSaleService
 
         $gymIds = $membershipPlans->pluck('gym_id')->filter()->unique()->values();
         $salesManagers = User::query()
-            ->whereHas('roles', fn ($query) => $query->where('name', 'sales_manager'))
+            ->withStoredRoleNames(['sales_manager'])
             ->where('active', true)
             ->whereIn('gym_id', $gymIds)
             ->orderBy('name')
@@ -864,6 +876,11 @@ class MembershipSaleService
 
     public function store(array $data)
     {
+        app(MembershipAccessService::class)->authorize('sell');
+        if (! empty($data['apply_discount']) || ! empty($data['membership_discount_ids'])) {
+            app(MembershipAccessService::class)->authorize('discount');
+        }
+
         if (! empty($data['apply_discount']) && ($data['discount_type'] ?? null) !== 'percent') {
             throw ValidationException::withMessages([
                 'discount_type' => __('backend.membership_sales.percentage_discount_only'),
@@ -893,7 +910,7 @@ class MembershipSaleService
                 ]);
             }
             $salesManager = $salesManagerId ? User::query()
-                ->whereHas('roles', fn ($query) => $query->where('name', 'sales_manager'))
+                ->withStoredRoleNames(['sales_manager'])
                 ->where('active', true)
                 ->where('gym_id', $gymId)
                 ->whereKey($salesManagerId)
@@ -929,6 +946,9 @@ class MembershipSaleService
             $finalPrice = max($totalPrice - $discountData['amount'], 0);
             $paymentAmount = $this->resolvePaymentAmount($data, $finalPrice);
             $paymentRecordStatus = $this->paymentRecordStatus($data, $paymentAmount);
+            if ($paymentAmount > 0) {
+                app(MembershipAccessService::class)->authorize('pay', gymId: $gymId);
+            }
             $confirmedPaymentAmount = $paymentRecordStatus === 'paid' ? $paymentAmount : 0;
             $guestLeft = (int) ($membershipPlan->guest_limit ?? 0);
             $freezeLeft = (int) ($membershipPlan->freeze_limit ?? 0);
@@ -1161,6 +1181,8 @@ class MembershipSaleService
 
     public function update(int $id, array $data)
     {
+        app(MembershipAccessService::class)->authorize('update', $this->getById($id));
+
         DB::beginTransaction();
 
         try {
@@ -1176,6 +1198,9 @@ class MembershipSaleService
                 $existingDiscountIds
             ));
             $hasExistingManualDiscount = (float) ($membershipSale->discount_amount ?? 0) > 0;
+            if ($newDiscountIds !== [] || (! $hasExistingManualDiscount && ! empty($data['apply_discount']))) {
+                app(MembershipAccessService::class)->authorize('discount', $membershipSale);
+            }
 
             if ($this->discountsLocked($membershipSale)
                 && (! empty($newDiscountIds)
@@ -1264,6 +1289,8 @@ class MembershipSaleService
 
     public function delete(int $id): bool
     {
+        app(MembershipAccessService::class)->authorize('delete', $this->getById($id));
+
         return DB::transaction(function () use ($id): bool {
             MembershipSale::query()->lockForUpdate()->findOrFail($id);
             $sale = $this->getById($id);

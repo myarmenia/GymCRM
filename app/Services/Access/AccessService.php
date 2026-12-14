@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
- * Explicit capability checks for the new access catalog; not installed on routes yet.
+ * Explicit capability checks for reviewed modules.
  * Record ownership, delegation and business rules must still be checked separately.
  */
 class AccessService
@@ -31,39 +31,50 @@ class AccessService
      */
     public function allows(?User $actor, string $permission, ?Gym $gym = null): bool
     {
-        $moduleKey = $this->catalog->moduleForPermission($permission);
-        if ($moduleKey === null || ! $this->isLocalRecord($actor)) {
-            return false;
+        return $this->decisions($actor, [$permission], $gym)[$permission];
+    }
+
+    /** Resolve a screen's actions in one fresh identity/context boundary. */
+    public function decisions(?User $actor, array $permissions, ?Gym $gym = null): array
+    {
+        $denied = array_fill_keys($permissions, false);
+        if (! $this->isLocalRecord($actor)) {
+            return $denied;
         }
 
         try {
             // The boundary re-reads identity/assignment, checks scoped integrity,
             // and clears reused permission relations before restoring context.
-            return $this->context->forUser($actor, function (User $user, bool $owner) use ($moduleKey, $permission, $gym): bool {
-                if ($this->catalog->module($moduleKey)['assignment_scope'] === 'platform') {
-                    return $gym === null && $owner;
-                }
-                if (! $this->isLocalRecord($gym) || ! Gym::query()->whereKey($gym->getKey())->exists()) {
-                    return false;
-                }
-                if ($owner) {
-                    return true;
-                }
-                if ((int) $user->gym_id !== (int) $gym->getKey() || ! $user->checkPermissionTo($permission, 'web')) {
-                    return false;
+            return $this->context->forUser($actor, function (User $user, bool $owner) use ($permissions, $gym, $denied): array {
+                $result = $denied;
+                $localGym = $this->isLocalRecord($gym) && Gym::query()->whereKey($gym->getKey())->exists();
+                $modules = [];
+                foreach ($permissions as $permission) {
+                    $moduleKey = $this->catalog->moduleForPermission($permission);
+                    if ($moduleKey === null) {
+                        continue;
+                    }
+                    if ($this->catalog->module($moduleKey)['assignment_scope'] === 'platform') {
+                        $result[$permission] = $gym === null && $owner;
+                    } elseif ($localGym && $owner) {
+                        $result[$permission] = true;
+                    } elseif ($localGym && (int) $user->gym_id === (int) $gym->getKey()) {
+                        $modules[$moduleKey] ??= $this->modules->enabledForGym((int) $gym->getKey(), $moduleKey);
+                        $result[$permission] = $modules[$moduleKey] && $user->checkPermissionTo($permission, 'web');
+                    }
                 }
 
-                return $this->modules->enabledForGym((int) $gym->getKey(), $moduleKey);
+                return $result;
             });
         } catch (HttpException $error) {
             if ($error->getStatusCode() !== 403) {
                 throw $error;
             }
 
-            return false;
+            return $denied;
         } catch (ModelNotFoundException) {
             // A gym deleted between the scope check and the module read is denied.
-            return false;
+            return $denied;
         }
     }
 

@@ -17,6 +17,10 @@ class SetGymPermissionContext
         if (! $this->context->teamsEnabled()) {
             return $next($request);
         }
+        // Invalid/migrating identities must always be able to end their session.
+        if ($request->routeIs('logout')) {
+            return $next($request);
+        }
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
 

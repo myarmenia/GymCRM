@@ -44,6 +44,38 @@ class GymRoleDraftSnapshotTest extends TestCase
         $service->decode((object) $row);
     }
 
+    public function test_historical_customer_scope_is_read_without_rewriting_history_but_incomplete_scope_is_rejected(): void
+    {
+        $row = $this->row();
+        $row['modules'][] = 'members';
+        $row['permission_scope'] = [...$row['permission_scope'], ...array_diff(config('access.modules.members.permissions'), ['members.profile.view'])];
+        $row['roles']['admin']['permissions'][] = 'members.view';
+        $service = app(GymRoleDraftSnapshot::class);
+        $snapshot = $service->decode((object) $row);
+        $this->assertNotContains('members.profile.view', $snapshot['permission_scope']);
+        $this->assertSame(['members.view'], array_values(array_filter($snapshot['roles']['admin']['permissions'], fn ($p) => str_starts_with($p, 'members.'))));
+        $this->assertSame($service->fingerprint($snapshot), $service->fingerprint($service->decode((object) $service->payload($snapshot))));
+        $row['permission_scope'] = array_values(array_diff($row['permission_scope'], ['members.create']));
+        $this->expectException(InvalidArgumentException::class);
+        $service->decode((object) $row);
+    }
+
+    public function test_historical_membership_scope_is_read_without_rewriting_history_but_incomplete_scope_is_rejected(): void
+    {
+        $row = $this->row();
+        $row['modules'][] = 'memberships';
+        $row['permission_scope'] = [...$row['permission_scope'], ...array_diff(config('access.modules.memberships.permissions'), ['memberships.profile.view', 'memberships.payments.create'])];
+        $row['roles']['admin']['permissions'][] = 'memberships.view';
+        $service = app(GymRoleDraftSnapshot::class);
+        $snapshot = $service->decode((object) $row);
+        $this->assertNotContains('memberships.profile.view', $snapshot['permission_scope']);
+        $this->assertSame(['memberships.view'], array_values(array_filter($snapshot['roles']['admin']['permissions'], fn ($p) => str_starts_with($p, 'memberships.'))));
+        $this->assertSame($service->fingerprint($snapshot), $service->fingerprint($service->decode((object) $service->payload($snapshot))));
+        $row['permission_scope'] = array_values(array_diff($row['permission_scope'], ['memberships.sell']));
+        $this->expectException(InvalidArgumentException::class);
+        $service->decode((object) $row);
+    }
+
     private function row(): array
     {
         $template = app(GymRoleTemplate::class)->snapshot();

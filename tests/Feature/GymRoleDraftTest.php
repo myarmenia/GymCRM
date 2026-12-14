@@ -66,7 +66,7 @@ class GymRoleDraftTest extends TestCase
         $service = app(GymRoleDraftService::class);
         $first = $service->initialize($owner, $gym->id);
         $second = $service->initialize($owner, $other->id);
-        $edited = $service->updatePermissions($owner, $gym->id, 1, ['admin' => []]);
+        $edited = $service->updatePermissions($this->actor('super_admin', $gym), $gym->id, 1, ['admin' => []]);
         $before = $this->attributes($edited);
         $this->assertSame(2, $edited->version);
         $this->assertSame($first->uuid, $edited->uuid);
@@ -172,7 +172,7 @@ class GymRoleDraftTest extends TestCase
         $service = app(GymRoleDraftService::class);
         $draft = $service->initialize($owner, $gym->id);
         try {
-            $service->updatePermissions($owner, $gym->id, 1, $changes);
+            $service->updatePermissions($this->actor('super_admin', $gym), $gym->id, 1, $changes);
             $this->fail('Expected rejected draft patch.');
         } catch (ValidationException) {
             $this->assertSame($this->attributes($draft), $this->attributes($draft->fresh()));
@@ -187,13 +187,13 @@ class GymRoleDraftTest extends TestCase
         $service = app(GymRoleDraftService::class);
         $first = $service->initialize($owner, $gym->id);
         $this->travel(1)->minutes();
-        $saved = $service->updatePermissions($owner, $gym->id, 1, [
+        $saved = $service->updatePermissions($this->actor('super_admin', $gym), $gym->id, 1, [
             'admin' => array_reverse($first->roles['admin']['permissions']),
         ]);
         $this->assertSame($this->attributes($first), $this->attributes($saved));
         $this->assertDatabaseCount('activity_logs', 1);
-        $updated = $service->updatePermissions($owner, $gym->id, 1, ['admin' => []]);
-        $this->denied(fn () => $service->updatePermissions($owner, $gym->id, 1, ['admin' => ['staff.view']]), 409);
+        $updated = $service->updatePermissions($this->actor('super_admin', $gym), $gym->id, 1, ['admin' => []]);
+        $this->denied(fn () => $service->updatePermissions($this->actor('super_admin', $gym), $gym->id, 1, ['admin' => ['staff.view']]), 409);
         $this->assertSame($this->attributes($updated), $this->attributes($updated->fresh()));
         $this->assertDatabaseCount('activity_logs', 2);
     }
@@ -214,7 +214,7 @@ class GymRoleDraftTest extends TestCase
         $draft = app(GymRoleDraftService::class)->initialize($owner, $gym->id);
         $this->mock(ActivityLogService::class)->shouldReceive('log')->once()->andThrow(new RuntimeException('audit unavailable'));
         try {
-            app(GymRoleDraftService::class)->updatePermissions($owner, $gym->id, 1, ['admin' => []]);
+            app(GymRoleDraftService::class)->updatePermissions($this->actor('super_admin', $gym), $gym->id, 1, ['admin' => []]);
             $this->fail('Expected failed audit.');
         } catch (RuntimeException $error) {
             $this->assertSame('audit unavailable', $error->getMessage());
@@ -250,7 +250,7 @@ class GymRoleDraftTest extends TestCase
         $owner = $this->actor('owner');
         $gym = Gym::query()->create(['name' => 'Gym']);
         try {
-            app(GymRoleDraftService::class)->updatePermissions($owner, $gym->id, 1, ['admin' => []]);
+            app(GymRoleDraftService::class)->updatePermissions($this->actor('super_admin', $gym), $gym->id, 1, ['admin' => []]);
             $this->fail('Expected missing draft.');
         } catch (ModelNotFoundException) {
             $this->assertDatabaseCount('gym_role_drafts', 0);

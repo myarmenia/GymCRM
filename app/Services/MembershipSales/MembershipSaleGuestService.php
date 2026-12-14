@@ -118,7 +118,8 @@ class MembershipSaleGuestService
             ];
         }
 
-        $entryCode = $this->personEntryCodePayload($person);
+        app(\App\Services\People\MemberAccessService::class)->authorize(auth()->user(), 'members.update', $person);
+        $entryCode = $this->personEntryCodePayload($person, $membershipSale->gym_id);
 
         return [
             'person' => [
@@ -141,6 +142,7 @@ class MembershipSaleGuestService
     protected function getById(int $id): MembershipSale
     {
         $user = Auth::user();
+        app(MembershipAccessService::class)->authorize('update', MembershipSale::query()->findOrFail($id));
 
         return $this->membershipSaleRepository
             ->query()
@@ -196,6 +198,7 @@ class MembershipSaleGuestService
             ->first();
 
         if ($guest) {
+            app(\App\Services\People\MemberAccessService::class)->authorize(auth()->user(), 'members.update', $guest);
             if ((int) $guest->id === (int) $membershipSale->person_id) {
                 throw ValidationException::withMessages([
                     'phone' => $this->ownerCannotBeGuestMessage(),
@@ -240,6 +243,7 @@ class MembershipSaleGuestService
                 $guest->save();
             }
         } else {
+            app(\App\Services\People\MemberAccessService::class)->authorize(auth()->user(), 'members.create');
             if (! empty($data['email']) && Person::query()->where('email', $data['email'])->exists()) {
                 throw ValidationException::withMessages([
                     'email' => $this->duplicatePersonEmailMessage(),
@@ -269,24 +273,26 @@ class MembershipSaleGuestService
         return $guest;
     }
 
-    protected function currentPersonEntryPermission(Person $person): ?EntryPermission
+    protected function currentPersonEntryPermission(Person $person, ?int $gymId = null): ?EntryPermission
     {
         return $person
             ->entryPermissions()
+            ->when(config('permission.teams'), fn ($q) => $q->whereHas('entryCode', fn ($q) => $q->where('gym_id', $gymId)))
             ->with('entryCode.gym:id,name')
             ->where('status', true)
             ->latest('id')
             ->first()
             ?? $person
                 ->entryPermissions()
+            ->when(config('permission.teams'), fn ($q) => $q->whereHas('entryCode', fn ($q) => $q->where('gym_id', $gymId)))
                 ->with('entryCode.gym:id,name')
                 ->latest('id')
                 ->first();
     }
 
-    protected function personEntryCodePayload(Person $person): ?array
+    protected function personEntryCodePayload(Person $person, ?int $gymId = null): ?array
     {
-        $entryPermission = $this->currentPersonEntryPermission($person);
+        $entryPermission = $this->currentPersonEntryPermission($person, $gymId);
         $entryCode = $entryPermission?->entryCode;
 
         if (! $entryCode) {
@@ -307,7 +313,7 @@ class MembershipSaleGuestService
 
     protected function syncGuestEntryCode(Person $guest, int $entryCodeId, ?int $gymId): bool
     {
-        $currentEntryPermission = $this->currentPersonEntryPermission($guest);
+        $currentEntryPermission = $this->currentPersonEntryPermission($guest, $gymId);
         $currentEntryCodeId = $currentEntryPermission?->entry_code_id;
 
         if ((int) $currentEntryCodeId === $entryCodeId) {
@@ -316,7 +322,9 @@ class MembershipSaleGuestService
 
         $entryCode = $this->availableEntryCode($entryCodeId, $gymId);
 
-        $guest->entryPermissions()->delete();
+        $guest->entryPermissions()
+            ->when(config('permission.teams'), fn ($q) => $q->whereHas('entryCode', fn ($q) => $q->where('gym_id', $gymId)))
+            ->delete();
 
         EntryPermission::query()->create([
             'entry_code_id' => $entryCode->id,

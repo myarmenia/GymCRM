@@ -321,7 +321,10 @@ class EntryExitSystemService
     public function manualScan(User $operator, string $rawEntryCode, string $direction): object
     {
         abort_unless(
-            $operator->hasRole('manager'),
+            config('permission.teams')
+                ? app(\App\Services\People\MemberAccessService::class)->capabilities($operator)['visits']
+                    || app(\App\Services\Access\AccessService::class)->allows($operator, 'staff.attendance.record', $operator->gym)
+                : $operator->hasRole('manager'),
             403,
             'You are not allowed to register a manual scan.'
         );
@@ -371,6 +374,11 @@ class EntryExitSystemService
 
         $ownerType = $resolved['owner_type'];
         $owner = $resolved['owner'];
+        if ($owner instanceof Person) {
+            app(\App\Services\People\MemberAccessService::class)->authorize($operator, 'members.visits.record', $owner);
+        } elseif (config('permission.teams') && $owner instanceof User) {
+            app(\App\Services\Users\ScopedStaffRoleService::class)->authorize($operator, 'staff.attendance.record', $owner);
+        }
         $displayOwnerType = $this->displayOwnerType($ownerType, $owner);
         $selectedMemberships = collect();
 

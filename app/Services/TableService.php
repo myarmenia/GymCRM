@@ -14,6 +14,8 @@ use App\Models\Person;
 use App\Models\ScheduleName;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\Access\AccessService;
+use App\Services\Users\ScopedStaffRoleService;
 use App\Services\Users\StaffAccessService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +55,17 @@ class TableService
     {
         return DB::transaction(function () use ($model, $id, $column): bool {
             $item = $this->find($model, $id);
-            $this->ensureCanUseGenericMutation($item);
+            if (config('permission.teams') && $item instanceof User) {
+                abort_unless($column === 'active', 400, 'This column cannot be toggled.');
+
+                return app(ScopedStaffRoleService::class)->mutate(auth()->user(), $item, 'staff.status.update', function (User $current): bool {
+                    $current->active = ! $current->active;
+                    $current->save();
+
+                    return (bool) $current->active;
+                });
+            }
+            $this->ensureCanUseGenericMutation($item, 'update');
             $columns = match ($item::class) {
                 User::class, MembershipCategory::class, MembershipPlan::class => ['active'],
                 EntryCode::class, Partner::class, Warehouse::class, InventoryProduct::class,
@@ -73,14 +85,42 @@ class TableService
     {
         DB::transaction(function () use ($model, $id): void {
             $item = $this->find($model, $id);
-            $this->ensureCanUseGenericMutation($item);
+            if (config('permission.teams') && $item instanceof User) {
+                app(ScopedStaffRoleService::class)->mutate(auth()->user(), $item, 'staff.delete', fn (User $current) => $current->delete());
+
+                return;
+            }
+            if (config('permission.teams') && $item instanceof Person) {
+                $item = Person::query()->lockForUpdate()->findOrFail($item->id);
+            }
+            $this->ensureCanUseGenericMutation($item, 'delete');
             $item->delete();
         });
     }
 
-    private function ensureCanUseGenericMutation(Model $item): void
+    private function ensureCanUseGenericMutation(Model $item, ?string $mutation = null): void
     {
         $user = auth()->user();
+        if (config('permission.teams') && $item instanceof Partner) {
+            abort_unless(in_array($mutation, ['update', 'delete'], true), 403);
+            app(AccessService::class)->authorize($user, 'partners.'.$mutation, Gym::query()->find($item->gym_id));
+
+            return;
+        }
+        if (config('permission.teams') && $item instanceof Person) {
+            abort_unless($mutation === 'delete', 400, 'Client status changes use the block action.');
+            app(\App\Services\People\MemberAccessService::class)->authorize($user, 'members.delete', $item);
+            return;
+        }
+        if (config('permission.teams') && ($item instanceof MembershipPlan || $item instanceof MembershipCategory)) {
+            app(\App\Services\MembershipSales\MembershipAccessService::class)->authorize(
+                $item instanceof MembershipPlan ? 'plans' : 'categories', gymId: (int) $item->gym_id,
+            );
+            if ($item instanceof MembershipPlan && $item->is_locked) {
+                abort(422, $item->lock_reason ?? 'This membership plan cannot be changed.');
+            }
+            return;
+        }
         $roles = match ($item::class) {
             Gym::class => ['owner'],
             Warehouse::class, InventoryProduct::class => ['owner', 'admin', 'super_admin', 'sales_manager', 'manager'],
@@ -109,5 +149,4 @@ class TableService
             abort(422, $item->lock_reason ?? 'This membership plan cannot be changed.');
         }
     }
-
 }

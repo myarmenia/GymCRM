@@ -1,4 +1,5 @@
 <script setup>
+import { useMembershipAccess } from '@/composables/useMembershipAccess'
 import { translate } from '/resources/js/trans'
 import { computed, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
@@ -9,6 +10,7 @@ import { todayInYerevan } from '@/utils/yerevanDate'
 import { useAuth } from '@/composables/useAuth'
 
 const page = usePage()
+const membershipCan = useMembershipAccess()
 const t = (key, replacements = {}) => translate(page.props.translations, `app.${key}`, replacements)
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy')
 const { hasAnyRole, hasRole } = useAuth()
@@ -470,7 +472,7 @@ const resetFilters = () => {
                                     </div>
                                 </td>
                                 <td>
-                                    <div v-if="canManageSales && !isFounder" class="dropdown">
+                                    <div v-if="membershipCan('profile', canManageSales && !isFounder) || membershipCan('pay', false) || membershipCan('refund', false) || membershipCan('cancel', false) || membershipCan('update', canManageSales && !isFounder) || membershipCan('freeze', canManageSales && !isFounder)" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"
@@ -488,7 +490,7 @@ const resetFilters = () => {
                                                 Պայմանագիր
                                             </Link>
                                             <Link
-                                                v-if="canManageSales"
+                                                v-if="membershipCan('profile', canManageSales) || membershipCan('pay', false) || membershipCan('refund', false) || membershipCan('cancel', false)"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('membership_sale.payments', { locale: currentLocale, id: sale.id })"
                                             >
@@ -497,7 +499,7 @@ const resetFilters = () => {
                                             </Link>
 
                                             <Link
-                                                v-if="canManageSales && canChangeTrainer(sale)"
+                                                v-if="membershipCan('update', canManageSales) && canChangeTrainer(sale)"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('membership_sale.change_trainer', { locale: currentLocale, id: sale.id })"
                                             >
@@ -506,7 +508,7 @@ const resetFilters = () => {
                                             </Link>
 
                                             <Link
-                                                v-if="canManageSales && isActiveGuestMembership(sale)"
+                                                v-if="membershipCan('update', canManageSales) && isActiveGuestMembership(sale)"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('membership_sale.guests', { locale: currentLocale, id: sale.id })"
                                             >
@@ -515,7 +517,7 @@ const resetFilters = () => {
                                             </Link>
 
                                             <Link
-                                                v-if="canManageSales && isFreezableMembership(sale)"
+                                                v-if="membershipCan('freeze', canManageSales) && isFreezableMembership(sale)"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('membership_sale.freezes', { locale: currentLocale, id: sale.id })"
                                             >
@@ -524,7 +526,7 @@ const resetFilters = () => {
                                             </Link>
 
                                             <Link
-                                                v-if="canManageSales"
+                                                v-if="membershipCan('update', canManageSales)"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('membership_sale.edit', { locale: currentLocale, id: sale.id })"
                                             >

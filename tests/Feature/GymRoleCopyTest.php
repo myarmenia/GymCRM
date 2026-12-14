@@ -45,7 +45,7 @@ class GymRoleCopyTest extends TestCase
     public function test_plan_and_command_are_read_only_and_use_the_saved_draft_instead_of_current_template(): void
     {
         $draft = GymRoleDraft::query()->sole();
-        app(GymRoleDraftService::class)->updatePermissions($this->owner, $this->gym->id, $draft->version, ['admin' => []]);
+        app(GymRoleDraftService::class)->updatePermissions($this->editor($this->gym), $this->gym->id, $draft->version, ['admin' => []]);
         $before = $this->state();
         config()->set('access_role_template.roles.admin.permissions', ['staff.view']);
         $plan = $this->copies()->plan($this->gym->uuid);
@@ -94,7 +94,7 @@ class GymRoleCopyTest extends TestCase
     {
         $second = Gym::query()->create(['name' => 'Second']);
         $draft = app(GymRoleDraftService::class)->initialize($this->owner, $second->id);
-        app(GymRoleDraftService::class)->updatePermissions($this->owner, $second->id, $draft->version, ['admin' => []]);
+        app(GymRoleDraftService::class)->updatePermissions($this->editor($second), $second->id, $draft->version, ['admin' => []]);
         $firstPlan = $this->copies()->plan($this->gym->uuid);
         $secondPlan = $this->copies()->plan($second->uuid);
         $this->cutoverConditions();
@@ -146,7 +146,7 @@ class GymRoleCopyTest extends TestCase
     {
         $plan = $this->copies()->plan($this->gym->uuid);
         $draft = GymRoleDraft::query()->sole();
-        app(GymRoleDraftService::class)->updatePermissions($this->owner, $this->gym->id, $draft->version, ['admin' => []]);
+        app(GymRoleDraftService::class)->updatePermissions($this->editor($this->gym), $this->gym->id, $draft->version, ['admin' => []]);
         $before = $this->state();
         $this->cutoverConditions();
         $this->assertRefused(fn () => $this->initialize($plan), 'plan changed');
@@ -319,6 +319,14 @@ class GymRoleCopyTest extends TestCase
         $this->gym->delete();
         $this->assertRefused(fn () => $this->copies()->plan($this->gym->uuid), 'non-deleted gym');
         $this->assertRefused(fn () => $this->copies()->plan('00000000-0000-4000-8000-000000000000'), 'non-deleted gym');
+    }
+
+    private function editor(Gym $gym): User
+    {
+        $admin = User::factory()->create(['gym_id' => $gym->id, 'active' => true]);
+        $admin->assignRole('super_admin');
+
+        return $admin;
     }
 
     private function copies(): GymRoleCopyService

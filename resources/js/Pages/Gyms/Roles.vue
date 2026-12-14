@@ -26,6 +26,12 @@ const editable = computed(() => editor.value.configured && editor.value.storageR
 const modules = computed(() => [...new Map(editor.value.permissions.map(permission =>
     [permission.module, { key: permission.module, label: permission.moduleLabel }])).values()]);
 
+const moduleDirty = key => editor.value.permissions
+    .filter(permission => permission.module === key)
+    .some(permission => editor.value.roles.some(role =>
+        (form.roles[role.key] ?? []).includes(permission.key)
+            !== (original.value[role.key] ?? []).includes(permission.key)));
+
 const accept = data => {
     editor.value = { ...data };
     original.value = copyRolePermissions(data.roles);
@@ -95,6 +101,7 @@ onBeforeUnmount(() => {
     <Index>
         <template #header><h2>{{ editor.text.title }}<span v-if="editor.gym"> — {{ editor.gym.name }}</span></h2></template>
         <div v-if="!editor.restrictionsActive" class="alert alert-info" role="status">{{ editor.text.draft_notice }}</div>
+        <div v-else class="alert alert-info" role="status">{{ editor.text.live_notice }}</div>
         <div v-if="message" class="alert alert-success" role="status">{{ message }}</div>
         <div v-if="failure" class="alert alert-danger" role="alert">
             <p class="mb-2">{{ failure }}</p>
@@ -125,8 +132,12 @@ onBeforeUnmount(() => {
                         <form @submit.prevent="save(false)">
                             <fieldset :disabled="busy || !editable || stale">
                                 <legend class="visually-hidden">{{ editor.text.title }}</legend>
-                                <div v-for="module in modules" :key="module.key" class="mb-4">
-                                    <h5>{{ module.label }}</h5>
+                                <details v-for="(module, index) in modules" :key="module.key" name="gym-role-modules"
+                                    :open="index === 0" class="role-module mb-3">
+                                    <summary class="role-module-summary">
+                                        <span class="fw-semibold">{{ module.label }}</span>
+                                        <span v-if="moduleDirty(module.key)" class="badge bg-label-warning ms-2">{{ editor.text.changes }}</span>
+                                    </summary>
                                     <div class="table-responsive">
                                         <table class="table table-bordered align-middle role-permissions">
                                             <caption class="visually-hidden">{{ module.label }} — {{ editor.text.title }}</caption>
@@ -143,12 +154,17 @@ onBeforeUnmount(() => {
                                             </tr></tbody>
                                         </table>
                                     </div>
-                                </div>
+                                </details>
                                 <div v-for="(messages, field) in errors" :key="field" class="text-danger mb-2" role="alert">{{ messages.join(' ') }}</div>
-                                <p v-if="dirty" class="text-muted" role="status">{{ editor.text.changes }}</p>
-                                <button v-if="editable" type="submit" class="btn btn-primary" :disabled="busy || !dirty || stale">
-                                    {{ busy ? editor.text.saving : editor.text.save }}
-                                </button>
+                                <div v-if="editable" class="role-save-bar">
+                                    <div class="small text-muted" role="status">
+                                        <div>{{ editor.text.save_all_notice }}</div>
+                                        <div v-if="dirty">{{ editor.text.changes }}</div>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary" :disabled="busy || !dirty || stale">
+                                        {{ busy ? editor.text.saving : editor.text.save }}
+                                    </button>
+                                </div>
                             </fieldset>
                         </form>
                     </template>
@@ -162,4 +178,12 @@ onBeforeUnmount(() => {
 .role-permissions { min-width: 1050px; }
 .role-permissions th:first-child { min-width: 230px; }
 .role-permissions input { min-width: 1.1rem; min-height: 1.1rem; }
+.role-module { border: 1px solid var(--bs-border-color, #ddd); border-radius: .5rem; overflow: hidden; }
+.role-module-summary { padding: .85rem 1rem; cursor: pointer; background: var(--bs-tertiary-bg, #f8f9fa); }
+.role-module-summary:focus-visible { outline: 2px solid var(--bs-primary, #7367f0); outline-offset: -2px; }
+.role-module .table-responsive { margin: 0; }
+.role-module table { margin-bottom: 0; }
+.role-save-bar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center;
+    justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: 1rem 0;
+    background: var(--bs-body-bg, #fff); border-top: 1px solid var(--bs-border-color, #ddd); }
 </style>

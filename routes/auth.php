@@ -85,7 +85,7 @@ Route::prefix('{locale}')
     ->where(['locale' => 'en|ru|hy']) // Здесь указываются допустимые значения для локали
     ->group(function () {
 
-        Route::middleware('auth')->group(function () {
+        Route::middleware(['auth', 'gym.permissions'])->group(function () {
             Route::get('my-daily-cashbox', [DailyCashboxController::class, 'index'])
                 ->middleware('role:sales_manager|manager')
                 ->name('daily-cashbox.index');
@@ -207,9 +207,10 @@ Route::prefix('{locale}')
             });
 
             // ====== users ================
-            Route::prefix('user')->name('user.')->group(function () {
+            Route::prefix('user')->name('user.')->middleware('gym.permissions')->group(function () {
                 Route::get('/list', [UserController::class, 'list'])->name('list');
                 Route::get('/create', [UserController::class, 'create'])->name('create');
+                Route::get('/role-options', \App\Http\Controllers\Users\StaffRoleOptionsController::class)->name('role-options');
                 Route::post('/store', [UserController::class, 'store'])->name('store');
 
                 Route::middleware('check.gym:User,id')->group(function () {
@@ -240,12 +241,12 @@ Route::prefix('{locale}')
                 // });
             });
 
-            Route::get('/access/roles', [GymRoleController::class, 'index'])->name('access.roles.index');
+            Route::get('/access/roles', [GymRoleController::class, 'index'])->middleware('gym.permissions')->name('access.roles.index');
 
             // ====== gym ================
             Route::prefix('gym')->name('gym.')->group(function () {
-                Route::get('/{gym}/roles', [GymRoleController::class, 'edit'])->name('roles.edit');
-                Route::patch('/{gym}/roles', [GymRoleController::class, 'update'])->name('roles.update');
+                Route::get('/{gym}/roles', [GymRoleController::class, 'edit'])->middleware('gym.permissions')->name('roles.edit');
+                Route::patch('/{gym}/roles', [GymRoleController::class, 'update'])->middleware('gym.permissions')->name('roles.update');
                 Route::get('/list', [GymController::class, 'list'])->name('list');
                 Route::get('/create', [GymController::class, 'create'])->name('create');
                 Route::post('/store', [GymController::class, 'store'])->name('store');
@@ -313,7 +314,7 @@ Route::prefix('{locale}')
             });
 
             // ====== Membership Category ================
-            Route::prefix('membership-category')->name('membership-category.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeMembershipAccess::class)->prefix('membership-category')->name('membership-category.')->group(function () {
                 Route::get('/', [MembershipCategoryController::class, 'list'])->name('list');
                 Route::get('/create', [MembershipCategoryController::class, 'create'])->name('create');
                 Route::post('/', [MembershipCategoryController::class, 'store'])->name('store');
@@ -352,7 +353,7 @@ Route::prefix('{locale}')
             });
 
             // ====== users ================
-            Route::prefix('membership-plan')->name('membership_plan.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeMembershipAccess::class)->prefix('membership-plan')->name('membership_plan.')->group(function () {
                 Route::get('/list', [MembershipPlanController::class, 'list'])->name('list');
                 Route::get('/create', [MembershipPlanController::class, 'create'])->name('create');
                 Route::post('/store', [MembershipPlanController::class, 'store'])->name('store');
@@ -363,7 +364,7 @@ Route::prefix('{locale}')
                 });
             });
 
-            Route::prefix('membership-sale')->name('membership_sale.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeMembershipAccess::class)->prefix('membership-sale')->name('membership_sale.')->group(function () {
                 Route::get('/list', [MembershipSaleController::class, 'list'])->name('list');
                 Route::get('/create/{person}', [MembershipSaleController::class, 'create'])->name('create');
                 Route::post('/single-visit/store/{person}', [MembershipSaleController::class, 'storeSingleVisit'])->name('single-visit.store');
@@ -396,7 +397,7 @@ Route::prefix('{locale}')
                 });
             });
 
-            Route::prefix('sale-contract')->name('sale_contract.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeMembershipAccess::class)->prefix('sale-contract')->name('sale_contract.')->group(function () {
                 Route::get('/sale/{sale}', [SaleContractController::class, 'show'])->name('show');
                 Route::get('/sale/{sale}/pdf/{contract}', [SaleContractController::class, 'download'])->name('download');
                 Route::post('/sale/{sale}/reissue', [SaleContractController::class, 'reissue'])->name('reissue');
@@ -501,7 +502,7 @@ Route::prefix('{locale}')
         });
     });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'gym.permissions'])->group(function () {
     Route::prefix('tables')->group(function () {
         Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChange']);
         Route::delete('{model}/{id}', [TableDeleteController::class, 'destroy']);

@@ -52,7 +52,7 @@ function findingDurationType(value) {
             >
                 <h5 class="mb-0">{{ t('list') }}</h5>
                 <Link
-                    v-if="!isFounder"
+                    v-if="(page.props.membershipCapabilities?.plans ?? !isFounder)"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     aria-controls="DataTables_Table_0"
@@ -127,7 +127,7 @@ function findingDurationType(value) {
                                     </span>
                                 </td>
                                 <td>
-                                    <div v-if="!isFounder" class="dropdown">
+                                    <div v-if="(page.props.membershipCapabilities?.plans ?? !isFounder)" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"

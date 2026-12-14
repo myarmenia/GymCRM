@@ -2,15 +2,23 @@
 
 namespace App\Services\Users;
 
+use App\DTO\User\UserDTO;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Access\RoleIdentityResolver;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class StaffAccessService
 {
     public function canViewList(?User $actor): bool
     {
+        if (config('permission.teams')) {
+            return app(ScopedStaffRoleService::class)->canViewList($actor);
+        }
+
         return $actor !== null && ($actor->hasRole('owner')
             || ($actor->gym_id !== null && $actor->hasAnyRole(['super_admin', 'admin'])));
     }
@@ -22,6 +30,11 @@ class StaffAccessService
 
     public function authorizeManagement(?User $actor, ?User $target = null): void
     {
+        if (config('permission.teams')) {
+            app(ScopedStaffRoleService::class)->authorizeManagement($actor, $target);
+
+            return;
+        }
         abort_unless($actor?->hasAnyRole(['owner', 'super_admin', 'admin', 'sales_manager']), 403);
 
         if ($actor->hasRole('owner')) {
@@ -38,6 +51,8 @@ class StaffAccessService
 
     public function authorizeRoles(?User $actor, ?array $names, ?User $target = null): Collection
     {
+        // The existing form writer resolves role names globally. Do not run it during a scoped cutover.
+        app(RoleIdentityResolver::class)->assertLegacy(DB::connection());
         $this->authorizeManagement($actor, $target);
 
         if (empty($names) || collect($names)->contains(fn ($name) => ! is_string($name) || $name === '')) {
@@ -66,5 +81,25 @@ class StaffAccessService
         abort_unless($changed->diff($available)->isEmpty(), 403, 'You are not allowed to assign or remove these roles.');
 
         return $roles;
+    }
+
+    public function withRoles(?User $actor, UserDTO $data, ?User $target, Closure $work): User
+    {
+        if (config('permission.teams')) {
+            return app(ScopedStaffRoleService::class)->write($actor, $data, $target, $work);
+        }
+
+        return $work($this->authorizeRoles($actor, $data->roles, $target));
+    }
+
+    public function assignRoles(User $user, Collection $roles, bool $replace = false): void
+    {
+        if (config('permission.teams')) {
+            app(ScopedStaffRoleService::class)->assign($user, $roles);
+        } elseif ($replace) {
+            $user->syncRoles($roles);
+        } else {
+            $user->assignRole($roles);
+        }
     }
 }

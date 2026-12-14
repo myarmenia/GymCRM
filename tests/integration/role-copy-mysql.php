@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Access\GymAssignmentPlanService;
 use App\Services\Access\GymPermissionContext;
 use App\Services\Access\GymRoleCopyService;
+use App\Services\Access\GymRoleAssignmentConversionService;
 use App\Services\Access\GymRolePublicationService;
 use App\Services\Access\ScopedUserRoleTransferService;
 use App\Support\Access\GymRoleDraftSnapshot;
@@ -96,6 +97,7 @@ $migration('2026_07_31_000001_create_activity_logs_table')->up();
 $migration('2026_12_07_000000_create_gym_role_drafts_table')->up();
 $migration('2026_12_07_000001_add_revision_history_to_gym_role_drafts')->up();
 $migration('2026_12_08_000000_create_gym_role_publications_table')->up();
+$migration('2026_12_09_000001_create_gym_role_assignment_conversions_table')->up();
 $uuids = [9 => 'a29bc8af-3c2f-46d7-a917-71a31a2d097d', 27 => 'b29bc8af-3c2f-46d7-a917-71a31a2d097d'];
 foreach ($uuids as $gymId => $uuid) {
     DB::table('gyms')->insert(['id' => $gymId, 'uuid' => $uuid, 'name' => 'Fixture']);
@@ -145,8 +147,7 @@ foreach ($uuids as $gymId => $uuid) {
 }
 $check(DB::table('roles')->count() === 25, 'Publishing existing copies must retain local role IDs.');
 
-// Fixture-only assignment conversion, after proving the copy service retained
-// the original link. There is no persistent assignment migration in this runner.
+// Exercise the real guarded converter on this disposable schema only.
 DB::table('users')->insert([
     ['id' => 5, 'uuid' => (string) Str::uuid(), 'gym_id' => 9],
     ['id' => 6, 'uuid' => (string) Str::uuid(), 'gym_id' => null],
@@ -154,6 +155,24 @@ DB::table('users')->insert([
 $ownerRole = DB::table('roles')->whereNull('team_id')->where('name', 'owner')->value('id');
 DB::table('model_has_roles')->insert(['role_id' => $ownerRole, 'model_type' => User::class, 'model_id' => 6, 'team_id' => null]);
 $assignmentPlans = app(GymAssignmentPlanService::class);
+$conversions = app(GymRoleAssignmentConversionService::class);
+$conversionPlan = $conversions->plan($uuids[9]);
+$beforeConversion = DB::table('model_has_roles')->orderBy('model_id')->get()->toJson();
+$profilesBeforeConversion = DB::table('users')->orderBy('id')->get()->toJson();
+DB::beginTransaction();
+$check($conversions->convert($uuids[9], $conversionPlan['fingerprint'])['status'] === 'converted', 'Real employee conversion must succeed.');
+$check(DB::table('gym_role_assignment_conversions')->sole()->state === 'converted', 'Conversion receipt must be atomic with pivots.');
+$repeatConversion = $conversions->plan($uuids[9]);
+$check($conversions->convert($uuids[9], $repeatConversion['fingerprint'])['status'] === 'unchanged', 'Identical conversion retries must be no-ops under MySQL JSON ordering.');
+$rollbackConversion = $conversions->plan($uuids[9], true);
+$check($conversions->rollback($uuids[9], $rollbackConversion['fingerprint'])['status'] === 'rolled_back', 'Reviewed conversion rollback must succeed.');
+$check($beforeConversion === DB::table('model_has_roles')->orderBy('model_id')->get()->toJson(), 'Rollback must restore exact original role IDs and scopes.');
+$check($profilesBeforeConversion === DB::table('users')->orderBy('id')->get()->toJson(), 'Conversion and rollback must preserve profiles and versions.');
+$repeatRollback = $conversions->plan($uuids[9], true);
+$check($conversions->rollback($uuids[9], $repeatRollback['fingerprint'])['status'] === 'unchanged', 'Rollback retries must retain history without extra audit.');
+DB::rollBack();
+$check(DB::table('gym_role_assignment_conversions')->count() === 0, 'Outer rollback must remove both receipt revisions.');
+$check(DB::table('activity_logs')->whereIn('action', ['gym.role_assignments_converted', 'gym.role_assignments_rolled_back'])->count() === 0, 'Outer rollback must remove conversion audits.');
 $beforePivots = DB::table('model_has_roles')->orderBy('model_id')->get()->toJson();
 $assignmentPlan = $assignmentPlans->plan($uuids[9]);
 $check($assignmentPlan['mapping_ready'] && ! $assignmentPlan['cutover_ready'], 'Mapping readiness must not imply cutover readiness.');
@@ -163,9 +182,9 @@ $mapping = collect($assignmentPlan['users'])->firstWhere('user_id', 5)['roles'][
 $check($mapping['source_role_id'] === (int) $adminId && $mapping['target_identity']['gym_uuid'] === $uuids[9], 'Plan must use explicit portable gym identity.');
 $check($beforePivots === DB::table('model_has_roles')->orderBy('model_id')->get()->toJson(), 'Assignment planning must not write pivots.');
 $check($assignmentPlan['fingerprint'] === $assignmentPlans->plan($uuids[9])['fingerprint'], 'Unchanged MySQL data must produce a stable local plan.');
-DB::table('model_has_roles')->where('model_id', 5)->delete();
 $gymAdmin = DB::table('roles')->where('team_id', 9)->where('name', 'admin')->value('id');
-DB::table('model_has_roles')->insert(['role_id' => $gymAdmin, 'model_type' => User::class, 'model_id' => 5, 'team_id' => 9]);
+$conversionPlan = $conversions->plan($uuids[9]);
+$check($conversions->convert($uuids[9], $conversionPlan['fingerprint'])['status'] === 'converted', 'Fresh rehearsal after outer rollback must commit one receipt.');
 $converted = $assignmentPlans->plan($uuids[9]);
 $check($converted['summary']['already_scoped_role_assignments'] === 1 && $converted['summary']['would_move_role_assignments'] === 0, 'Converted fixture links must be recognized without another migration.');
 $check($assignmentPlan['fingerprint'] !== $converted['fingerprint'], 'Changed assignment data must invalidate the review fingerprint.');
@@ -248,4 +267,10 @@ $context->forUser($staff, function (User $current) use ($check): void {
 $check($keyBeforePublication !== app(PermissionRegistrar::class)->cacheKey, 'Committed publication must change the local permission cache epoch.');
 $check($publications->snapshot(DB::connection(), $uuids[9])['version'] === 2, 'Next publication must have its own increasing version.');
 $check(DB::table('activity_logs')->where('action', 'gym.roles_published')->count() === 3, 'Publication audit must record only actual changes.');
-echo 'MySQL '.DB::selectOne('SELECT VERSION() AS version')->version.': '.$checks.' role-copy/context/assignment/transfer/publication checks passed; disposable database only.'.PHP_EOL;
+try {
+    $conversions->plan($uuids[9], true);
+    throw new RuntimeException('Rollback must refuse a newer role publication.');
+} catch (RuntimeException $error) {
+    $check(str_contains($error->getMessage(), 'receipt no longer matches'), 'Published role changes must invalidate the old rollback receipt.');
+}
+echo 'MySQL '.DB::selectOne('SELECT VERSION() AS version')->version.': '.$checks.' role-copy/context/assignment/transfer/publication/conversion checks passed; disposable database only.'.PHP_EOL;

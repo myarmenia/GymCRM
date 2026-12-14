@@ -17,6 +17,7 @@ const t = (key, replacements = {}) => translate(translationPage.props.translatio
 
 const props = defineProps({
     users: Object,
+    staffCapabilities: Object,
     roles: {
         type: Array,
         default: () => [],
@@ -39,6 +40,11 @@ const canManageUsers = computed(() =>
 const canViewUsers = computed(() =>
     hasAnyRole(["owner", "admin", "super_admin", "sales_manager", "manager", "founder"]),
 );
+const canCreateStaff = computed(() => props.staffCapabilities?.create ?? canManageUsers.value);
+const canAct = (user, action) => user.staffActions
+    ? Boolean(user.staffActions[action])
+    : (action === 'view' ? canViewUsers.value : canManageUsers.value);
+const hasActions = (user) => ['view', 'update', 'status', 'delete'].some(action => canAct(user, action));
 const filters = ref({
     date_field: "created_at",
     ...Object.fromEntries(new URLSearchParams(window.location.search)),
@@ -121,7 +127,7 @@ const resetFilters = () => {
             >
                 <h5 class="mb-0">{{ t('operations.user_list') }}</h5>
                 <Link
-                    v-if="canManageUsers"
+                    v-if="canCreateStaff"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     aria-controls="DataTables_Table_0"
@@ -164,7 +170,7 @@ const resetFilters = () => {
                                 <td>
                                     <span
                                         v-for="role in user.roles"
-                                        :key="role.id"
+                                        :key="role.name"
                                         class="badge bg-label-primary"
                                     >
                                         {{useTrans(`page.roles.${role.name}`) }}
@@ -193,7 +199,7 @@ const resetFilters = () => {
                                     </span>
                                 </td>
                                 <td>
-                                    <div class="dropdown">
+                                    <div v-if="hasActions(user)" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"
@@ -205,7 +211,7 @@ const resetFilters = () => {
                                         </button>
                                         <div class="dropdown-menu">
                                             <a
-                                                v-if="canManageUsers"
+                                                v-if="canAct(user, 'status')"
                                                 class="dropdown-item waves-effect"
                                                 href="javascript:void(0);"
                                             >
@@ -225,7 +231,7 @@ const resetFilters = () => {
                                                 />
                                             </a>
                                             <Link
-                                                v-if="canManageUsers"
+                                                v-if="canAct(user, 'update')"
                                                 class="dropdown-item waves-effect"
                                                 :href="
                                                     route('user.edit', {
@@ -240,7 +246,7 @@ const resetFilters = () => {
                                                 {{ t('action.edit') }}
                                             </Link>
                                             <Link
-                                                v-if="canViewUsers"
+                                                v-if="canAct(user, 'view')"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('user.show', { locale: currentLocale, id: user.id })"
                                             >
@@ -251,7 +257,7 @@ const resetFilters = () => {
                                             </Link>
                                            
                                             <a
-                                                v-if="canManageUsers"
+                                                v-if="canAct(user, 'delete')"
                                                 class="dropdown-item waves-effect"
                                                 href="javascript:void(0);"
                                             >

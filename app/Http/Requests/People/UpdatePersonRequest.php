@@ -11,6 +11,7 @@ class UpdatePersonRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        app(\App\Services\People\PersonService::class)->authorizeMember('members.update', (int) $this->route('id'));
         return true;
     }
 
@@ -21,6 +22,8 @@ class UpdatePersonRequest extends FormRequest
             ->where('relation_type', Person::class)
             ->where('relation_id', $personId)
             ->whereNull('deleted_at')
+            ->when(config('permission.teams') && ! $this->user()->hasRole('owner'), fn ($q) => $q->whereIn('entry_code_id',
+                DB::table('entry_codes')->where('gym_id', $this->user()->gym_id)->select('id')))
             ->latest('id')
             ->value('entry_code_id');
 
@@ -56,7 +59,7 @@ class UpdatePersonRequest extends FormRequest
                             }
                         });
 
-                    if ($this->user()?->gym_id && ! $this->user()->hasRole('manager')) {
+                    if ($this->user()?->gym_id && (config('permission.teams') || ! $this->user()->hasRole('manager'))) {
                         $query->where('gym_id', $this->user()->gym_id);
                     }
                 }),

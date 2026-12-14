@@ -1,5 +1,7 @@
 # Versioned gym-role publication building block
 
+Follow-up: [ordinary role and employee synchronization](GYM_RUNTIME_ROLE_SYNC.md) adds the reviewed runtime path, atomic editor publication, ordinary SEV delivery and new-account evidence. Working team flags remain disabled. The historical maintenance-only boundary below now applies to the original bootstrap/rehearsal APIs.
+
 Implemented on 2026-12-08 for the future coordinated cutover. This is internal infrastructure, not live permission enforcement or a publish button. `permission.teams` remains false. Existing editor saves still affect inactive drafts only. No HTTP route, apply command, queue handler, registry entry or old user-sync caller invokes the new writers.
 
 ## Shared publication service
@@ -32,4 +34,4 @@ Legacy mode does not read publication storage or change the existing cache key. 
 
 `GymRolePublicationTest` exercises shared publication, two independent temporary databases with different local IDs, bidirectional role changes, explicit empty grants, draft/publication ancestry, future scope expansion, stale plans, manual drift, owner/assignment retention, audit failure/rollback and cached revocation in a running process. SEV additionally tests its internal direction/switch/scope adapter. Both selected regression runners include the shared tests. The standalone disposable MySQL fixture exercises actual migrations/generated uniqueness, JSON metadata, adoption, publication versions and permission cache revocation.
 
-Aggregate integration, coordinated legacy assignment conversion, direct-grant/privileged-account decisions, queued legacy payload handling and runtime/business-route activation remain separate required work. Neither these tests nor schema preparation establishes production rollout readiness. No browser interface changed in this step.
+The follow-up [offline scoped employee aggregate adapter](GYM_SCOPED_USER_SYNC.md) now requires matching tracked publications and uses these definition reads before atomically transferring existing profiles/assignments/dependencies. Automatic published-definition aggregate integration, coordinated legacy assignment conversion, direct-grant/privileged-account decisions, queued legacy payload handling and runtime/business-route activation remain separate required work. Neither these tests nor schema preparation establishes production rollout readiness. No browser interface changed in this step.

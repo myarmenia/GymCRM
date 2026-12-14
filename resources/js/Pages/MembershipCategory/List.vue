@@ -48,7 +48,7 @@ const categoryName = category => {
                 </h5>
 
                 <Link
-                    v-if="!isFounder"
+                    v-if="(page.props.membershipCapabilities?.categories ?? !isFounder)"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     aria-controls="DataTables_Table_0"
@@ -104,7 +104,7 @@ const categoryName = category => {
                                     </span>
                                 </td>
                                 <td>
-                                    <div v-if="!isFounder" class="dropdown">
+                                    <div v-if="(page.props.membershipCapabilities?.categories ?? !isFounder)" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"

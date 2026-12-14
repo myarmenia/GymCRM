@@ -1,4 +1,5 @@
 <script setup>
+import { useMembershipAccess } from '@/composables/useMembershipAccess'
 import { computed, nextTick, ref } from 'vue'
 import Index from '@/Layouts/Index.vue'
 import PaymentReminderModal from '@/Components/PaymentReminderModal.vue'
@@ -8,6 +9,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/vue3'
 import { formatDateTimeInYerevan, todayInYerevan } from '@/utils/yerevanDate'
 
 const page = usePage()
+const membershipCan = useMembershipAccess()
 const t = (key, replacements = {}) => translate(page.props.translations, `app.people.${key}`, replacements)
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy')
 const isFounder = computed(() =>
@@ -181,7 +183,7 @@ const isMembershipCurrentlyValid = membership => {
     return true
 }
 const canFreezeMembership = membership => {
-    return !isFounder.value
+    return membershipCan('freeze', !isFounder.value)
         && (membership?.gym?.setting?.membership_start_mode !== 'first_entry' || membership?.status === 'active')
         && Boolean(membershipSaleId(membership))
         && Number(membership?.freeze_left || 0) > 0
@@ -190,7 +192,7 @@ const canFreezeMembership = membership => {
         && (!membership?.valid_at || dateValue(membership.valid_at) >= todayInYerevan())
 }
 const canAddGuest = membership => {
-    return !isFounder.value
+    return membershipCan('update', !isFounder.value)
         && Boolean(membershipSaleId(membership))
         && membership?.status === 'active'
         && isMembershipCurrentlyValid(membership)
@@ -362,6 +364,7 @@ const secondaryInfoItems = computed(() => [
                     </div>
                 </div>
                 <Link
+                    v-if="page.props.canViewMembers !== false"
                     class="btn btn-secondary"
                     :href="route('person.list', { locale: currentLocale })"
                 >
@@ -562,7 +565,7 @@ const secondaryInfoItems = computed(() => [
                                             {{ membershipPaymentStatusLabel(membership) }}
                                         </span>
                                         <Link
-                                            v-if="membershipSaleId(membership) && !isFounder"
+                                            v-if="membershipSaleId(membership) && membershipCan('profile', !isFounder)"
                                             class="btn btn-sm btn-outline-primary"
                                             :href="route('membership_sale.payments', {
                                                 locale: currentLocale,

@@ -58,8 +58,8 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
             <li
                 v-if="
-                    hasRole('owner') ||
-                    (hasAnyRole(['admin', 'super_admin']) && page.props.auth?.user?.gym_id != null)
+                    page.props.canViewStaffList ?? (hasRole('owner') ||
+                    (hasAnyRole(['admin', 'super_admin']) && page.props.auth?.user?.gym_id != null))
                 "
                 :class="[
                     'menu-item',
@@ -110,7 +110,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
 
             <li
                 v-if="
-                    hasAnyRole([
+                    page.props.canViewMembers ?? hasAnyRole([
                         'sales_manager',
                         'admin',
                         'founder',
@@ -203,6 +203,13 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                         class="menu-icon icon-base ti tabler-device-desktop-cog"
                     ></i>
                     <div>{{ useTrans("app.sidebar.hdm_configurations") }}</div>
+                </Link>
+            </li>
+
+            <li v-if="page.props.canViewPartners" :class="['menu-item', route().current('partner.*') ? 'active' : '']">
+                <Link :href="route('partner.list', { locale: currentLocale })" class="menu-link">
+                    <i class="menu-icon icon-base ti tabler-building-community"></i>
+                    <div>{{ useTrans('app.ui.partners_list') }}</div>
                 </Link>
             </li>
 
@@ -390,15 +397,13 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
 
             <!-- ======== membership plans ========== -->
             <li
-                v-if="
-                    hasAnyRole([
+                v-if="page.props.membershipCapabilities?.plans ?? hasAnyRole([
                         'owner',
                         'admin',
                         'founder',
                         'super_admin',
                         'sales_manager',
-                    ])
-                "
+                    ])"
                 :class="[
                     'menu-item',
                     route().current('membership_plan.list') ? 'active' : '',
@@ -416,14 +421,12 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="
-                    hasAnyRole([
+                v-if="page.props.membershipCapabilities?.categories ?? hasAnyRole([
                         'admin',
                         'founder',
                         'super_admin',
                         'sales_manager',
-                    ])
-                "
+                    ])"
                 :class="[
                     'menu-item',
                     route().current('membership-category.list') ? 'active' : '',
@@ -601,15 +604,13 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="
-                    hasAnyRole([
+                v-if="page.props.membershipCapabilities?.view ?? hasAnyRole([
                         'sales_manager',
                         'admin',
                         'founder',
                         'super_admin',
                         'owner',
-                    ])
-                "
+                    ])"
                 :class="[
                     'menu-item',
                     route().current('membership_sale.list') ? 'active' : '',
@@ -619,16 +620,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                     :href="
                         route('membership_sale.list', { locale: currentLocale })
                     "
-                    v-if="
-                        hasAnyRole([
-                            'sales_manager',
-                            'admin',
-                            'founder',
-                            'super_admin',
-                            'owner',
-                            'manager',
-                        ])
-                    "
+
                     :class="[
                         'menu-link',
                         route().current('membership_sale.list') ? 'active' : '',

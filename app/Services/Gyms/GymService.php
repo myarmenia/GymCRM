@@ -5,6 +5,7 @@ namespace App\Services\Gyms;
 use App\Interfaces\Gyms\GymInterface;
 use App\Models\Gym;
 use App\Models\Lang;
+use App\Services\Access\GymRoleDraftService;
 use App\Services\FileUploadService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -60,6 +61,10 @@ class GymService
             /** @var Gym $gym */
             $gym = $this->gymRepository->create($data);
             $this->syncLanguageSettings($gym, $languageCodes);
+
+            if (config('permission.teams')) {
+                app(GymRoleDraftService::class)->initialize(auth()->user(), $gym->id);
+            }
 
             return $gym->fresh('languages');
         });

@@ -87,11 +87,11 @@ class RoleIdentityResolver
         return $this->oneRoleId($role->limit(2)->get(['id', 'name', 'guard_name']), $identity->name, $identity->guard);
     }
 
-    /** Legacy sync must stop before a staged/partial cutover can lose scope. */
+    /** Legacy sync, staff writers and seeders must stop before a cutover can lose scope. */
     public function assertLegacy(ConnectionInterface $db): void
     {
         if (config('permission.teams')) {
-            throw new RuntimeException('Legacy user sync cannot run with permission teams enabled.');
+            throw new RuntimeException('Legacy role operations cannot run with permission teams enabled.');
         }
         $scope = config('permission.column_names.team_foreign_key', 'team_id');
         $schema = $db->getSchemaBuilder();
@@ -99,7 +99,7 @@ class RoleIdentityResolver
             $table = config('permission.table_names.'.$key);
             if ($schema->hasTable($table) && $schema->hasColumn($table, $scope)
                 && $db->table($table)->whereNotNull($scope)->exists()) {
-                throw new RuntimeException("Legacy user sync refuses scoped permission data in [{$db->getName()}.{$table}].");
+                throw new RuntimeException("Legacy role operations guard refuses scoped permission data in [{$db->getName()}.{$table}].");
             }
         }
     }

@@ -9,6 +9,7 @@ import {
 } from "@/utils/yerevanDate";
 
 const props = defineProps({
+    canViewMembers: { type: Boolean, default: null },
     person: Object,
     memberships: Array,
     recentAttendances: Array,
@@ -169,13 +170,13 @@ const submitEntry = (membershipId) => {
                 <div class="d-flex gap-2 flex-wrap">
                     <Link
                         class="btn btn-label-secondary"
-                        :href="route('person.profile', { locale: currentLocale, id: person.id })"
+                        v-if="page.props.canViewMemberProfile !== false" :href="route('person.profile', { locale: currentLocale, id: person.id })"
                     >
                         {{ t('profile_short') }}
                     </Link>
                     <Link
                         class="btn btn-secondary"
-                        :href="route('person.list', { locale: currentLocale })"
+                        v-if="canViewMembers !== false" :href="route('person.list', { locale: currentLocale })"
                     >
                         {{ t('back') }}
                     </Link>

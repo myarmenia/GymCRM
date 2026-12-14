@@ -11,14 +11,16 @@ use App\Services\Access\GymRoleEditorAccess;
 use App\Support\Access\AccessCatalog;
 use App\Support\Access\GymRoleDraftSnapshot;
 use App\Support\Access\GymRoleTemplate;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
-use InvalidArgumentException;
-use LogicException;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
+use LogicException;
+use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class GymRoleController extends Controller
@@ -31,17 +33,13 @@ class GymRoleController extends Controller
         private readonly AccessCatalog $catalog,
     ) {}
 
-    public function index(string $locale): Response|RedirectResponse
+    public function index(string $locale): RedirectResponse
     {
         $actor = $this->access->actor(auth()->user());
-        if (! $actor->hasRole('owner', 'web')) {
-            abort_if($actor->gym_id === null, 403);
-            $gym = Gym::query()->findOrFail($actor->gym_id);
+        abort_if($actor->gym_id === null, 403);
+        $gym = Gym::query()->findOrFail($actor->gym_id);
 
-            return redirect()->route('gym.roles.edit', ['locale' => $locale, 'gym' => $gym->id]);
-        }
-
-        return Inertia::render('Gyms/Roles', $this->data($actor));
+        return redirect()->route('gym.roles.edit', ['locale' => $locale, 'gym' => $gym->id]);
     }
 
     public function edit(string $locale, Gym $gym): Response
@@ -76,9 +74,15 @@ class GymRoleController extends Controller
             return response()->json(['message' => __('gym_roles.stale'), 'code' => 'stale_draft'], 409);
         } catch (InvalidArgumentException) {
             return response()->json(['message' => __('gym_roles.invalid_draft')], 409);
+        } catch (RuntimeException $error) {
+            if ($error instanceof QueryException) {
+                throw $error;
+            }
+
+            return response()->json(['message' => __('gym_roles.invalid_draft'), 'code' => 'publication_requires_review'], 409);
         }
 
-        return response()->json(['editor' => $this->data($actor, $gym), 'message' => __('gym_roles.saved')]);
+        return response()->json(['editor' => $this->data($actor, $gym), 'message' => __(config('permission.teams') ? 'gym_roles.saved_live' : 'gym_roles.saved')]);
     }
 
     private function ready(): bool
@@ -88,17 +92,20 @@ class GymRoleController extends Controller
 
     private function data(User $actor, ?Gym $gym = null): array
     {
-        $owner = $actor->hasRole('owner', 'web');
         $ready = $this->ready();
         $draft = $gym !== null && $ready ? $this->drafts->find($actor, $gym->id) : null;
         $text = __('gym_roles');
+        if (config('permission.teams')) {
+            $text['save'] = $text['save_live'];
+        }
         $configuration = null;
         $problem = null;
         if ($gym !== null && $ready) {
             try {
                 $configuration = $draft === null ? $this->template->snapshot()
                     : $this->snapshots->decode((object) $draft->getAttributes());
-            } catch (InvalidArgumentException|LogicException) {
+                $configuration = $this->drafts->editorConfiguration($configuration, $draft === null ? null : $gym->id);
+            } catch (InvalidArgumentException|LogicException|RuntimeException) {
                 $problem = $text['invalid_draft'];
             }
         }
@@ -107,7 +114,9 @@ class GymRoleController extends Controller
             $roles[] = ['key' => $key, 'label' => $text['roles'][$key] ?? $key, 'permissions' => $definition['permissions']];
         }
         $permissions = [];
-        foreach ($configuration['permission_scope'] ?? [] as $permission) {
+        // Display catalog order; persisted permission scopes retain their canonical order.
+        $orderedPermissions = array_intersect($this->catalog->permissions(), $configuration['permission_scope'] ?? []);
+        foreach ($orderedPermissions as $permission) {
             $module = $this->catalog->moduleForPermission($permission);
             $permissions[] = ['key' => $permission, 'label' => $text['permissions'][$permission] ?? $permission,
                 'module' => $module, 'moduleLabel' => __('gym_modules.modules.'.$module)];
@@ -115,13 +124,13 @@ class GymRoleController extends Controller
 
         return [
             'gym' => $gym?->only('id', 'name'),
-            'gyms' => $owner ? Gym::query()->orderBy('name')->get(['id', 'name'])->toArray() : [],
-            'isOwner' => $owner, 'storageReady' => $ready, 'configured' => $draft !== null,
+            'gyms' => [],
+            'isOwner' => false, 'storageReady' => $ready, 'configured' => $draft !== null,
             'canInitialize' => $gym !== null && $ready && $problem === null && $draft === null && Route::has('gym.roles.initialize'),
             'draft' => $draft === null ? null : ['uuid' => $draft->uuid, 'version' => $draft->version],
             'roles' => $roles, 'permissions' => $permissions, 'readProblem' => $problem,
             'deliveryMode' => Route::has('gym.roles.initialize') ? (config('sync.enabled') ? 'queued' : 'disabled') : 'import',
-            'restrictionsActive' => false, 'text' => $text,
+            'restrictionsActive' => (bool) config('permission.teams'), 'text' => $text,
         ];
     }
 }

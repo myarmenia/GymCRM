@@ -15,6 +15,7 @@ const t = (key, replacements = {}) => translate(translationPage.props.translatio
 
 const props = defineProps({
     partners: Object,
+    partnerCapabilities: Object,
 });
 
 const page = usePage();
@@ -39,6 +40,7 @@ const pagination = ref(props.partners?.links ? props.partners : null);
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="mb-0">{{ t('ui.partners_list') }}</h5>
                 <Link
+                    v-if="partnerCapabilities?.create ?? true"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     type="button"
@@ -115,7 +117,7 @@ const pagination = ref(props.partners?.links ? props.partners : null);
                                 </td>
                                 
                                 <td>
-                                    <div class="dropdown">
+                                    <div v-if="(partnerCapabilities?.update ?? true) || (partnerCapabilities?.delete ?? true)" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"
@@ -125,7 +127,7 @@ const pagination = ref(props.partners?.links ? props.partners : null);
                                         </button>
                                         <div class="dropdown-menu">
 
-                                            <div class="dropdown-item waves-effect">
+                                            <div v-if="partnerCapabilities?.update ?? true" class="dropdown-item waves-effect">
                                                 <ToggleStatus
                                                      :model="'partners'"
                                                     :model-id="partner.id"
@@ -139,6 +141,7 @@ const pagination = ref(props.partners?.links ? props.partners : null);
                                             
                                             </div>
                                             <Link
+                                                v-if="partnerCapabilities?.update ?? true"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('partner.edit', { locale: currentLocale, id: partner.id })" 
                                             >
@@ -146,7 +149,7 @@ const pagination = ref(props.partners?.links ? props.partners : null);
                                                 {{ t('people.edit') }}
                                             </Link>
                                             
-                                            <a class="dropdown-item waves-effect" href="javascript:void(0);">
+                                            <a v-if="partnerCapabilities?.delete ?? true" class="dropdown-item waves-effect" href="javascript:void(0);">
                                                 <DeleteButton
                                                     :model="'partners'"
                                                     :prefix="'partner'"

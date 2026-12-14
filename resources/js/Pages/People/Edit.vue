@@ -14,6 +14,7 @@ const t = (key, replacements = {}) => translate(page.props.translations, `app.pe
 const currentLocale = computed(() => page.props.locale ?? 'en');
 
 const props = defineProps({
+    canViewMembers: { type: Boolean, default: null },
     person: Object,
     initialGymId: Number,
     selectedEntryCodeId: Number,

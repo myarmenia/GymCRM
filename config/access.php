@@ -14,13 +14,13 @@ return [
             'label' => 'Members',
             'assignment_scope' => 'gym',
             'requires' => [],
-            'permissions' => ['members.view', 'members.create', 'members.update', 'members.delete', 'members.block', 'members.visits.record', 'members.notes.create'],
+            'permissions' => ['members.view', 'members.profile.view', 'members.create', 'members.update', 'members.delete', 'members.block', 'members.visits.record', 'members.notes.create'],
         ],
         'memberships' => [
             'label' => 'Memberships',
             'assignment_scope' => 'gym',
             'requires' => ['members'],
-            'permissions' => ['memberships.view', 'memberships.sell', 'memberships.update', 'memberships.delete', 'memberships.freeze', 'memberships.cancel', 'memberships.refund', 'membership_plans.manage', 'membership_categories.manage', 'discounts.apply'],
+            'permissions' => ['memberships.view', 'memberships.profile.view', 'memberships.sell', 'memberships.payments.create', 'memberships.update', 'memberships.delete', 'memberships.freeze', 'memberships.cancel', 'memberships.refund', 'membership_plans.manage', 'membership_categories.manage', 'discounts.apply'],
         ],
         'trainers' => [
             'label' => 'Trainers',

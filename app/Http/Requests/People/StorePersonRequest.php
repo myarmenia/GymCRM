@@ -20,6 +20,7 @@ class StorePersonRequest extends FormRequest
 
     public function authorize(): bool
     {
+        app(\App\Services\People\PersonService::class)->authorizeMember('members.create');
         return true;
     }
 

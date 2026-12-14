@@ -62,7 +62,7 @@ const blockPerson = async () => {
                 </Link>
             </template>
             <template v-else>
-                <Link class="dropdown-item waves-effect" :href="route('person.profile', { locale, id: contact.existing_person_id })">
+                <Link v-if="page.props.canViewMemberProfile !== false" class="dropdown-item waves-effect" :href="route('person.profile', { locale, id: contact.existing_person_id })">
                     <i class="icon-base ti tabler-eye me-1"></i>{{ personText('view_profile') }}
                 </Link>
                 <Link v-if="canSellMembership" class="dropdown-item waves-effect" :href="route('membership_sale.create', { locale, person: contact.existing_person_id })">

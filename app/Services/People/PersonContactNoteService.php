@@ -32,7 +32,7 @@ class PersonContactNoteService
             ->first() : null;
         $requiresSalesManager = $profile === null && ! $viewer->hasRole('sales_manager');
         $salesManagers = $canAccessGym && $variants !== [] && $requiresSalesManager
-            ? User::query()->role('sales_manager')->where('gym_id', $viewer->gym_id)
+            ? User::query()->withStoredRoleNames(['sales_manager'])->where('gym_id', $viewer->gym_id)
                 ->where('active', true)->orderBy('name')->orderBy('surname')
                 ->get(['id', 'name', 'surname'])
             : collect();
@@ -45,9 +45,9 @@ class PersonContactNoteService
 
         return [
             'contactNotes' => $notes,
-            'canAddContactNote' => $canAccessGym && $variants !== []
+            'canAddContactNote' => (! config('permission.teams') || app(MemberAccessService::class)->capabilities($viewer, $person)['notes']) && $canAccessGym && $variants !== []
                 && ($profile !== null
-                    ? $profile->user?->hasRole('sales_manager')
+                    ? $profile->user?->hasStoredRoleName('sales_manager')
                         && (int) $profile->user->gym_id === (int) $viewer->gym_id
                     : ($viewer->hasRole('sales_manager') || $salesManagers->isNotEmpty())),
             'contactNoteRequiresSalesManager' => $requiresSalesManager,
@@ -94,6 +94,7 @@ class PersonContactNoteService
 
     public function create(Person $person, User $viewer, string $note, ?int $salesManagerId = null): ContactNote
     {
+        app(MemberAccessService::class)->authorize($viewer, 'members.notes.create', $person);
         abort_unless($viewer->gym_id !== null
             && $person->gyms->contains('id', $viewer->gym_id), 403);
 
@@ -108,7 +109,7 @@ class PersonContactNoteService
         }
 
         $manager = $viewer->hasRole('sales_manager') ? $viewer : User::query()
-            ->role('sales_manager')->where('gym_id', $viewer->gym_id)
+            ->withStoredRoleNames(['sales_manager'])->where('gym_id', $viewer->gym_id)
             ->where('active', true)->find($salesManagerId);
         if (! $manager) {
             throw ValidationException::withMessages([

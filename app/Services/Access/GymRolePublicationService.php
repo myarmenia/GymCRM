@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
 
-/** Internal cutover building block. Deliberately has no route, command or queue caller. */
+/** Offline bootstrap and reviewed runtime updates share publication validation and atomic persistence. */
 class GymRolePublicationService
 {
     public function __construct(
@@ -34,6 +34,54 @@ class GymRolePublicationService
         return $db->transaction(function () use ($db, $gymUuid, $expectedPlan): array {
             return $this->save($db, $this->localPlan($db, $gymUuid, true), $expectedPlan);
         }, 3);
+    }
+
+    /** Ordinary updates require converted assignments; only an empty gym may bootstrap. */
+    public function publishReviewed(string $gymUuid): array
+    {
+        $db = DB::connection();
+
+        return $db->transaction(function () use ($db, $gymUuid): array {
+            $this->assertReviewed($db, $gymUuid);
+            $plan = $this->localPlan($db, $gymUuid, true);
+
+            return $this->save($db, $plan, $plan['fingerprint']);
+        }, 3);
+    }
+
+    public function receiveReviewed(ConnectionInterface $db, array $packet): array
+    {
+        $packet = $this->publications->normalize($packet);
+
+        return $db->transaction(function () use ($db, $packet): array {
+            $this->assertReviewed($db, $packet['gym_uuid']);
+            $plan = $this->incomingPlan($db, $packet, true);
+
+            return $this->save($db, $plan, $plan['fingerprint']);
+        }, 3);
+    }
+
+    private function assertReviewed(ConnectionInterface $db, string $gymUuid): void
+    {
+        if (! config('permission.teams')) {
+            throw new RuntimeException('Reviewed publication updates require permission teams.');
+        }
+        app(ScopedPermissionState::class)->assertPrepared($db);
+        app(ScopedPermissionState::class)->lockGym($db, $gymUuid);
+        if ($this->snapshot($db, $gymUuid) === null) {
+            $this->assertEmptyBootstrap($db, $gymUuid);
+        }
+    }
+
+    /** Never adopt an old employee or an untracked role while initializing a gym. */
+    public function assertEmptyBootstrap(ConnectionInterface $db, string $gymUuid): void
+    {
+        $gym = $db->table('gyms')->where('uuid', $gymUuid)->whereNull('deleted_at')->lockForUpdate()->sole();
+        if ($db->table('users')->where('gym_id', $gym->id)->exists()
+            || $db->table(config('permission.table_names.roles'))->where('team_id', $gym->id)->exists()
+            || $db->table('gym_role_publications')->where('gym_id', $gym->id)->exists()) {
+            throw new RuntimeException('Only an empty gym without employees, scoped roles or publication may bootstrap during ordinary operation.');
+        }
     }
 
     /** Snapshot the actual published definitions, even when a newer draft exists. */

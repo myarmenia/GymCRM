@@ -1,4 +1,5 @@
 <script setup>
+import { useMembershipAccess } from '@/composables/useMembershipAccess'
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
@@ -13,18 +14,20 @@ import { useConfirm } from '@/composables/useConfirm';
 
 const props = defineProps({
     people: Object,
+    memberCapabilities: { type: Object, default: null },
     section: { type: String, default: 'clients' },
     entryCodeType: String,
 });
 
-const page = usePage();
+const page = usePage()
+const membershipCan = useMembershipAccess();
 const t = (key, replacements = {}) => translate(page.props.translations, `app.people.${key}`, replacements);
 const contactNoteText = key => translate(page.props.translations, `app.contact_notes.${key}`);
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? "hy");
 const { hasRole, hasAnyRole, roleNames } = useAuth();
 const isSoleManager = computed(() => roleNames.value.length === 1 && roleNames.value[0] === 'manager');
 const canManagePeople = computed(() =>
-    hasAnyRole(["sales_manager", "super_admin","manager","admin"]),
+    props.memberCapabilities?.create ?? hasAnyRole(["sales_manager", "super_admin","manager","admin"]),
 );
 const canManagePeopleAction = computed(() =>
     hasAnyRole(["sales_manager", "super_admin","admin"]),
@@ -36,7 +39,7 @@ const canManagePersonVisits = computed(() =>
     hasAnyRole(["manager", "sales_manager", "super_admin","admin"]),
 );
 const canManualScan = computed(() =>
-    hasRole("manager") &&
+    (props.memberCapabilities?.visits ?? hasRole("manager")) &&
     Boolean(page.props.auth?.user?.gym_id) &&
     props.entryCodeType === "rfId",
 );
@@ -403,6 +406,7 @@ const submitManualScan = async () => {
                                         </button>
                                         <div class="dropdown-menu">
                                             <Link
+                                                v-if="person.memberActions?.profile ?? true"
                                                 class="dropdown-item waves-effect"
                                                 :href="
                                                     route('person.profile', {
@@ -415,7 +419,7 @@ const submitManualScan = async () => {
                                                 {{ t('view_profile') }}
                                             </Link>
                                             <Link
-                                                v-if="canSalesPersonVisitsForManager && (section !== 'newcomers' || !isSoleManager)"
+                                                v-if="membershipCan('sell', canSalesPersonVisitsForManager) && (section !== 'newcomers' || !isSoleManager)"
                                                 class="dropdown-item waves-effect"
                                                 :href="
                                                     route('membership_sale.create', {
@@ -428,7 +432,7 @@ const submitManualScan = async () => {
                                                 {{ t('sell_membership') }}
                                             </Link>
                                             <Link
-                                                v-if="canSalesPersonVisitsForManager && section === 'newcomers'"
+                                                v-if="membershipCan('sell', canSalesPersonVisitsForManager) && section === 'newcomers'"
                                                 class="dropdown-item waves-effect"
                                                 :href="
                                                     route('membership_sale.create', {
@@ -442,7 +446,7 @@ const submitManualScan = async () => {
                                                 {{ contactNoteText('single_visit_sale') }}
                                             </Link>
                                             <Link
-                                                v-if="canManagePersonVisits"
+                                                v-if="person.memberActions?.visits ?? canManagePersonVisits"
                                                 class="dropdown-item waves-effect"
                                                 :href="
                                                     route('person.visits', {
@@ -455,7 +459,7 @@ const submitManualScan = async () => {
                                                 {{ t('visits_management') }}
                                             </Link>
                                             <Link
-                                                v-if="canEditPeople"
+                                                v-if="person.memberActions?.update ?? canEditPeople"
                                                 class="dropdown-item waves-effect"
                                                 :href="
                                                     route('person.edit', {
@@ -468,7 +472,7 @@ const submitManualScan = async () => {
                                                 {{ t('edit') }}
                                             </Link>
                                             <button
-                                                v-if="canManagePeopleAction && !person.is_blocked"
+                                                v-if="(person.memberActions?.block ?? canManagePeopleAction) && !person.is_blocked"
                                                 type="button"
                                                 class="dropdown-item waves-effect text-danger"
                                                 :disabled="blockingPersonId === person.id"
@@ -478,7 +482,7 @@ const submitManualScan = async () => {
                                                 {{ t('block_user') }}
                                             </button>
                                             <a
-                                                v-if="canManagePeopleAction"
+                                                v-if="person.memberActions?.delete ?? canManagePeopleAction"
                                                 class="dropdown-item waves-effect"
                                                 href="javascript:void(0);"
                                             >

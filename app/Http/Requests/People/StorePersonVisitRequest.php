@@ -8,6 +8,7 @@ class StorePersonVisitRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        app(\App\Services\People\PersonService::class)->authorizeMember('members.visits.record', (int) $this->route('id'));
         return true;
     }
 

@@ -38,36 +38,34 @@ class GymRoleEditorTest extends TestCase
     }
 
     #[DataProvider('locales')]
-    public function test_localized_preview_and_owner_gym_selection_do_not_initialize_or_change_any_data(string $locale, string $title, string $permission): void
+    public function test_localized_preview_is_limited_to_the_super_admins_gym_without_initializing_data(string $locale, string $title, string $permission): void
     {
         $gym = Gym::query()->create(['name' => 'Selected gym']);
-        $other = Gym::query()->create(['name' => 'Other gym']);
-        $owner = $this->actor('owner');
+        Gym::query()->create(['name' => 'Other gym']);
+        $admin = $this->actor('super_admin', $gym);
         $before = $this->snapshot();
-        $this->actingAs($owner)->get('/'.$locale.'/access/roles')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('Gyms/Roles')->where('gym', null)->has('gyms', 2)->where('isOwner', true)
-            ->where('text.title', $title)->where('roleEditorLink.label', $title)->etc());
+        $this->actingAs($admin)->get('/'.$locale.'/access/roles')->assertRedirect('/'.$locale.'/gym/'.$gym->id.'/roles');
         $this->get('/'.$locale.'/gym/'.$gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('Gyms/Roles')->where('gym', ['id' => $gym->id, 'name' => 'Selected gym'])
+            ->where('gyms', [])->where('isOwner', false)->where('text.title', $title)->where('roleEditorLink.label', $title)
             ->where('configured', false)->where('draft', null)->where('restrictionsActive', false)->where('storageReady', true)
-            ->where('canInitialize', Route::has('gym.roles.initialize'))->has('roles', 8)->has('permissions', 8)
+            ->where('canInitialize', Route::has('gym.roles.initialize'))->has('roles', 8)->has('permissions', 32)
             ->where('roles', fn ($roles) => ! collect($roles)->pluck('key')->contains('owner'))
             ->where('permissions', fn ($rows) => collect($rows)->firstWhere('key', 'staff.view')['label'] === $permission)->etc());
         $this->assertSame($before, $this->snapshot());
-        Bus::fake();
         $this->assertDatabaseCount('gym_role_drafts', 0);
     }
 
-    public function test_owner_can_save_two_roles_without_changing_other_gyms_or_live_grants_and_identity_fields(): void
+    public function test_super_admin_can_save_two_roles_without_changing_other_gyms_or_live_grants_and_identity_fields(): void
     {
         $gym = Gym::query()->create(['name' => 'Gym']);
         $other = Gym::query()->create(['name' => 'Other gym']);
-        $owner = $this->actor('owner');
-        $draft = app(GymRoleDraftService::class)->initialize($owner, $gym->id);
-        app(GymRoleDraftService::class)->initialize($owner, $other->id);
+        $admin = $this->actor('super_admin', $gym);
+        $draft = app(GymRoleDraftService::class)->initialize($admin, $gym->id);
+        app(GymRoleDraftService::class)->initialize($this->actor('owner'), $other->id);
         $otherBefore = GymRoleDraft::query()->where('gym_id', $other->id)->first()->getAttributes();
         $live = $this->live();
-        $this->actingAs($owner)->patchJson('/ru/gym/'.$gym->id.'/roles', [
+        $this->actingAs($admin)->patchJson('/ru/gym/'.$gym->id.'/roles', [
             ...$this->payload($draft), 'roles' => ['admin' => [], 'trainer' => ['staff.profile.view']],
             'gym_id' => $other->id, 'team_id' => $other->id, 'uuid' => (string) Str::uuid(), 'g_name' => 'owner',
         ])->assertOk()->assertJsonPath('editor.draft.version', 2)->assertJsonPath('editor.draft.uuid', $draft->uuid)
@@ -102,7 +100,7 @@ class GymRoleEditorTest extends TestCase
 
     public static function deniedRoles(): array
     {
-        return array_map(fn ($role) => [$role], ['admin', 'sales_manager', 'manager', 'founder', 'accountant',
+        return array_map(fn ($role) => [$role], ['owner', 'admin', 'sales_manager', 'manager', 'founder', 'accountant',
             'trainer', 'cleaner', 'custom_support', 'web', null]);
     }
 
@@ -117,6 +115,36 @@ class GymRoleEditorTest extends TestCase
         $this->patchJson('/en/gym/'.$gym->id.'/roles', ['draft_uuid' => (string) Str::uuid(), 'version' => 1, 'roles' => []])->assertForbidden();
         if (Route::has('gym.roles.initialize')) {
             $this->postJson('/en/gym/'.$gym->id.'/roles/initialize')->assertForbidden();
+        }
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public function test_owner_keeps_modules_but_cannot_read_or_change_gym_role_permissions_even_with_a_cached_super_admin_role(): void
+    {
+        $gym = Gym::query()->create(['name' => 'Gym']);
+        $owner = $this->actor('owner', $gym);
+        $owner->assignRole('super_admin');
+        $owner->load('roles');
+        $draft = app(GymRoleDraftService::class)->initialize($owner, $gym->id);
+        $before = $this->snapshot();
+        $this->actingAs($owner)->get('/en/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page->where('roleEditorLink', null)->etc());
+        if (Route::has('gym.modules.edit')) {
+            $this->get('/en/gym/'.$gym->id.'/modules')->assertOk();
+        }
+        $this->get('/en/access/roles')->assertForbidden();
+        $this->get('/en/gym/'.$gym->id.'/roles')->assertForbidden();
+        $this->patchJson('/en/gym/'.$gym->id.'/roles', [...$this->payload($draft), 'roles' => ['admin' => []]])->assertForbidden();
+        if (Route::has('gym.roles.initialize')) {
+            $this->postJson('/en/gym/'.$gym->id.'/roles/initialize')->assertForbidden();
+        }
+        foreach ([fn () => app(GymRoleDraftService::class)->find($owner, $gym->id),
+            fn () => app(GymRoleDraftService::class)->updatePermissions($owner, $gym->id, $draft->version, ['admin' => []], $draft->uuid)] as $call) {
+            try {
+                $call();
+                $this->fail('Owner must not manage gym-role permissions.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $error) {
+                $this->assertSame(403, $error->getStatusCode());
+            }
         }
         $this->assertSame($before, $this->snapshot());
     }
@@ -152,10 +180,10 @@ class GymRoleEditorTest extends TestCase
     public function test_invalid_payloads_do_not_write_any_part_of_a_draft(array $patch): void
     {
         $gym = Gym::query()->create(['name' => 'Gym']);
-        $owner = $this->actor('owner');
-        $draft = app(GymRoleDraftService::class)->initialize($owner, $gym->id);
+        $admin = $this->actor('super_admin', $gym);
+        $draft = app(GymRoleDraftService::class)->initialize($admin, $gym->id);
         $before = $this->snapshot();
-        $this->actingAs($owner)->patchJson('/en/gym/'.$gym->id.'/roles', array_replace($this->payload($draft), $patch))
+        $this->actingAs($admin)->patchJson('/en/gym/'.$gym->id.'/roles', array_replace($this->payload($draft), $patch))
             ->assertUnprocessable();
         $this->assertSame($before, $this->snapshot());
     }
@@ -163,9 +191,9 @@ class GymRoleEditorTest extends TestCase
     public function test_stale_versions_or_replaced_identity_leave_newer_settings_unchanged_and_offer_a_localized_reload(): void
     {
         $gym = Gym::query()->create(['name' => 'Gym']);
-        $owner = $this->actor('owner');
-        $first = app(GymRoleDraftService::class)->initialize($owner, $gym->id);
-        $this->actingAs($owner)->patchJson('/ru/gym/'.$gym->id.'/roles', [...$this->payload($first), 'roles' => ['admin' => []]])->assertOk();
+        $admin = $this->actor('super_admin', $gym);
+        $first = app(GymRoleDraftService::class)->initialize($admin, $gym->id);
+        $this->actingAs($admin)->patchJson('/ru/gym/'.$gym->id.'/roles', [...$this->payload($first), 'roles' => ['admin' => []]])->assertOk();
         $before = $this->snapshot();
         $this->patchJson('/ru/gym/'.$gym->id.'/roles', [...$this->payload($first), 'roles' => ['trainer' => ['staff.profile.view']]])
             ->assertConflict()->assertJsonPath('code', 'stale_draft')->assertJsonPath('message', __('gym_roles.stale'));
@@ -177,11 +205,11 @@ class GymRoleEditorTest extends TestCase
     public function test_corrupt_saved_settings_are_not_rendered_as_a_new_template_or_overwritten(): void
     {
         $gym = Gym::query()->create(['name' => 'Gym']);
-        $owner = $this->actor('owner');
-        $draft = app(GymRoleDraftService::class)->initialize($owner, $gym->id);
+        $admin = $this->actor('super_admin', $gym);
+        $draft = app(GymRoleDraftService::class)->initialize($admin, $gym->id);
         DB::table('gym_role_drafts')->update(['roles' => '{']);
         $before = $this->snapshot();
-        $this->actingAs($owner)->get('/en/gym/'.$gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $page) => $page
+        $this->actingAs($admin)->get('/en/gym/'.$gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('configured', true)->where('canInitialize', false)->where('roles', [])->where('readProblem', __('gym_roles.invalid_draft'))->etc());
         $this->patchJson('/en/gym/'.$gym->id.'/roles', $this->payload($draft))->assertConflict();
         $this->assertSame($before, $this->snapshot());
@@ -191,7 +219,7 @@ class GymRoleEditorTest extends TestCase
     {
         Schema::table('gym_role_drafts', fn ($table) => $table->dropColumn('revision_history'));
         $gym = Gym::query()->create(['name' => 'Gym']);
-        $this->actingAs($this->actor('owner'))->get('/en/gym/'.$gym->id.'/roles')->assertOk()
+        $this->actingAs($this->actor('super_admin', $gym))->get('/en/gym/'.$gym->id.'/roles')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('storageReady', false)->where('canInitialize', false)->where('roles', [])->etc());
         $this->patchJson('/en/gym/'.$gym->id.'/roles', ['draft_uuid' => (string) Str::uuid(), 'version' => 1, 'roles' => []])
             ->assertStatus(503);

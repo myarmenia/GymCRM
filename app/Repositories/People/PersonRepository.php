@@ -29,9 +29,14 @@ class PersonRepository extends BaseRepository implements PersonInterface
         $today = Carbon::today('Asia/Yerevan')->toDateString();
 
         $query = $this->query()
+            ->when(config('permission.teams'), fn ($q) => $q->select([
+                'people.id', 'people.name', 'people.surname', 'people.email', 'people.phone',
+                'people.birth_date', 'people.type', 'people.is_blocked', 'people.created_at',
+            ]))
             ->with([
                 'gyms',
                 'memberships' => fn ($memberships) => $memberships
+                    ->when(config('permission.teams') && ! $user->hasRole('owner'), fn ($q) => $q->where('gym_id', $user->gym_id))
                     ->whereIn('status', ['waiting', 'active', 'frozen', 'trainer_frozen'])
                     ->where(fn (Builder $dates) => $dates->whereNull('start_date')->orWhereDate('start_date', '<=', $today))
                     ->where(fn (Builder $dates) => $dates->whereNull('end_date')->orWhereDate('end_date', '>=', $today))
@@ -47,17 +52,17 @@ class PersonRepository extends BaseRepository implements PersonInterface
 
         if ($section === 'newcomers') {
             $query->where('type', 'newcomer')
-                ->withExists('membershipSales');
+                ->withExists(['membershipSales' => fn ($q) => $q->when(config('permission.teams') && ! $user->hasRole('owner'), fn ($sale) => $sale->where('gym_id', $user->gym_id))]);
         } else {
             $query->whereIn('type', ['visitor', 'guest']);
         }
 
         if ($membershipFilter === 'with') {
-            $query->has('activeMemberships');
+            $query->whereHas('activeMemberships', fn ($q) => $q->when(config('permission.teams') && ! $user->hasRole('owner'), fn ($m) => $m->where('gym_id', $user->gym_id)));
         }
 
         if ($membershipFilter === 'without') {
-            $query->doesntHave('activeMemberships');
+            $query->whereDoesntHave('activeMemberships', fn ($q) => $q->when(config('permission.teams') && ! $user->hasRole('owner'), fn ($m) => $m->where('gym_id', $user->gym_id)));
         }
 
         return $query

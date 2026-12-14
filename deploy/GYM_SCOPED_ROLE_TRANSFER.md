@@ -1,6 +1,6 @@
 # Scoped employee-role transfer
 
-`ScopedUserRoleTransferService` is a shared **internal, offline** building block in SEV and SPITAK. It transfers assignments between existing, already-converted accounts by user UUID and gym UUID + exact role name/guard. No route, queue handler, Artisan apply command, seed, editor-save hook or current user synchronizer calls it. `permission.teams` remains false in both applications; the current legacy synchronizer still refuses populated scopes/team activation.
+`ScopedUserRoleTransferService` is a shared **internal, offline** building block in SEV and SPITAK. It transfers assignments between existing, already-converted accounts by user UUID and gym UUID + exact role name/guard. SEV's existing user aggregate now has a [guarded offline scoped adapter](GYM_SCOPED_USER_SYNC.md) that reconciles existing profiles and invokes it. No HTTP/Artisan apply endpoint, seed or editor-save hook was added. `permission.teams` remains false in both applications; the legacy synchronization path still refuses populated scopes, and the prepared scoped path additionally requires coordinated maintenance and both databases' readiness.
 
 This stage does not migrate legacy assignments, publish role definitions, activate draft settings or change production/local employee access. It adds no migration or environment flag.
 
@@ -30,7 +30,7 @@ The in-process wildcard permission index is invalidated after the outer commit. 
 
 ## Remaining integration
 
-The existing `UserSyncService` remains guarded legacy code. The new helper must be integrated only after scoped role-definition publication/transport, coordinated legacy assignment conversion, profile branch/version and privileged-account policies, pending legacy queue handling, raw pivot writers and both applications' runtime contexts are ready. The future aggregate transaction must authorize the originating role change, reconcile profile/version, resolve role definitions and apply/audit the reviewed assignments together. A well-formed packet is not actor authorization.
+The existing `UserSyncService` now separates its legacy path from an offline scoped path for already-existing same-gym accounts. The prepared adapter requires identical tracked publications, applies profile/assignment/dependency changes and audit in one target transaction, and refuses missing accounts, gym moves, direct grants and owner promotion/removal. Ordinary runtime synchronization, coordinated legacy assignment conversion, complete privileged-account rules, pending legacy queue handling, remaining raw pivot writers and both applications' runtime activation remain required. Originating role edits must still be authorized before aggregate dispatch. A well-formed packet is not actor authorization.
 
 Maintenance-only transfer is deliberately not a live permission-edit workflow. Independent draft branches and role-definition revisions still need their publication/conflict lifecycle. Rehearse the complete pair on restored staging databases before activating business routes or exposing new apply controls.
 

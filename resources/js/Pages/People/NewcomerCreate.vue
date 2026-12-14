@@ -14,6 +14,7 @@ const t = (key, replacements = {}) => translate(page.props.translations, `app.pe
 const currentLocale = computed(() => page.props.locale ?? 'en');
 
 const props = defineProps({
+    canViewMembers: { type: Boolean, default: null },
     contactProfileId: { type: Number, required: true },
     initialGymId: Number,
     initialPhone: { type: String, default: '' },
@@ -243,7 +244,7 @@ const submit = () => {
                         <InputError :message="form.errors.phone" />
                         <div v-if="phoneLookup?.existing_person_id" class="alert alert-warning mt-2">
                             {{ t('person_with_this_phone_number_already_exists') }}
-                            <a :href="route('person.profile', { locale: currentLocale, id: phoneLookup.existing_person_id })">{{ t('view_profile') }}</a>
+                            <a v-if="page.props.canViewMemberProfile !== false" :href="route('person.profile', { locale: currentLocale, id: phoneLookup.existing_person_id })">{{ t('view_profile') }}</a>
                         </div>
                         <div v-else-if="phoneLookup?.profile" class="form-text">{{ t('contact_profile_loaded') }}</div>
                     </div>

@@ -425,7 +425,7 @@ const submit = () => {
                     >
                         {{ t('people.cancel') }}
                     </Link>
-                    <PrimaryButton :disabled="form.processing">
+                    <PrimaryButton :disabled="form.processing || (foundPerson ? page.props.memberCapabilities?.update === false : page.props.memberCapabilities?.create === false)">
                         {{ t('people.add_guest') }}
                     </PrimaryButton>
                 </div>

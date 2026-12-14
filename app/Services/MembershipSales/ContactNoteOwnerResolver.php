@@ -45,6 +45,6 @@ class ContactNoteOwnerResolver
         $owner = $latestNote?->user ?? $profile?->user;
 
         return $owner?->active && (int) $owner->gym_id === $gymId
-            && $owner->hasRole('sales_manager') ? $owner : null;
+            && $owner->hasStoredRoleName('sales_manager') ? $owner : null;
     }
 }

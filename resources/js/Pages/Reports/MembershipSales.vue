@@ -264,7 +264,7 @@ const statusClass = status => ({
                         >
                             <td>
                                 <Link
-                                    v-if="sale.person_id"
+                                    v-if="sale.person_id && page.props.canViewMemberProfile !== false"
                                     :href="route('person.profile', { locale: currentLocale, id: sale.person_id })"
                                     class="text-primary fw-semibold"
                                 >

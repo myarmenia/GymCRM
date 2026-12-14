@@ -35,7 +35,8 @@ class GuestMembershipSaleTypeTest extends TestCase
             'gym_id' => $gym->id,
             'price' => 100,
             'price_value' => 10,
-            'duration_type' => 'month',
+            'duration_type' => 'visit',
+            'visits_limit' => 1,
             'duration_value' => 1,
             'active' => true,
         ]);
@@ -44,6 +45,7 @@ class GuestMembershipSaleTypeTest extends TestCase
             'membership_plan_id' => $plan->id,
             'start_date' => now()->toDateString(),
             'is_full_payment' => true,
+            'is_hdm' => true,
             'amount' => 100,
             'payment_method_id' => $paymentMethod->id,
         ];

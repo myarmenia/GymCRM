@@ -31,7 +31,7 @@ class ContactNoteController extends Controller
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
         ]);
-        $managers = User::query()->role('sales_manager')->where('gym_id', $viewer->gym_id)
+        $managers = User::query()->withStoredRoleNames(['sales_manager'])->where('gym_id', $viewer->gym_id)
             ->orderBy('name')->orderBy('surname')->get(['id', 'name', 'surname']);
 
         $query = ContactProfile::query()->with([

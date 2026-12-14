@@ -31,6 +31,8 @@ class PersonService
 
     public function getAllPaginated(array $filters = [])
     {
+        app(MemberAccessService::class)->authorize(auth()->user(), 'members.view');
+
         return $this->personRepository->paginateForUser(auth()->user(), 10, $filters);
     }
 
@@ -42,13 +44,17 @@ class PersonService
     public function profileData(int $id): array
     {
         $user = Auth::user();
+        $this->authorizeMember('members.profile.view', $id);
 
+        $canViewMemberships = ! config('permission.teams') || app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($user)['profile'];
         $person = Person::query()
             ->with([
                 'gyms',
+                'entryPermissions' => fn ($q) => $q->when(config('permission.teams') && ! $user->hasRole('owner'),
+                    fn ($p) => $p->whereHas('entryCode', fn ($code) => $code->where('gym_id', $user->gym_id))),
                 'entryPermissions.entryCode.gym:id,name',
-                'memberships' => function ($query) {
-                    $query->latest('id');
+                'memberships' => function ($query) use ($user, $canViewMemberships) {
+                    $query->when(! $canViewMemberships, fn ($q) => $q->whereRaw('1 = 0'))->when(config('permission.teams') && ! $user->hasRole('owner'), fn ($q) => $q->where('gym_id', $user->gym_id))->latest('id');
                 },
                 'memberships.membershipPlan.translations',
                 'memberships.gym.setting',
@@ -59,8 +65,8 @@ class PersonService
                 'memberships.membershipSale.payments.paymentMethod.translations',
                 'memberships.membershipSale.payments.cardType',
                 'memberships.membershipSale.discounts.discount.translations',
-                'membershipSales' => function ($query) {
-                    $query->latest('sold_at')->latest('id');
+                'membershipSales' => function ($query) use ($user, $canViewMemberships) {
+                    $query->when(! $canViewMemberships, fn ($q) => $q->whereRaw('1 = 0'))->when(config('permission.teams') && ! $user->hasRole('owner'), fn ($q) => $q->where('gym_id', $user->gym_id))->latest('sold_at')->latest('id');
                 },
                 'membershipSales.membershipPlan.translations',
                 'membershipSales.payments.paymentMethod.translations',
@@ -73,6 +79,10 @@ class PersonService
                 });
             })
             ->findOrFail($id);
+
+        if (config('permission.teams') && ! $user->hasRole('owner')) {
+            $person->setRelation('gyms', $person->gyms->where('id', $user->gym_id)->values());
+        }
 
         $entryPermission = $person->entryPermissions
             ->sortByDesc('id')
@@ -105,6 +115,7 @@ class PersonService
 
     public function store($data)
     {
+        app(MemberAccessService::class)->authorize(auth()->user(), 'members.create');
         $dataStore = $this->dataToArray($data);
         $uploadedImage = $data->image instanceof UploadedFile
             ? ($dataStore['image'] ?? null)
@@ -164,6 +175,7 @@ class PersonService
     public function update($id, $data)
     {
         $existing = $this->personRepository->findOrFail((int) $id, ['gyms']);
+        app(MemberAccessService::class)->authorize(auth()->user(), 'members.update', $existing);
         $dataUpdate = $this->dataToArray($data, $existing);
         $uploadedImage = $data->image instanceof UploadedFile
             ? ($dataUpdate['image'] ?? null)
@@ -176,6 +188,7 @@ class PersonService
                     ->with('gyms')
                     ->lockForUpdate()
                     ->findOrFail((int) $id);
+                app(MemberAccessService::class)->authorize(auth()->user(), 'members.update', $person);
                 $startingVersion = (int) $person->version;
                 $oldImage = $person->image;
 
@@ -240,7 +253,7 @@ class PersonService
         $entryCode = EntryCode::query()
             ->where('id', $entryCodeId)
             ->where('status', true)
-            ->when($user->gym_id && ! $user->hasRole('manager'), function ($query) use ($user) {
+            ->when($user->gym_id && (config('permission.teams') || ! $user->hasRole('manager')), function ($query) use ($user) {
                 $query->where('gym_id', $user->gym_id);
             })
             ->lockForUpdate()
@@ -288,6 +301,14 @@ class PersonService
     {
         $user = Auth::user();
 
+        if (config('permission.teams') && $assignManagerGym && $user->gym_id !== null) {
+            $changes = $person->gyms()->syncWithoutDetaching([(int) $user->gym_id]);
+            return $changes['attached'] !== [] || $changes['updated'] !== [];
+        }
+        if (config('permission.teams')) {
+            return false;
+        }
+
         if (
             ($assignManagerGym && $user->hasRole('manager')
                 || $user->hasAnyRole(['sales_manager', 'super_admin', 'admin']))
@@ -303,7 +324,10 @@ class PersonService
 
     protected function syncEntryPermission(Person $person, ?int $entryCodeId): bool
     {
-        $permissions = $person->entryPermissions()
+        $scoped = config('permission.teams') && ! auth()->user()->hasRole('owner');
+        $permissionsQuery = $person->entryPermissions()
+            ->when($scoped, fn ($q) => $q->whereHas('entryCode', fn ($code) => $code->where('gym_id', auth()->user()->gym_id)));
+        $permissions = (clone $permissionsQuery)
             ->whereNull('deleted_at')
             ->get();
         if (
@@ -323,7 +347,7 @@ class PersonService
             ->map(fn (mixed $id): int => (int) $id)
             ->all();
 
-        $person->entryPermissions()->delete();
+        $permissionsQuery->delete();
         if ($entryCode !== null) {
             EntryPermission::query()->create([
                 'entry_code_id' => $entryCode->id,
@@ -352,6 +376,15 @@ class PersonService
         if (! $stillUsed) {
             EntryCode::query()->whereKey($entryCodeId)->update(['activation' => false]);
         }
+    }
+
+    public function authorizeMember(string $permission, ?int $id = null): void
+    {
+        if (! config('permission.teams')) {
+            return;
+        }
+        $person = $id === null ? null : $this->getById($id);
+        app(MemberAccessService::class)->authorize(auth()->user(), $permission, $person);
     }
 
     protected function deleteUploadedImage(?string $path): void

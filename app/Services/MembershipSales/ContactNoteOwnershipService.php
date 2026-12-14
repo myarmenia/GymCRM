@@ -25,7 +25,7 @@ class ContactNoteOwnershipService
             ]);
         }
 
-        if (! $manager->hasRole('sales_manager') || $manager->gym_id === null) {
+        if (! $manager->hasStoredRoleName('sales_manager') || $manager->gym_id === null) {
             throw ValidationException::withMessages([
                 'phone_number' => __('backend.membership_sales.invalid_sales_manager'),
             ]);
@@ -65,7 +65,7 @@ class ContactNoteOwnershipService
                 ->lockForUpdate()->findOrFail($profile->id);
             abort_unless(User::query()->whereKey($profile->user_id)
                 ->where('gym_id', $writer->gym_id)
-                ->whereHas('roles', fn ($roles) => $roles->where('name', 'sales_manager'))
+                ->withStoredRoleNames(['sales_manager'])
                 ->exists(), 403);
 
             return ContactNote::query()->create([

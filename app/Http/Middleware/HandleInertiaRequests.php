@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Access\AccessService;
 use App\Services\Notifications\NotificationService;
+use App\Services\Users\StaffAccessService;
 use App\Support\SupportedLocales;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -42,6 +44,7 @@ class HandleInertiaRequests extends Middleware
         $user = Auth::user();
 
         $gym = $user?->gym;
+        $memberCapabilities = config('permission.teams') ? app(\App\Services\People\MemberAccessService::class)->capabilities($user) : null;
 
         $langs = $gym
             ? $gym->languages()
@@ -92,8 +95,14 @@ class HandleInertiaRequests extends Middleware
             ],
 
             'client_id' => $user?->gym_id,
-            'roleEditorLink' => $user?->active && ($user->hasRole('owner', 'web')
-                || ($user->gym_id !== null && $user->hasRole('super_admin', 'web')))
+            'canViewMemberProfile' => $memberCapabilities['profile'] ?? null,
+            'membershipCapabilities' => config('permission.teams') ? app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($user) : null,
+            'memberCapabilities' => $memberCapabilities,
+            'canViewMembers' => $memberCapabilities['view'] ?? null,
+            'canViewPartners' => config('permission.teams') ? app(AccessService::class)->allows($user, 'partners.view', $gym) : null,
+            'canViewStaffList' => config('permission.teams') ? app(StaffAccessService::class)->canViewList($user) : null,
+            'roleEditorLink' => $user?->active && $user->gym_id !== null
+                && ! $user->hasRole('owner', 'web') && $user->hasRole('super_admin', 'web')
                     ? ['label' => __('gym_roles.title')] : null,
 
             'notificationUnreadCount' => $user

@@ -26,8 +26,14 @@ class PersonVisitService
     {
         $user = Auth::user();
         $person = $this->personQueryForUser($user)
+            ->when(config('permission.teams'), fn ($q) => $q->select([
+                'people.id', 'people.name', 'people.surname', 'people.image', 'people.phone',
+                'people.email', 'people.birth_date', 'people.type', 'people.is_blocked',
+            ]))
             ->with(['gyms'])
             ->findOrFail($personId);
+
+        app(MemberAccessService::class)->authorize($user, 'members.visits.record', $person);
 
         $memberships = PersonMembership::query()
             ->with([
@@ -73,7 +79,12 @@ class PersonVisitService
             ->latest('id')
             ->first();
 
+        if (config('permission.teams') && ! $user->hasRole('owner')) {
+            $person->setRelation('gyms', $person->gyms->where('id', $user->gym_id)->values());
+        }
+
         return [
+            'canViewMembers' => config('permission.teams') ? app(MemberAccessService::class)->capabilities($user)['view'] : null,
             'person' => $person,
             'memberships' => $memberships,
             'recentAttendances' => $recentAttendances,
@@ -91,6 +102,8 @@ class PersonVisitService
         $user = Auth::user();
         $person = $this->personQueryForUser($user)->findOrFail($personId);
 
+        app(MemberAccessService::class)->authorize($user, 'members.visits.record', $person);
+
         if ($person->is_blocked) {
             throw ValidationException::withMessages([
                 'membership_id' => 'This person is blocked and cannot enter.',
@@ -105,6 +118,7 @@ class PersonVisitService
                 // attempts cannot create more than one entry for the same local day.
                 $person = Person::query()->lockForUpdate()->findOrFail($person->id);
 
+                app(MemberAccessService::class)->authorize($user, 'members.visits.record', $person);
                 if ($person->is_blocked) {
                     throw ValidationException::withMessages([
                         'membership_id' => 'This person is blocked and cannot enter.',

@@ -1,4 +1,5 @@
 <script setup>
+import { useMembershipAccess } from '@/composables/useMembershipAccess'
 import { translate } from '/resources/js/trans'
 import { computed, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
@@ -17,6 +18,7 @@ import {
 } from '@/utils/yerevanDate'
 
 const page = usePage()
+const membershipCan = useMembershipAccess()
 const t = (key, replacements = {}) => translate(page.props.translations, `app.${key}`, replacements)
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy')
 const alert = useAlert()
@@ -825,7 +827,7 @@ const submitDebt = () => {
 
                 <div class="border rounded p-4 mb-4">
                     <div
-                        v-if="membershipDiscounts.length"
+                        v-if="membershipCan('discount') && membershipDiscounts.length"
                         class="discount-grid mb-4"
                     >
                         <div
@@ -853,7 +855,7 @@ const submitDebt = () => {
                             </div>
                         </div>
                     </div>
-                    <div v-if="membershipDiscounts.length">
+                    <div v-if="membershipCan('discount') && membershipDiscounts.length">
                         <div class="alert alert-info mb-4">
                             <div class="d-flex justify-content-between mb-2">
                                 <span>{{ t('sales.selected_membership_discounts') }}</span>
@@ -877,6 +879,7 @@ const submitDebt = () => {
                         <label class="form-check mt-2">
                             <input
                                 v-model="form.apply_discount"
+                                :disabled="!membershipCan('discount')"
                                 type="checkbox"
                                 class="form-check-input"
                             />
@@ -1140,7 +1143,7 @@ const submitDebt = () => {
                     >
                         {{ t('sales.leave_a_debt') }}
                     </button>
-                    <PrimaryButton :disabled="form.processing">
+                    <PrimaryButton v-if="membershipCan('pay')" :disabled="form.processing">
                         {{ t('membership.save') }}
                     </PrimaryButton>
                 </div>

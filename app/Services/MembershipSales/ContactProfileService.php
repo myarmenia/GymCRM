@@ -34,7 +34,7 @@ class ContactProfileService
         if ($profile && (int) $profile->user_id !== (int) $manager->id) {
             $prior = User::query()->find($profile->user_id);
             if ($prior?->active && (int) $prior->gym_id === (int) $manager->gym_id
-                && $prior->hasRole('sales_manager')
+                && $prior->hasStoredRoleName('sales_manager')
                 && ($this->owners->forPhone($phone, (int) $manager->gym_id)?->id ?? $manager->id) !== $manager->id) {
                 throw ValidationException::withMessages(['phone_number' => __('backend.membership_sales.contact_note_manager_required')]);
             }
@@ -158,7 +158,7 @@ class ContactProfileService
 
     private function assertSameGymManager(User $manager, ContactProfile $profile): void
     {
-        abort_unless($manager->hasRole('sales_manager')
+        abort_unless($manager->hasStoredRoleName('sales_manager')
             && $manager->gym_id !== null
             && (int) $profile->gym_id === (int) $manager->gym_id, 403);
     }

@@ -339,7 +339,7 @@ class GymAssignmentPlanTest extends TestCase
         $staff = $this->staff('admin');
         $before = $this->plan()['fingerprint'];
         $draft = GymRoleDraft::query()->sole();
-        app(GymRoleDraftService::class)->updatePermissions($this->owner, $this->gym->id, $draft->version, ['admin' => []]);
+        app(GymRoleDraftService::class)->updatePermissions($this->staff('super_admin'), $this->gym->id, $draft->version, ['admin' => []]);
         $this->assertNotSame($before, $this->plan()['fingerprint']);
         $this->createCopies($this->gym);
         DB::table('model_has_roles')->where('model_id', $staff->id)->update(['team_id' => $this->gym->id]);

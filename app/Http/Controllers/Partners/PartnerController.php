@@ -19,22 +19,29 @@ class PartnerController extends Controller
         $partners = $this->partnerService->all();
         
         return Inertia::render('Partners/List', [
-            'partners' => $partners
+            'partners' => $partners,
+            'partnerCapabilities' => $this->partnerService->capabilities()
         ]);
     }
 
     public function create()
     {
-        return Inertia::render('Partners/Create');
+        $this->partnerService->authorize('partners.create');
+
+        return Inertia::render('Partners/Create', ['canViewPartners' => $this->partnerService->capabilities()['view'] ?? true]);
     }
 
     public function store(StorePartnerRequest $request)
     {
         $partner = $this->partnerService->create($request->validated());
 
-        return redirect()->route('partner.edit', [
+        $capabilities = $this->partnerService->capabilities();
+        $route = ($capabilities['update'] ?? true) ? 'partner.edit'
+            : (($capabilities['view'] ?? true) ? 'partner.list' : 'dashboard');
+
+        return redirect()->route($route, [
             'locale' => app()->getLocale(),
-            'id' => $partner->id
+            ...($route === 'partner.edit' ? ['id' => $partner->id] : []),
         ])->with('success', 'Partner created successfully.');
     }
 
@@ -43,7 +50,8 @@ class PartnerController extends Controller
         $partner = $this->partnerService->find($id);
 
         return Inertia::render('Partners/Edit', [
-            'partner' => $partner
+            'partner' => $partner,
+            'canViewPartners' => $this->partnerService->capabilities()['view'] ?? true
         ]);
     }
 
@@ -51,7 +59,7 @@ class PartnerController extends Controller
     {
         $this->partnerService->update($id, $request->validated());
         
-        return redirect()->route('partner.list', ['locale' => $locale])
+        return redirect()->route(($this->partnerService->capabilities()['view'] ?? true) ? 'partner.list' : 'dashboard', ['locale' => $locale])
             ->with('success', 'Partner updated successfully.');
     }
 }
