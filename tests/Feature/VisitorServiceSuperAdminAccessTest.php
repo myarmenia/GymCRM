@@ -68,10 +68,7 @@ class VisitorServiceSuperAdminAccessTest extends TestCase
             'visitor_service_category_id' => $category->id,
             'name' => 'New massage',
             'price' => 6000,
-            'use_duration' => true,
-            'duration_minutes' => 45,
-            'use_visits' => true,
-            'visits_limit' => 2,
+            'pricing_type' => 'minute',
             'active' => true,
         ];
 

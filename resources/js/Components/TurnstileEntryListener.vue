@@ -1,7 +1,7 @@
 <script setup>
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { usePage } from "@inertiajs/vue3";
 import { useToast } from "vue-toastification";
 
@@ -67,6 +67,7 @@ const isManager = computed(
 
 const showEntryModal = ref(false);
 const entryData = ref(null);
+const entryDetail = ref(null);
 const activatingMembershipId = ref(null);
 const selectedMembershipIds = ref([]);
 const selectedServiceId = ref(null);
@@ -338,6 +339,9 @@ const selectPendingEntry = (entry) => {
 
 const showNextEntry = (event) => {
     entryData.value = event;
+    nextTick(() => {
+        if (entryData.value === event && entryDetail.value) entryDetail.value.scrollTop = 0;
+    });
     activatingMembershipId.value = null;
     selectedMembershipIds.value = [];
     selectedServiceId.value = null;
@@ -550,7 +554,7 @@ onBeforeUnmount(() => {
                             </button>
                         </aside>
 
-                        <div v-if="entryData" class="turnstile-entry-detail">
+                        <div v-if="entryData" ref="entryDetail" class="turnstile-entry-detail">
                         <div
                             class="alert mb-3"
                             :class="
@@ -813,35 +817,34 @@ onBeforeUnmount(() => {
                                 </div>
                             </div>
                         </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div v-if="requiresManagerSelection && availableServices.length" class="px-4 pb-3">
-                    <div class="fw-semibold mb-2">{{ t('visitor_services.choose_entry') }}</div>
-                    <div class="d-flex flex-column gap-2">
-                        <div v-for="service in availableServices" :key="'service-' + service.id"
-                            class="border rounded p-3 d-flex justify-content-between align-items-center gap-3">
-                            <div>
-                                <div class="fw-semibold">{{ service.name }}</div>
-                                <div class="small text-muted">
-                                    {{ t('visitor_services.ends_on') }}: {{ service.ends_on }}
-                                    ? {{ t('visitor_services.minutes') }}: {{ service.duration_minutes ?? '-' }}
-                                    ? {{ t('visitor_services.remaining') }}: {{ service.visits_left ?? '?' }}
+                        <div v-if="requiresManagerSelection && availableServices.length" class="mt-4">
+                            <div class="fw-semibold mb-2">{{ t('visitor_services.choose_entry') }}</div>
+                            <div class="d-flex flex-column gap-2">
+                                <div v-for="service in availableServices" :key="'service-' + service.id"
+                                    class="border rounded p-3 d-flex justify-content-between align-items-center gap-3">
+                                    <div>
+                                        <div class="fw-semibold">{{ service.name }}</div>
+                                        <div class="small text-muted">
+                                            {{ t('visitor_services.ends_on') }}: {{ service.ends_on }}
+                                            ? {{ t('visitor_services.minutes') }}: {{ service.duration_minutes ?? '-' }}
+                                            ? {{ t('visitor_services.remaining') }}: {{ service.visits_left ?? '?' }}
+                                        </div>
+                                    </div>
+                                    <label v-if="groupAutomaticMemberships" class="membership-select"
+                                        :class="{ 'is-disabled': enteringServiceId || activatingMembershipId }">
+                                        <input type="checkbox" :checked="selectedServiceId === service.id"
+                                            :disabled="Boolean(enteringServiceId || activatingMembershipId)"
+                                            @change="toggleServiceOption(service.id, $event.target.checked)">
+                                        <span class="membership-select__box" aria-hidden="true"></span>
+                                    </label>
+                                    <button v-else type="button" class="btn btn-primary btn-sm"
+                                        :disabled="Boolean(enteringServiceId || activatingMembershipId)"
+                                        @click="selectService(service)">
+                                        {{ t('visitor_services.choose_service') }}
+                                    </button>
                                 </div>
                             </div>
-                            <label v-if="groupAutomaticMemberships" class="membership-select"
-                                :class="{ 'is-disabled': enteringServiceId || activatingMembershipId }">
-                                <input type="checkbox" :checked="selectedServiceId === service.id"
-                                    :disabled="Boolean(enteringServiceId || activatingMembershipId)"
-                                    @change="toggleServiceOption(service.id, $event.target.checked)">
-                                <span class="membership-select__box" aria-hidden="true"></span>
-                            </label>
-                            <button v-else type="button" class="btn btn-primary btn-sm"
-                                :disabled="Boolean(enteringServiceId || activatingMembershipId)"
-                                @click="selectService(service)">
-                                {{ t('visitor_services.choose_service') }}
-                            </button>
+                        </div>
                         </div>
                     </div>
                 </div>

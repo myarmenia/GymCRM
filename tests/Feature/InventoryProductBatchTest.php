@@ -18,6 +18,23 @@ class InventoryProductBatchTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_batch_quantity_is_limited_to_30(): void
+    {
+        [$product, $warehouse, $user] = $this->fixture(false);
+        $url = route('products.batches.store', ['locale' => 'en', 'id' => $product->id]);
+
+        $this->actingAs($user)->post($url, [
+            'warehouse_id' => $warehouse->id, 'quantity' => 30,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($user)->post($url, [
+            'warehouse_id' => $warehouse->id, 'quantity' => 31,
+        ])->assertSessionHasErrors('quantity');
+
+        $this->assertSame(30.0, (float) WarehouseStock::query()->where('inventory_product_id', $product->id)->value('quantity'));
+        $this->assertSame(1, $product->batches()->count());
+    }
+
     public function test_regular_product_receives_a_batch_without_qr_codes(): void
     {
         [$product, $warehouse, $user] = $this->fixture(false);

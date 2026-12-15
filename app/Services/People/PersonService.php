@@ -94,7 +94,7 @@ class PersonService
                 ->where('person_id', $person->id)
                 ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
                 ->latest('id')
-                ->get(['id', 'name', 'price', 'starts_on', 'ends_on', 'visits_used', 'visits_limit', 'status']),
+                ->get(['id', 'name', 'price', 'starts_on', 'ends_on', 'pricing_type', 'duration_minutes', 'visits_used', 'visits_limit', 'status']),
             'entryCode' => $entryPermission?->entryCode,
             'visitStats' => [
                 'total' => (clone $entries)->count(),

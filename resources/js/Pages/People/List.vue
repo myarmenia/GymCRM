@@ -344,6 +344,7 @@ const submitManualScan = async () => {
                                 <th>{{ t('birth_date') }}</th>
                                 <th>{{ t('type') }}</th>
                                 <th>{{ t('membership') }}</th>
+                                <th v-if="section === 'clients'">{{ t('active_visitor_services') }}</th>
                                 <th v-if="hasRole('owner')">
                                     {{ t('gyms') }}
                                 </th>
@@ -398,6 +399,14 @@ const submitManualScan = async () => {
                                         </div>
                                     </div>
                                     <span v-else>{{ t('no') }}</span>
+                                </td>
+                                <td v-if="section === 'clients'" style="min-width: 180px; white-space: normal">
+                                    <div v-if="person.active_visitor_services?.length" class="d-flex flex-wrap gap-1">
+                                        <span v-for="service in person.active_visitor_services" :key="service.id" class="badge bg-label-primary">
+                                            {{ service.name }}
+                                        </span>
+                                    </div>
+                                    <span v-else>-</span>
                                 </td>
                                 <td v-if="hasRole('owner')">
                                     <span v-if="person.gyms && person.gyms.length">

@@ -143,11 +143,8 @@ class VisitorServiceController extends Controller
             'visitor_service_category_id' => ['required',
                 Rule::exists('visitor_service_categories', 'id')->where('gym_id', $gymId)],
             'name' => ['required', 'string', 'max:255'],
-            'price' => ['required', 'numeric', 'min:0'],
-            'use_duration' => ['required', 'boolean'],
-            'duration_minutes' => ['required_if:use_duration,true', 'nullable', 'integer', 'min:1', 'max:1440'],
-            'use_visits' => ['required', 'boolean'],
-            'visits_limit' => ['required_if:use_visits,true', 'nullable', 'integer', 'min:1'],
+            'price' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
+            'pricing_type' => ['required', Rule::in(['minute', 'visit'])],
             'active' => ['required', 'boolean'],
             'adg_code' => ['nullable', 'string', 'max:64'],
         ]);
@@ -156,8 +153,9 @@ class VisitorServiceController extends Controller
             'visitor_service_category_id' => $data['visitor_service_category_id'],
             'name' => $data['name'],
             'price' => $data['price'],
-            'duration_minutes' => $data['use_duration'] ? $data['duration_minutes'] : null,
-            'visits_limit' => $data['use_visits'] ? $data['visits_limit'] : null,
+            'pricing_type' => $data['pricing_type'],
+            'duration_minutes' => null,
+            'visits_limit' => null,
             'active' => $data['active'],
             'adg_code' => $data['adg_code'] ?? null,
         ];
@@ -170,6 +168,10 @@ class VisitorServiceController extends Controller
                 ->where('gym_id', $this->gymId($request))
                 ->with('person:id,name,surname')
                 ->latest('id')->paginate(20),
+            'gateway' => [
+                'url' => config('hdm.gateway.url'),
+                'token' => config('hdm.gateway.token'),
+            ],
         ]);
     }
 
@@ -226,6 +228,7 @@ class VisitorServiceController extends Controller
             'starts_on' => ['required', 'date'],
             'ends_on' => ['required', 'date', 'after_or_equal:starts_on'],
             'payment_method' => ['required', Rule::in(['cash', 'card', 'transfer'])],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'is_hdm' => ['sometimes', 'boolean'],
             'hdm_processed_externally' => ['nullable', 'boolean'],
         ]);
@@ -234,7 +237,20 @@ class VisitorServiceController extends Controller
             $service = VisitorService::query()->where('gym_id', $gymId)->where('active', true)
                 ->whereHas('category', fn ($query) => $query->where('active', true))
                 ->lockForUpdate()->findOrFail($data['visitor_service_id']);
-            if (($data['is_hdm'] ?? false) && (blank($service->adg_code) || (float) $service->price <= 0)) {
+            $pricingType = $service->pricing_type;
+            if ($pricingType !== null && ! isset($data['quantity'])) {
+                throw ValidationException::withMessages(['quantity' => 'The quantity is required.']);
+            }
+            $quantity = $pricingType === null ? 1 : (int) $data['quantity'];
+            if ($pricingType === 'minute' && $quantity > 1440) {
+                throw ValidationException::withMessages(['quantity' => 'Minutes cannot exceed 1440.']);
+            }
+            $totalCents = (int) round((float) $service->price * 100) * $quantity;
+            if ($totalCents > 999999999999) {
+                throw ValidationException::withMessages(['quantity' => 'The total price is too large.']);
+            }
+            $totalPrice = number_format($totalCents / 100, 2, '.', '');
+            if (($data['is_hdm'] ?? false) && (blank($service->adg_code) || $totalCents <= 0)) {
                 throw ValidationException::withMessages(['is_hdm' => 'An HDM sale requires a positive price and service ADG code.']);
             }
             $paymentMethod = PaymentMethod::query()->where('slug', $data['payment_method'])->first();
@@ -247,9 +263,11 @@ class VisitorServiceController extends Controller
                 'person_id' => $data['person_id'],
                 'sold_by' => $request->user()->id,
                 'name' => $service->name,
-                'price' => $service->price,
-                'duration_minutes' => $service->duration_minutes,
-                'visits_limit' => $service->visits_limit,
+                'price' => $totalPrice,
+                'unit_price' => $pricingType === null ? null : $service->price,
+                'pricing_type' => $pricingType,
+                'duration_minutes' => $pricingType === 'minute' ? $quantity : $service->duration_minutes,
+                'visits_limit' => $pricingType === 'minute' ? 1 : ($pricingType === 'visit' ? $quantity : $service->visits_limit),
                 'starts_on' => $data['starts_on'],
                 'ends_on' => $data['ends_on'],
                 'payment_method' => $data['payment_method'],
@@ -329,7 +347,29 @@ class VisitorServiceController extends Controller
     public function cancelSale(Request $request, string $locale, VisitorServiceSale $sale)
     {
         abort_unless($sale->gym_id === (int) $request->user()->gym_id, 404);
-        $sale->update(['status' => 'cancelled']);
+        $print = DB::transaction(function () use ($sale, $request) {
+            $sale = VisitorServiceSale::query()->lockForUpdate()->findOrFail($sale->id);
+            if ($sale->status !== 'active') {
+                throw ValidationException::withMessages(['cancel' => 'Only an active sale can be cancelled.']);
+            }
+            $print = app(HdmPrintService::class)->prepareVisitorServiceReturnData($sale);
+            if (! $print['success']) {
+                throw ValidationException::withMessages(['cancel' => $print['message']]);
+            }
+            if (($print['need_print'] ?? false) && ! $request->expectsJson()) {
+                throw ValidationException::withMessages(['cancel' => 'The fiscal return must be completed from the sales page.']);
+            }
+            $sale->update(['status' => ($print['need_print'] ?? false) ? 'cancellation_pending' : 'cancelled']);
+
+            return $print;
+        });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'print_data' => ($print['need_print'] ?? false) ? $print['data'] : null,
+            ]);
+        }
 
         return back();
     }

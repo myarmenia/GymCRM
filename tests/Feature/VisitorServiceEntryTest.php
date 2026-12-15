@@ -15,6 +15,8 @@ use App\Models\MembershipPlan;
 use App\Models\MembershipSale;
 use App\Models\Notification;
 use App\Models\HdmOperation;
+use App\Models\HdmConfig;
+use App\Models\HdmCashier;
 use App\Models\PaymentMethod;
 use App\Models\Person;
 use App\Models\PersonMembership;
@@ -26,6 +28,7 @@ use App\Models\VisitorServiceSale;
 use App\Models\VisitorServiceUse;
 use App\Repositories\Turnstile\TurnstileRepository;
 use App\Services\Turnstile\EntryExitSystemService;
+use App\Services\Hdm\HdmOperationService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
@@ -103,6 +106,7 @@ class VisitorServiceEntryTest extends TestCase
     public function test_visitor_profile_lists_sold_services(): void
     {
         [, $manager, $person, $sale] = $this->fixture();
+        $sale->update(['pricing_type' => 'minute']);
         Role::query()->firstOrCreate([
             'name' => 'sales_manager', 'guard_name' => 'web', 'g_name' => 'sales_manager',
         ]);
@@ -115,6 +119,8 @@ class VisitorServiceEntryTest extends TestCase
                 ->has('visitorServiceSales', 1)
                 ->where('visitorServiceSales.0.id', $sale->id)
                 ->where('visitorServiceSales.0.name', 'Massage')
+                ->where('visitorServiceSales.0.pricing_type', 'minute')
+                ->where('visitorServiceSales.0.duration_minutes', 10)
                 ->where('visitorServiceSales.0.visits_limit', 1)
                 ->etc());
     }
@@ -541,34 +547,36 @@ class VisitorServiceEntryTest extends TestCase
     public function test_catalog_and_sale_are_limited_to_manager_and_same_gym(): void
     {
         [$gym, $manager, $person, $sale] = $this->fixture();
+        $manager->assignRole(Role::query()->firstOrCreate([
+            'name' => 'sales_manager', 'guard_name' => 'web', 'g_name' => 'sales_manager',
+        ]));
         $outsider = User::factory()->create(['gym_id' => $gym->id]);
         $this->actingAs($outsider)->get(route('visitor-services.index', ['locale' => 'en']))->assertForbidden();
         $this->actingAs($manager)->get(route('visitor-services.index', ['locale' => 'en']))->assertOk();
         $this->actingAs($manager)->post(route('visitor-services.services.store', ['locale' => 'en']), [
             'visitor_service_category_id' => $sale->service->visitor_service_category_id,
-            'name' => 'Sauna', 'price' => 3000, 'use_duration' => true,
-            'duration_minutes' => 5, 'use_visits' => true, 'visits_limit' => 2, 'active' => true,
+            'name' => 'Sauna', 'price' => 3000, 'pricing_type' => 'visit', 'active' => true,
         ])->assertRedirect();
-        $this->assertDatabaseHas('visitor_services', ['gym_id' => $gym->id, 'name' => 'Sauna', 'duration_minutes' => 5, 'visits_limit' => 2]);
+        $this->assertDatabaseHas('visitor_services', ['gym_id' => $gym->id, 'name' => 'Sauna', 'pricing_type' => 'visit']);
         $createdService = VisitorService::query()->where('name', 'Sauna')->firstOrFail();
         $this->actingAs($manager)->post(route('visitor-services.sales.store', ['locale' => 'en']), [
             'visitor_service_id' => $createdService->id, 'person_id' => $person->id,
+            'quantity' => 2,
             'starts_on' => '2026-12-03', 'ends_on' => '2026-12-04', 'payment_method' => 'cash',
         ])->assertRedirect();
         $this->assertDatabaseHas('visitor_service_sales', [
             'visitor_service_id' => $createdService->id, 'person_id' => $person->id,
-            'duration_minutes' => 5, 'visits_limit' => 2, 'price' => 3000,
+            'duration_minutes' => null, 'visits_limit' => 2, 'price' => 6000, 'unit_price' => 3000,
         ]);
         $this->actingAs($manager)->put(route('visitor-services.services.update', [
             'locale' => 'en', 'service' => $createdService->id,
         ]), [
             'visitor_service_category_id' => $sale->service->visitor_service_category_id,
-            'name' => 'Sauna updated', 'price' => 4000, 'use_duration' => false,
-            'use_visits' => false, 'active' => true,
+            'name' => 'Sauna updated', 'price' => 4000, 'pricing_type' => 'minute', 'active' => true,
         ])->assertRedirect();
         $this->assertDatabaseHas('visitor_service_sales', [
             'visitor_service_id' => $createdService->id, 'name' => 'Sauna',
-            'duration_minutes' => 5, 'visits_limit' => 2, 'price' => 3000,
+            'duration_minutes' => null, 'visits_limit' => 2, 'price' => 6000, 'unit_price' => 3000,
         ]);
 
 
@@ -580,9 +588,42 @@ class VisitorServiceEntryTest extends TestCase
         ])->assertSessionHasErrors('visitor_service_id');
     }
 
+    public function test_minute_service_sale_uses_quantity_and_server_calculated_price(): void
+    {
+        [$gym, $manager, $person, $existingSale] = $this->fixture();
+        $service = VisitorService::query()->create([
+            'gym_id' => $gym->id,
+            'visitor_service_category_id' => $existingSale->service->visitor_service_category_id,
+            'name' => 'Pool', 'price' => 75.50, 'pricing_type' => 'minute', 'active' => true,
+        ]);
+        $payload = [
+            'visitor_service_id' => $service->id, 'person_id' => $person->id,
+            'starts_on' => '2026-12-03', 'ends_on' => '2026-12-04',
+            'payment_method' => 'cash',
+        ];
+
+        $this->actingAs($manager)->post(route('visitor-services.sales.store', ['locale' => 'en']), $payload)
+            ->assertSessionHasErrors('quantity');
+        $this->actingAs($manager)->post(route('visitor-services.sales.store', ['locale' => 'en']), [
+            ...$payload, 'quantity' => 1441,
+        ])->assertSessionHasErrors('quantity');
+        $this->actingAs($manager)->post(route('visitor-services.sales.store', ['locale' => 'en']), [
+            ...$payload, 'quantity' => 12, 'price' => 1,
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('visitor_service_sales', [
+            'visitor_service_id' => $service->id, 'pricing_type' => 'minute',
+            'unit_price' => 75.50, 'price' => 906,
+            'duration_minutes' => 12, 'visits_limit' => 1,
+        ]);
+    }
+
     public function test_category_is_created_before_service_and_can_be_edited(): void
     {
         [$gym, $manager] = $this->fixture();
+        $manager->assignRole(Role::query()->firstOrCreate([
+            'name' => 'sales_manager', 'guard_name' => 'web', 'g_name' => 'sales_manager',
+        ]));
 
         $this->actingAs($manager)->post(route('visitor-services.categories.store', ['locale' => 'en']), [
             'name' => 'Sauna', 'active' => true,
@@ -593,12 +634,11 @@ class VisitorServiceEntryTest extends TestCase
         $this->actingAs($manager)->post(route('visitor-services.services.store', ['locale' => 'en']), [
             'visitor_service_category_id' => $category->id,
             'name' => 'Steam bath', 'price' => 2500, 'adg_code' => '93.13',
-            'use_duration' => true, 'duration_minutes' => 15,
-            'use_visits' => true, 'visits_limit' => 3, 'active' => true,
+            'pricing_type' => 'minute', 'active' => true,
         ])->assertRedirect(route('visitor-services.index', ['locale' => 'en']));
         $this->assertDatabaseHas('visitor_services', [
             'gym_id' => $gym->id, 'visitor_service_category_id' => $category->id,
-            'name' => 'Steam bath', 'duration_minutes' => 15, 'visits_limit' => 3,
+            'name' => 'Steam bath', 'pricing_type' => 'minute', 'duration_minutes' => null, 'visits_limit' => null,
         ]);
 
         $this->actingAs($manager)->put(route('visitor-services.categories.update', [
@@ -611,6 +651,9 @@ class VisitorServiceEntryTest extends TestCase
     public function test_category_service_and_visitor_sale_have_separate_pages(): void
     {
         [$gym, $manager, $person, $sale] = $this->fixture();
+        $manager->assignRole(Role::query()->firstOrCreate([
+            'name' => 'sales_manager', 'guard_name' => 'web', 'g_name' => 'sales_manager',
+        ]));
         $category = $sale->service->category;
 
         $this->actingAs($manager)->get(route('visitor-services.categories.index', ['locale' => 'en']))
@@ -706,6 +749,85 @@ class VisitorServiceEntryTest extends TestCase
             ->where('operationable_id', $newSale->id)->firstOrFail();
         $this->assertSame('external', $operation->status);
         $this->assertSame(5000.0, (float) $operation->payments()->sum('amount'));
+    }
+
+    public function test_cancelling_five_visit_service_returns_the_whole_fiscal_item(): void
+    {
+        config()->set('hdm.processing_mode', 'integrated');
+        [$gym, $manager, , $sale] = $this->fixture();
+        $payment = PaymentMethod::query()->create(['slug' => 'cash']);
+        $sale->update([
+            'pricing_type' => 'visit', 'unit_price' => 100, 'price' => 500,
+            'visits_limit' => 5, 'duration_minutes' => null,
+            'payment_method_id' => $payment->id, 'is_hdm' => true,
+        ]);
+        $device = HdmConfig::query()->create([
+            'gym_id' => $gym->id, 'name' => 'reception', 'ip' => '127.0.0.1',
+            'port' => 8080, 'password' => 'test', 'status' => true,
+        ]);
+        HdmCashier::query()->create([
+            'gym_id' => $gym->id, 'user_id' => $manager->id,
+            'hdm_config_id' => $device->id, 'name' => 'Cashier',
+            'login' => 'cashier', 'pin' => '1234', 'status' => true,
+        ]);
+        $original = $sale->hdmOperations()->create([
+            'user_id' => $manager->id, 'transaction_type' => 'sale',
+            'status' => 'success', 'crn' => 'ORIGINAL', 'rseq' => '42',
+            'request' => ['items' => [['qty' => 1, 'price' => 500]]],
+        ]);
+
+        $url = route('visitor-services.sales.cancel', ['locale' => 'en', 'sale' => $sale->id]);
+        $response = $this->actingAs($manager)->patchJson($url);
+        $response->assertOk()
+            ->assertJsonPath('print_data.gateway_operation', 'return')
+            ->assertJsonPath('print_data.receipt.crn', 'ORIGINAL')
+            ->assertJsonPath('print_data.receipt.returnTicketId', 42)
+            ->assertJsonPath('print_data.entity.total', 500);
+        $this->assertSame('cancellation_pending', $sale->fresh()->status);
+        $refund = $sale->hdmOperations()->where('transaction_type', 'refund')->firstOrFail();
+        $this->assertSame($original->id, $refund->parent_operation_id);
+        $this->assertSame(500.0, (float) $refund->payments()->sum('amount'));
+        $this->actingAs($manager)->patchJson($url)->assertUnprocessable();
+        $this->assertSame(1, $sale->hdmOperations()->where('transaction_type', 'refund')->count());
+
+        $failed = app(HdmOperationService::class)->updateStatus([
+            'operation_id' => $refund->id, 'status' => 'failed',
+            'response' => ['error' => 'RETURN_FAILED'],
+        ]);
+        $this->assertTrue($failed['success']);
+        $this->assertSame('active', $sale->fresh()->status);
+        $this->actingAs($manager)->patchJson($url)->assertOk()
+            ->assertJsonPath('print_data.receipt.returnTicketId', 42);
+        $retry = $sale->hdmOperations()->where('transaction_type', 'refund')->latest('id')->firstOrFail();
+        $this->assertNotSame($refund->id, $retry->id);
+
+        $result = app(HdmOperationService::class)->updateStatus([
+            'operation_id' => $retry->id, 'status' => 'success',
+            'response' => ['crn' => 'RETURN', 'rseq' => '43'],
+            'crn' => 'RETURN', 'rseq' => '43',
+        ]);
+        $this->assertTrue($result['success']);
+        $this->assertSame('cancelled', $sale->fresh()->status);
+    }
+
+    public function test_external_fiscal_service_cancellation_records_full_refund_once(): void
+    {
+        [$gym, $manager, , $sale] = $this->fixture();
+        $sale->update(['pricing_type' => 'visit', 'unit_price' => 100, 'price' => 500,
+            'visits_limit' => 5, 'payment_method_id' => PaymentMethod::query()->create(['slug' => 'cash'])->id,
+            'is_hdm' => true]);
+        $original = $sale->hdmOperations()->create([
+            'user_id' => $manager->id, 'transaction_type' => 'sale', 'status' => 'external',
+        ]);
+
+        $url = route('visitor-services.sales.cancel', ['locale' => 'en', 'sale' => $sale->id]);
+        $this->actingAs($manager)->patchJson($url)->assertOk()->assertJsonPath('print_data', null);
+        $this->assertSame('cancelled', $sale->fresh()->status);
+        $refund = $sale->hdmOperations()->where('transaction_type', 'refund')->firstOrFail();
+        $this->assertSame('external', $refund->status);
+        $this->assertSame($original->id, $refund->parent_operation_id);
+        $this->assertSame(500.0, (float) $refund->payments()->sum('amount'));
+        $this->actingAs($manager)->patchJson($url)->assertUnprocessable();
     }
 
     public function test_expiry_notification_goes_to_staff_once(): void

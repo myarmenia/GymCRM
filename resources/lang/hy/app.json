@@ -1,5 +1,16 @@
 {
     "visitor_services": {
+        "cancellation_pending": "ՀԴՄ վերադարձը սպասման մեջ է",
+        "return_failed": "ՀԴՄ վերադարձը չհաջողվեց։",
+        "pricing_type": "Գնագոյացման տեսակ",
+        "per_minute": "1 րոպեի համար",
+        "per_visit": "1 այցելության համար",
+        "price_per_minute": "1 րոպեի գինը",
+        "price_per_visit": "1 այցելության գինը",
+        "minutes_to_sell": "Քանի րոպե վաճառել",
+        "visits_to_sell": "Քանի այցելություն վաճառել",
+        "total_price": "Ընդհանուր գումար",
+        "quantity": "Քանակ",
         "expiry_modal_title": "Այցելուի ծառայության ժամանակը ավարտվել է",
         "expiry_modal_message": ":person այցելուի :service ծառայության ակտիվ րոպեներն ավարտվել են։",
         "sidebar": "Այցելուի ծառայություններ",
@@ -316,6 +327,7 @@
         "delete_password_help": "Հաշիվն անդառնալիորեն ջնջելու համար մուտքագրեք ձեր գաղտնաբառը։"
     },
     "people": {
+        "active_visitor_services": "Գործող ծառայություններ",
         "contact_profile_loaded": "Այս համարի կոնտակտային տվյալները լրացվել են։ Ստուգեք դրանք։",
         "person_with_this_phone_number_already_exists": "Այս հեռախոսահամարով հաճախորդ արդեն կա։",
         "clients": "Անձինք",
@@ -446,6 +458,7 @@
         "visit_tracking": "Այցերի հաշվառում",
         "entry_time": "Մուտքի օր և ժամ",
         "choose_entry_time": "Մուտքը ավելացնելուց առաջ ընտրեք իրական մուտքի օրը և ժամը։",
+        "future_entry_time": "Մուտքի օրը և ժամը չեն կարող լինել ապագայում։",
         "add_entry": "Ավելացնել մուտք",
         "entry_after_exit": "Նոր մուտքը հասանելի կլինի ելքից հետո։",
         "entry": "Մուտք",
