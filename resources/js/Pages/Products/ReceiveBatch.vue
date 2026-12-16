@@ -21,8 +21,9 @@ const form = useForm({
 })
 
 watch(() => form.quantity, (quantity) => {
+    if (Number(quantity) > 30) form.quantity = 30
     if (!isQr.value) return
-    const count = Math.min(1000, Math.max(0, Math.trunc(Number(quantity) || 0)))
+    const count = Math.min(30, Math.max(0, Math.trunc(Number(quantity) || 0)))
     form.qr_codes = Array.from({ length: count }, (_, index) => form.qr_codes[index] ?? '')
     nextTick(() => qrInputs.value.find((input, index) => input && !form.qr_codes[index])?.focus())
 })
@@ -63,7 +64,7 @@ const submit = () => {
                         <div class="col-md-6 mb-3">
                             <label class="form-label">{{ t('inventory.quantity') }}</label>
                             <input v-model="form.quantity" type="number" min="1" step="1"
-                                :max="isQr ? 1000 : 100000" class="form-control" @wheel.prevent />
+                                max="30" class="form-control" @wheel.prevent />
                             <div class="text-danger">{{ form.errors.quantity }}</div>
                         </div>
                         <div v-if="isQr" class="col-12 mb-3">

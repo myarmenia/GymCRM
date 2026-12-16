@@ -26,8 +26,10 @@ class ProductBatchService
             if ($stock === null || (int) $stock->warehouse_id !== $warehouseId) {
                 throw ValidationException::withMessages(['warehouse_id' => 'This product can only receive batches in its original warehouse.']);
             }
-            if ($quantity < 1 || $quantity > ($product->is_qr_type ? 1000 : 100000)
-                || ($product->is_qr_type && count($codes) !== $quantity)
+            if ($quantity < 1 || $quantity > 30) {
+                throw ValidationException::withMessages(['quantity' => 'Enter a quantity between 1 and 30.']);
+            }
+            if (($product->is_qr_type && count($codes) !== $quantity)
                 || (! $product->is_qr_type && count($codes) > 0)) {
                 throw ValidationException::withMessages([
                     $product->is_qr_type ? 'qr_codes' : 'quantity' => $product->is_qr_type

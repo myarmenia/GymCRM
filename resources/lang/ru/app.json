@@ -1,5 +1,16 @@
 {
     "visitor_services": {
+        "cancellation_pending": "Ожидается фискальный возврат",
+        "return_failed": "Не удалось завершить фискальный возврат.",
+        "pricing_type": "Тип цены",
+        "per_minute": "за минуту",
+        "per_visit": "за посещение",
+        "price_per_minute": "Цена за 1 минуту",
+        "price_per_visit": "Цена за 1 посещение",
+        "minutes_to_sell": "Сколько минут продать",
+        "visits_to_sell": "Сколько посещений продать",
+        "total_price": "Общая сумма",
+        "quantity": "Количество",
         "expiry_modal_title": "Время услуги посетителя истекло",
         "expiry_modal_message": "Активное время услуги :service для посетителя :person истекло.",
         "sidebar": "Услуги для посетителей",
@@ -316,6 +327,7 @@
         "delete_password_help": "Введите пароль, чтобы подтвердить безвозвратное удаление учётной записи."
     },
     "people": {
+        "active_visitor_services": "Действующие услуги",
         "contact_profile_loaded": "Контактные данные по этому номеру заполнены. Проверьте их.",
         "person_with_this_phone_number_already_exists": "Клиент с этим номером уже существует.",
         "clients": "Клиенты",
@@ -446,6 +458,7 @@
         "visit_tracking": "Учёт посещений",
         "entry_time": "Дата и время входа",
         "choose_entry_time": "Перед добавлением входа выберите фактические дату и время.",
+        "future_entry_time": "Дата и время входа не могут быть в будущем.",
         "add_entry": "Добавить вход",
         "entry_after_exit": "Новый вход будет доступен после выхода.",
         "entry": "Вход",

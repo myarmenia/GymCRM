@@ -11,11 +11,10 @@ const form = useForm({
     visitor_service_category_id: props.service?.visitor_service_category_id ?? '',
     name: props.service?.name ?? '',
     price: props.service?.price ?? 0,
+    pricing_type: props.service
+        ? (props.service.pricing_type ?? (props.service.duration_minutes != null ? 'minute' : 'visit'))
+        : '',
     adg_code: props.service?.adg_code ?? '',
-    use_duration: props.service?.duration_minutes != null,
-    duration_minutes: props.service?.duration_minutes ?? 5,
-    use_visits: props.service?.visits_limit != null,
-    visits_limit: props.service?.visits_limit ?? 1,
     active: props.service?.active ?? true,
 });
 const save = () => {
@@ -45,7 +44,15 @@ const save = () => {
             <input v-model="form.name" class="form-control" required maxlength="255">
             <div class="text-danger small mb-3">{{ form.errors.name }}</div>
 
-            <label class="form-label">{{ t('price') }}</label>
+            <label class="form-label">{{ t('pricing_type') }}</label>
+            <select v-model="form.pricing_type" class="form-select mb-3" required>
+                <option value="" disabled>{{ t('select') }}</option>
+                <option value="minute">{{ t('per_minute') }}</option>
+                <option value="visit">{{ t('per_visit') }}</option>
+            </select>
+            <div class="text-danger small mb-3">{{ form.errors.pricing_type }}</div>
+
+            <label class="form-label">{{ form.pricing_type === 'minute' ? t('price_per_minute') : form.pricing_type === 'visit' ? t('price_per_visit') : t('price') }}</label>
             <input v-model="form.price" type="number" min="0" step="0.01" class="form-control" required>
             <div class="text-danger small mb-3">{{ form.errors.price }}</div>
 
@@ -53,24 +60,6 @@ const save = () => {
             <input v-model="form.adg_code" class="form-control" maxlength="64">
             <div class="text-danger small mb-3">{{ form.errors.adg_code }}</div>
 
-            <label class="form-check mb-2">
-                <input v-model="form.use_duration" type="checkbox" class="form-check-input">
-                <span class="form-check-label">{{ t('duration') }}</span>
-            </label>
-            <div v-if="form.use_duration" class="mb-3">
-                <label class="form-label">{{ t('minutes') }}</label>
-                <input v-model="form.duration_minutes" type="number" min="1" max="1440" class="form-control" required>
-                <div class="text-danger small">{{ form.errors.duration_minutes }}</div>
-            </div>
-            <label class="form-check mb-2">
-                <input v-model="form.use_visits" type="checkbox" class="form-check-input">
-                <span class="form-check-label">{{ t('visits') }}</span>
-            </label>
-            <div v-if="form.use_visits" class="mb-3">
-                <label class="form-label">{{ t('visits_limit') }}</label>
-                <input v-model="form.visits_limit" type="number" min="1" class="form-control" required>
-                <div class="text-danger small">{{ form.errors.visits_limit }}</div>
-            </div>
             <label class="form-check mb-3">
                 <input v-model="form.active" type="checkbox" class="form-check-input">
                 <span class="form-check-label">{{ t('active') }}</span>

@@ -10,6 +10,13 @@ import { formatDateTimeInYerevan, todayInYerevan } from '@/utils/yerevanDate'
 const page = usePage()
 const t = (key, replacements = {}) => translate(page.props.translations, `app.people.${key}`, replacements)
 const serviceT = key => translate(page.props.translations, `app.visitor_services.${key}`)
+const serviceUsageLabel = sale => {
+    if (sale.pricing_type === 'minute' || (sale.pricing_type == null && sale.duration_minutes != null && sale.visits_limit == null)) {
+        const minutes = Number(sale.duration_minutes ?? 0)
+        return `${minutes} / ${minutes * Number(sale.visits_used ?? 0)} ${serviceT('minutes').toLowerCase()}`
+    }
+    return `${sale.visits_limit ?? t('unlimited')} / ${sale.visits_used ?? 0}`
+}
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy')
 const isFounder = computed(() =>
     page.props.auth?.user?.roles?.some(role => role.name === 'founder'),
@@ -900,7 +907,7 @@ const secondaryInfoItems = computed(() => [
                                     <td>{{ formatAmount(sale.price) }}</td>
                                     <td>{{ formatDate(sale.starts_on) }}</td>
                                     <td>{{ formatDate(sale.ends_on) }}</td>
-                                    <td>{{ sale.visits_used }} / {{ sale.visits_limit ?? t('unlimited') }}</td>
+                                    <td>{{ serviceUsageLabel(sale) }}</td>
                                     <td>
                                         <span class="badge" :class="sale.status === 'active' ? 'bg-label-success' : 'bg-label-danger'">
                                             {{ serviceT(sale.status) }}

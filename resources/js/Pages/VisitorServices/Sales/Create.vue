@@ -14,10 +14,11 @@ const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Yerevan', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(new Date());
 const form = useForm({
-    visitor_service_id: '', starts_on: today, ends_on: today,
+    visitor_service_id: '', quantity: 1, starts_on: today, ends_on: today,
     payment_method: 'cash', is_hdm: false, hdm_processed_externally: false,
 });
 const selected = computed(() => props.services.find(service => Number(service.id) === Number(form.visitor_service_id)));
+const total = computed(() => Math.round(Number(selected.value?.price ?? 0) * 100) * Number(form.quantity || 0) / 100);
 const selling = ref(false);
 const saved = ref(false);
 const message = ref('');
@@ -66,11 +67,17 @@ const money = value => Number(value ?? 0).toLocaleString(locale.value === 'hy' ?
                     <select v-model="form.visitor_service_id" class="form-select" required>
                         <option value="">{{ t('select') }}</option>
                         <option v-for="service in services" :key="service.id" :value="service.id">
-                            {{ service.category?.name }} / {{ service.name }} - {{ money(service.price) }}
+                            {{ service.name }}
                         </option>
                     </select>
                     <div class="text-danger small mb-3">{{ form.errors.visitor_service_id }}</div>
-                    <p v-if="selected" class="text-muted">{{ t('minutes') }}: {{ selected.duration_minutes ?? '-' }} | {{ t('visits_limit') }}: {{ selected.visits_limit ?? '-' }}</p>
+                    <div v-if="selected?.pricing_type" class="mb-3">
+                        <label class="form-label">{{ selected.pricing_type === 'minute' ? t('minutes_to_sell') : t('visits_to_sell') }}</label>
+                        <input v-model.number="form.quantity" type="number" min="1" :max="selected.pricing_type === 'minute' ? 1440 : 10000" step="1" class="form-control" required>
+                        <div class="text-danger small">{{ form.errors.quantity }}</div>
+                        <div class="mt-2 fw-semibold">{{ t('total_price') }}: {{ money(total) }}</div>
+                    </div>
+                    <p v-else-if="selected" class="text-muted">{{ t('minutes') }}: {{ selected.duration_minutes ?? '-' }} | {{ t('visits_limit') }}: {{ selected.visits_limit ?? '-' }} | {{ t('total_price') }}: {{ money(selected.price) }}</p>
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label">{{ t('starts_on') }}</label>

@@ -1,5 +1,16 @@
 {
     "visitor_services": {
+        "cancellation_pending": "Fiscal return pending",
+        "return_failed": "The fiscal return could not be completed.",
+        "pricing_type": "Pricing type",
+        "per_minute": "per minute",
+        "per_visit": "per visit",
+        "price_per_minute": "Price for 1 minute",
+        "price_per_visit": "Price for 1 visit",
+        "minutes_to_sell": "Minutes to sell",
+        "visits_to_sell": "Visits to sell",
+        "total_price": "Total price",
+        "quantity": "Quantity",
         "expiry_modal_title": "Visitor service time has ended",
         "expiry_modal_message": ":person's active time for :service has ended.",
         "sidebar": "Visitor services",
@@ -316,6 +327,7 @@
         "delete_password_help": "Enter your password to confirm permanent account deletion."
     },
     "people": {
+        "active_visitor_services": "Active services",
         "contact_profile_loaded": "Contact details loaded from this phone number. Please review them.",
         "person_with_this_phone_number_already_exists": "A customer with this phone number already exists.",
         "clients": "Clients",
@@ -446,6 +458,7 @@
         "visit_tracking": "Visit tracking",
         "entry_time": "Entry date and time",
         "choose_entry_time": "Choose the actual entry date and time before recording it.",
+        "future_entry_time": "The entry date and time cannot be in the future.",
         "add_entry": "Record entry",
         "entry_after_exit": "A new entry will be available after exit.",
         "entry": "Entry",

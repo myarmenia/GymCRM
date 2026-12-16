@@ -84,6 +84,7 @@ class ProductStoreRequest extends FormRequest
                 'required',
                 'integer',
                 'min:0',
+                'max:30',
                 'regex:/^[0-9]+$/'
             ],
             'reserved_quantity' => ['nullable', 'integer', 'min:0', 'lte:quantity', 'regex:/^[0-9]+$/'],
