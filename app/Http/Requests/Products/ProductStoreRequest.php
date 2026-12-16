@@ -42,7 +42,7 @@ class ProductStoreRequest extends FormRequest
             'description' => ['nullable', 'array'],
             'description.*' => ['nullable', 'string'],
             'sku' => [
-                'required',
+                'nullable',
                 'string',
                 'max:255',
                 Rule::unique('inventory_products', 'sku'),
@@ -84,6 +84,7 @@ class ProductStoreRequest extends FormRequest
                 'required',
                 'integer',
                 'min:0',
+                'max:30',
                 'regex:/^[0-9]+$/'
             ],
             'reserved_quantity' => ['nullable', 'integer', 'min:0', 'lte:quantity', 'regex:/^[0-9]+$/'],
@@ -126,7 +127,6 @@ class ProductStoreRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'sku.required' => __('backend_messages.sku_field_required'),
             'sku.unique' => __('backend_messages.product_with_this_sku_already_exists'),
             'barcode.unique' => __('backend_messages.product_with_this_barcode_already_exists'),
         ];

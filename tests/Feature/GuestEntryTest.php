@@ -135,6 +135,7 @@ class GuestEntryTest extends TestCase
         $this->assertSame(0, $membership->fresh()->guest_used);
         $this->assertSame(0, $membership->fresh()->guest_left);
 
+        $this->travelTo(Carbon::parse('2026-09-29 12:00:00', 'Asia/Yerevan'));
         $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Selected membership is not available for this person.');
         $service->storeManualVisit($guest->id, 'entry', $membership->id, '2026-09-29T12:00');
@@ -178,6 +179,7 @@ class GuestEntryTest extends TestCase
         $this->actingAs($manager);
         $service = app(PersonVisitService::class);
 
+        $this->travelTo(Carbon::parse('2026-09-28 12:00:00', 'Asia/Yerevan'));
         $first = $service->storeManualVisit($person->id, 'entry', $firstMembership->id, '2026-09-28T10:00');
         $second = $service->storeManualVisit($person->id, 'entry', $secondMembership->id, '2026-09-28T11:00');
 
@@ -248,22 +250,24 @@ class GuestEntryTest extends TestCase
                 && ($event->payload['person']['id'] ?? null) === $guest->id;
         });
 
-        $result = $service->finalizeTurnstileMembershipSelection(
-            [$secondMembership->id],
-            $manager,
-            [
-                'action' => 'entry',
-                'guest_id' => $guest->id,
-                'entry_code' => 'GUEST-CARD',
-                'detected_at' => '2026-09-28 10:00:00',
-            ],
-        );
+        $url = route('membership_sale.activate_waiting', ['locale' => 'en', 'id' => $secondMembership->id]);
+        $selection = [
+            'membership_ids' => [$secondMembership->id],
+            'action' => 'entry',
+            'guest_id' => $guest->id,
+            'entry_code' => 'GUEST-CARD',
+            'detected_at' => '2026-09-28 10:00:00',
+        ];
+        $result = $this->actingAs($manager)->postJson($url, $selection)->assertOk()->json();
 
         $entry = AttendanceSheet::query()->findOrFail($result['attendance_id']);
         $this->assertSame($guest->id, $entry->relation_id);
         $this->assertSame($secondMembership->id, $entry->personMemberships->firstOrFail()->id);
         $this->assertSame(2, $firstMembership->fresh()->visits_left);
         $this->assertSame(1, $secondMembership->fresh()->visits_left);
+        $this->postJson($url, [...$selection, 'membership_ids' => [$firstMembership->id]])
+            ->assertUnprocessable()->assertJsonValidationErrors('membership_ids');
+        $this->assertDatabaseCount('attendance_sheets', 1);
         $this->assertSame(1, $secondMembership->fresh()->guest_used);
         $this->assertSame(0, $secondMembership->fresh()->guest_left);
     }

@@ -16,6 +16,55 @@ class ProductSalePriceByWarehouseTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_initial_product_quantity_is_limited_to_30(): void
+    {
+        [$payload, $gym] = $this->productPayload();
+        $warehouse = Warehouse::query()->create(['gym_id' => $gym->id, 'name' => 'Main', 'type' => 'main']);
+        $payload['warehouse_id'] = $warehouse->id;
+
+        $this->post(route('products.store', ['locale' => 'en']), [
+            ...$payload, 'quantity' => 30,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->post(route('products.store', ['locale' => 'en']), [
+            ...$payload, 'sku' => 'MAIN-2', 'quantity' => 31,
+        ])->assertSessionHasErrors('quantity');
+
+        $this->assertSame(1, InventoryProduct::query()->count());
+        $this->assertSame(30.0, (float) InventoryProduct::query()->sole()->warehouseStocks()->sole()->quantity);
+    }
+
+    public function test_sku_can_be_empty_for_multiple_products_and_removed_on_edit(): void
+    {
+        [$payload, $gym] = $this->productPayload();
+        $warehouse = Warehouse::query()->create([
+            'gym_id' => $gym->id, 'name' => 'Main', 'type' => 'main',
+        ]);
+        $payload['warehouse_id'] = $warehouse->id;
+
+        $this->post(route('products.store', ['locale' => 'en']), [
+            ...$payload, 'sku' => '',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('products.store', ['locale' => 'en']), [
+            ...$payload, 'sku' => null,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(2, InventoryProduct::query()->whereNull('sku')->count());
+
+        $this->post(route('products.store', ['locale' => 'en']), $payload)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('products.store', ['locale' => 'en']), $payload)
+            ->assertSessionHasErrors('sku');
+        $product = InventoryProduct::query()->where('sku', 'MAIN-1')->sole();
+        $this->put(route('products.update', ['locale' => 'en', 'id' => $product->id]), [
+            'name' => ['en' => 'Without SKU'],
+            'sku' => '',
+            'min_stock_alert' => 0,
+            'status' => true,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertNull($product->fresh()->sku);
+        $this->assertSame(3, InventoryProduct::query()->whereNull('sku')->count());
+    }
+
     public function test_main_warehouse_does_not_require_or_store_a_sale_price(): void
     {
         [$payload, $gym] = $this->productPayload();

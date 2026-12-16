@@ -84,6 +84,7 @@ class ContactNoteMembershipSaleTest extends TestCase
 
         $route = route('membership_sale.store', ['locale' => 'en', 'person' => $person->id]);
         $payload = [
+            'is_hdm' => true,
             'membership_plan_id' => $plan->id,
             'start_date' => now()->toDateString(),
             'is_full_payment' => true,
@@ -163,6 +164,7 @@ class ContactNoteMembershipSaleTest extends TestCase
             ->etc());
 
         $payload = [
+            'is_hdm' => true,
             'membership_plan_id' => $plan->id,
             'start_date' => now()->toDateString(),
             'is_full_payment' => true,

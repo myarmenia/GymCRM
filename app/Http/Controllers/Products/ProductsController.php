@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Products;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Products\ProductEditRequest;
 use App\Http\Requests\Products\ProductStoreRequest;
+use App\Http\Requests\Products\ReceiveProductBatchRequest;
+use App\Models\InventoryProduct;
 use App\Services\Category\CategoryService;
 use App\Services\MeasurementUnit\MeasurementUnitService;
 use App\Services\Products\ProductsService;
+use App\Services\Products\ProductBatchService;
 use App\Services\Warehouses\WarehouseService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +20,7 @@ class ProductsController extends Controller
 {
     public function __construct(
         private ProductsService $productsService,
+        private ProductBatchService $productBatchService,
         private CategoryService $categoryService,
         private MeasurementUnitService $measurementUnitService,
         private WarehouseService $warehouseService
@@ -107,5 +111,34 @@ class ProductsController extends Controller
         return redirect()
             ->route('products.index', ['locale' => $locale])
             ->with('success', 'Product updated successfully');
+    }
+
+    public function receiveBatch(string $locale, int $id)
+    {
+        $this->authorizeInventoryManagement();
+        $product = InventoryProduct::query()
+            ->with(['translations', 'warehouseStocks' => fn ($query) => $query->orderBy('created_at')->orderBy('id'), 'warehouseStocks.warehouse'])
+            ->where('gym_id', Auth::user()->gym_id)
+            ->findOrFail($id);
+
+        return Inertia::render('Products/ReceiveBatch', ['product' => $product]);
+    }
+
+    public function storeBatch(ReceiveProductBatchRequest $request, string $locale, int $id)
+    {
+        $this->authorizeInventoryManagement();
+        $data = $request->validated();
+        $this->productBatchService->receive(
+            $id,
+            (int) Auth::user()->gym_id,
+            (int) $data['warehouse_id'],
+            (int) $data['quantity'],
+            $data['qr_codes'] ?? [],
+            Auth::user()->uuid,
+        );
+
+        return redirect()
+            ->route('products.index', ['locale' => $locale])
+            ->with('success', __('backend_messages.product_batch_received_successfully'));
     }
 }

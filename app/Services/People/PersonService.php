@@ -8,6 +8,7 @@ use App\Models\EntryCode;
 use App\Models\EntryPermission;
 use App\Models\GymPerson;
 use App\Models\Person;
+use App\Models\VisitorServiceSale;
 use App\Services\Audit\PersonAuditService;
 use App\Services\EntryCodes\EntryCodeService;
 use App\Services\FileUploadService;
@@ -116,6 +117,11 @@ class PersonService
                 'blocked_at' => $person->gymLink($gymId)?->blocked_at?->toIso8601String(),
                 'blocked_by' => $person->gymLink($gymId)?->blockedBy?->only(['id', 'name', 'surname']),
             ],
+            'visitorServiceSales' => VisitorServiceSale::query()
+                ->where('person_id', $person->id)
+                ->where('gym_id', $gymId)
+                ->latest('id')
+                ->get(['id', 'name', 'price', 'starts_on', 'ends_on', 'pricing_type', 'duration_minutes', 'visits_used', 'visits_limit', 'status']),
             'entryCode' => $entryPermission?->entryCode,
             'visitStats' => [
                 'total' => (clone $entries)->count(),

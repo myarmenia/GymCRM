@@ -27,7 +27,8 @@ class PersonVisitService
     {
         $user = Auth::user();
         $person = $this->personQueryForUser($user)
-            ->with(['gyms'])
+            ->with(['gyms' => fn ($gyms) => $gyms->when(! $user->hasRole('owner'),
+                fn ($query) => $query->where('gyms.id', $user->gym_id))])
             ->findOrFail($personId);
 
         $memberships = PersonMembership::query()
@@ -52,7 +53,7 @@ class PersonVisitService
         }
 
         $recentAttendances = AttendanceSheet::query()
-            ->with('personMemberships.membershipPlan.translations')
+            ->with(['personMemberships.membershipPlan.translations', 'visitorServiceUses.sale:id,name'])
             ->where('relation_type', Person::class)
             ->where('relation_id', $person->id)
             ->when(!$user->hasRole('owner'), function ($query) use ($user) {
@@ -99,6 +100,11 @@ class PersonVisitService
         }
 
         $now = Carbon::createFromFormat('Y-m-d\TH:i', $manualDateTime, self::LOCAL_TIMEZONE);
+        if ($now->copy()->startOfMinute()->greaterThan(Carbon::now(self::LOCAL_TIMEZONE))) {
+            throw ValidationException::withMessages([
+                'manual_datetime' => __('backend_messages.manual_entry_future_time'),
+            ]);
+        }
 
         if ($action === 'entry') {
             return DB::transaction(function () use ($person, $user, $membershipId, $now): AttendanceSheet {
@@ -301,6 +307,7 @@ class PersonVisitService
         return AttendanceSheet::query()
             ->where('relation_type', Person::class)
             ->where('relation_id', $membership->person_id)
+            ->where('gym_id', $membership->gym_id)
             ->where('direction', 'entry')
             ->where('date', '>=', $dayStart)
             ->where('date', '<', $dayEnd)
@@ -320,6 +327,7 @@ class PersonVisitService
         return AttendanceSheet::query()
             ->where('relation_type', Person::class)
             ->where('relation_id', $person->id)
+            ->where('gym_id', $membership->gym_id)
             ->where('direction', 'entry')
             ->where('date', '>=', $dayStart)
             ->where('date', '<', $dayEnd)

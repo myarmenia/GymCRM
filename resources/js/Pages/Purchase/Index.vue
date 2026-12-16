@@ -60,6 +60,7 @@ const paymentMethodId = ref(
 );
 const errors = ref("");
 const success = ref("");
+const warning = ref("");
 const isSubmitting = ref(false);
 const isHdm = ref(false);
 const hdmProcessedExternally = ref(false);
@@ -282,11 +283,13 @@ const formatMoney = (value) => {
 const setError = (message) => {
     errors.value = message;
     success.value = "";
+    warning.value = "";
 };
 
 const clearMessages = () => {
     errors.value = "";
     success.value = "";
+    warning.value = "";
 };
 
 const clampDiscount = (value) => {
@@ -314,6 +317,7 @@ const resetOrderState = ({ clearSuccess = true } = {}) => {
 
     if (clearSuccess) {
         success.value = "";
+        warning.value = "";
     }
 };
 
@@ -581,9 +585,18 @@ const finishSale = async () => {
             items: soldItems,
             },
         );
-        let message = t('inventory.sale_completed_successfully');
+        let message = response.data.purchase_status === 'pending'
+            ? t('inventory.purchase_pending_message')
+            : t('inventory.sale_completed_successfully');
+        let saleStatus = response.data.purchase_status;
         if (response.data.need_print && response.data.print_data) {
             const printed = await printHdmReceipt(response.data.print_data, props.gateway, currentLocale);
+            saleStatus = printed.payment_status ?? saleStatus;
+            if (printed.payment_status === 'completed') {
+                message = t('inventory.sale_completed_successfully');
+            } else if (printed.payment_status === 'failed') {
+                message = t('inventory.purchase_failed_message');
+            }
             if (!printed.success) {
                 message += " " + printed.message;
             }
@@ -591,7 +604,13 @@ const finishSale = async () => {
             message += " " + response.data.print_error.message;
         }
         clearCart({ clearSuccess: false });
-        success.value = message;
+        if (saleStatus === 'failed') {
+            setError(message);
+        } else if (saleStatus === 'pending') {
+            warning.value = message;
+        } else {
+            success.value = message;
+        }
         router.reload({ only: ["products"], preserveScroll: true, preserveState: true });
     } catch (error) {
         errors.value = getFirstServerError(error.response?.data?.errors)
@@ -1200,6 +1219,9 @@ const finishSale = async () => {
 
                                     <div v-if="success" class="alert alert-success mt-3 mb-0">
                                         {{ success }}
+                                    </div>
+                                    <div v-if="warning" class="alert alert-warning mt-3 mb-0">
+                                        {{ warning }}
                                     </div>
                                 </div>
                             </div>

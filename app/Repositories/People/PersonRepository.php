@@ -27,17 +27,27 @@ class PersonRepository extends BaseRepository implements PersonInterface
         unset($filters['section'], $filters['type']);
         $membershipFilter = $filters['has_membership'] ?? null;
         unset($filters['has_membership']);
+        $membershipAlert = $filters['membership_alert'] ?? null;
+        unset($filters['membership_alert']);
         $today = Carbon::today('Asia/Yerevan')->toDateString();
+        $warningDate = Carbon::today('Asia/Yerevan')->addDays(2)->toDateString();
+        $gymId = $user->hasRole('owner') ? null : $user->gym_id;
+        $currentMembership = fn ($memberships) => $memberships
+            ->when($gymId, fn ($query) => $query->where('gym_id', $gymId))
+            ->whereIn('status', ['waiting', 'active', 'frozen', 'trainer_frozen'])
+            ->where(fn (Builder $dates) => $dates->whereNull('start_date')->orWhereDate('start_date', '<=', $today))
+            ->where(fn (Builder $dates) => $dates->whereNull('end_date')->orWhereDate('end_date', '>=', $today))
+            ->where(fn (Builder $dates) => $dates->whereNull('valid_at')->orWhereDate('valid_at', '>=', $today));
+        $expiringMembership = fn ($memberships) => $currentMembership($memberships)
+            ->where(fn (Builder $warning) => $warning
+                ->whereBetween('valid_at', [$today, $warningDate])
+                ->orWhereBetween('end_date', [$today, $warningDate])
+                ->orWhere('visits_left', '<=', 2));
 
         $query = $this->query()
             ->with([
                 'gyms' => fn ($query) => $query->when(! $user->hasRole('owner'), fn ($q) => $q->where('gyms.id', $user->gym_id)),
-                'memberships' => fn ($memberships) => $memberships
-                    ->whereIn('status', ['waiting', 'active', 'frozen', 'trainer_frozen'])
-                    ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
-                    ->where(fn (Builder $dates) => $dates->whereNull('start_date')->orWhereDate('start_date', '<=', $today))
-                    ->where(fn (Builder $dates) => $dates->whereNull('end_date')->orWhereDate('end_date', '>=', $today))
-                    ->where(fn (Builder $dates) => $dates->whereNull('valid_at')->orWhereDate('valid_at', '>=', $today)),
+                'memberships' => $currentMembership,
                 'memberships.membershipPlan.translations',
             ]);
 
@@ -51,7 +61,17 @@ class PersonRepository extends BaseRepository implements PersonInterface
             $query->whereHas('gyms', fn ($gyms) => $gyms->where('gym_person.type', 'newcomer')->when(! $user->hasRole('owner'), fn ($q) => $q->where('gyms.id', $user->gym_id)))
                 ->withExists(['membershipSales' => fn ($sales) => $sales->when(! $user->hasRole('owner'), fn ($q) => $q->where('gym_id', $user->gym_id))]);
         } else {
-            $query->whereHas('gyms', fn ($gyms) => $gyms->whereIn('gym_person.type', ['visitor', 'guest'])->when(! $user->hasRole('owner'), fn ($q) => $q->where('gyms.id', $user->gym_id)));
+            $query->whereHas('gyms', fn ($gyms) => $gyms->whereIn('gym_person.type', ['visitor', 'guest'])->when(! $user->hasRole('owner'), fn ($q) => $q->where('gyms.id', $user->gym_id)))
+                ->withExists([
+                    'memberships as has_current_membership' => $currentMembership,
+                    'memberships as has_expiring_membership' => $expiringMembership,
+                ]);
+
+            if ($membershipAlert === 'expired') {
+                $query->whereDoesntHave('memberships', $currentMembership);
+            } elseif ($membershipAlert === 'expiring') {
+                $query->whereHas('memberships', $expiringMembership);
+            }
         }
 
         if ($membershipFilter === 'with') {
@@ -75,12 +95,24 @@ class PersonRepository extends BaseRepository implements PersonInterface
             $query->orderByDesc(GymPerson::select('created_at')->whereColumn('person_id', 'people.id')->where('gym_id', $user->gym_id)->limit(1));
         }
 
-        return $query
+        $page = $query
             ->filter($filters)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString();
+
+        if ($section === 'clients') {
+            $page->getCollection()->each(function (Person $person): void {
+                $person->setAttribute('membership_alert', ! $person->has_current_membership
+                    ? 'expired'
+                    : ($person->has_expiring_membership ? 'expiring' : null));
+                $person->offsetUnset('has_current_membership');
+                $person->offsetUnset('has_expiring_membership');
+            });
+        }
+
+        return $page;
     }
 
     protected function normalizeFilters(array $filters): array

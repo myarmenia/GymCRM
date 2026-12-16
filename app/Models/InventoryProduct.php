@@ -73,6 +73,11 @@ class InventoryProduct extends Model
         return $this->hasMany(InventoryProductQrCode::class, 'inventory_product_id');
     }
 
+    public function batches()
+    {
+        return $this->hasMany(InventoryProductBatch::class, 'inventory_product_id');
+    }
+
     public function consumptions()
     {
         return $this->hasMany(ProductConsumption::class, 'product_id');

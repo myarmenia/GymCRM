@@ -27,6 +27,7 @@ class PurchaseRepository extends BaseRepository implements PurchaseInterface
         return Purchase::query()
             ->with([
                 'person:id,name,surname',
+                'user' => fn ($query) => $query->withTrashed()->select('id', 'name', 'surname'),
                 'warehouse:id,name',
                 'paymentMethod.translations',
                 'cardType:id,name',

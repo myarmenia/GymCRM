@@ -52,7 +52,7 @@ class ProductEditRequest extends FormRequest
             'description' => ['nullable', 'array'],
             'description.*' => ['nullable', 'string'],
             'sku' => [
-                'required',
+                'nullable',
                 'string',
                 'max:255',
                 Rule::unique('inventory_products', 'sku')->ignore($this->route('id')),
@@ -80,7 +80,6 @@ class ProductEditRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'sku.required' => __('backend_messages.sku_field_required'),
             'sku.unique' => __('backend_messages.product_with_this_sku_already_exists'),
             'barcode.unique' => __('backend_messages.product_with_this_barcode_already_exists'),
         ];

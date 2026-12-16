@@ -1,0 +1,42 @@
+<script setup>
+import { computed } from 'vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import Index from '@/Layouts/Index.vue';
+import { useTrans } from '/resources/js/trans';
+import { useAuth } from '@/composables/useAuth';
+defineProps({ categories: Array });
+const page = usePage();
+const locale = computed(() => page.props.locale ?? page.props.lang ?? 'hy');
+const t = key => useTrans('app.visitor_services.' + key);
+const { hasAnyRole } = useAuth();
+const canEditCatalog = computed(() => hasAnyRole(['super_admin', 'sales_manager']));
+</script>
+
+<template>
+    <Head :title="t('categories_title')" />
+    <Index>
+        <template #header><h2 class="mb-0">{{ t('categories_title') }}</h2></template>
+        <div class="container-fluid py-4">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">{{ t('categories_title') }}</h5>
+                    <Link v-if="canEditCatalog" :href="route('visitor-services.categories.create', { locale })" class="btn btn-primary">{{ t('new_category') }}</Link>
+                </div>
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead><tr><th>{{ t('category_name') }}</th><th>{{ t('services_count') }}</th><th>{{ t('status') }}</th><th v-if="canEditCatalog">{{ t('actions') }}</th></tr></thead>
+                        <tbody>
+                            <tr v-for="category in categories" :key="category.id">
+                                <td>{{ category.name }}</td>
+                                <td>{{ category.services_count }}</td>
+                                <td>{{ category.active ? t('active') : t('inactive') }}</td>
+                                <td v-if="canEditCatalog"><Link :href="route('visitor-services.categories.edit', { locale, category: category.id })" class="btn btn-sm btn-outline-primary">{{ t('edit') }}</Link></td>
+                            </tr>
+                            <tr v-if="!categories.length"><td :colspan="canEditCatalog ? 4 : 3" class="text-center text-muted">{{ t('no_categories') }}</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </Index>
+</template>
