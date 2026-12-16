@@ -72,7 +72,7 @@ class GuestEntryService
             ->where('relation_type', Person::class)
             ->where('relation_id', $guest->id)
             ->where('direction', 'entry')
-            ->whereDate('created_at', $date)
+            ->whereDate('date', $date)
             ->whereHas('personMemberships', fn ($query) => $query->whereKey($membership->id))
             ->exists();
     }

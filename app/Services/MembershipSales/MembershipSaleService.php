@@ -81,6 +81,7 @@ class MembershipSaleService
                 'person' => fn ($q) => $q->when(config('permission.teams'), fn ($q) => $q->select(['id', 'name', 'surname', 'phone', 'email', 'type'])),
                 'gym',
                 'gym.setting',
+                'partner',
                 'membershipPlan.translations',
                 'membershipPlan.trainers',
                 'personMemberships.trainer',
@@ -169,6 +170,7 @@ class MembershipSaleService
             ->with([
                 'person',
                 'gym',
+                'partner',
                 'membershipPlan.translations',
                 'membershipPlan.discounts' => fn ($query) => $this->activeDiscountQuery($query)->with('translations'),
                 'membershipPlan.trainers',
@@ -848,6 +850,10 @@ class MembershipSaleService
             ->orderBy('id')
             ->get();
 
+        $partners = \App\Models\Partner::query()->where('status', true)
+            ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
+            ->orderBy('name')->get(['id', 'name', 'gym_id']);
+
         $discountTypes = $this->discountTypes();
 
         $customerMemberships = $personId
@@ -858,6 +864,7 @@ class MembershipSaleService
         $defaultReminderRecipientIds = $this->reminderService->defaultMembershipRecipients($user);
 
         return compact(
+            'partners',
             'membershipPlans',
             'people',
             'trainers',
@@ -944,6 +951,7 @@ class MembershipSaleService
             $totalPrice = (float) $membershipPlan->price;
             $discountData = $this->calculateDiscount($discounts, $totalPrice, $data);
             $finalPrice = max($totalPrice - $discountData['amount'], 0);
+            $partnerId = app(PartnerSaleRules::class)->validate($data, $gymId, $finalPrice);
             $paymentAmount = $this->resolvePaymentAmount($data, $finalPrice);
             $paymentRecordStatus = $this->paymentRecordStatus($data, $paymentAmount);
             if ($paymentAmount > 0) {
@@ -965,6 +973,7 @@ class MembershipSaleService
                     'person_id' => $person->id,
                     'gym_id' => $gymId,
                     'membership_plan_id' => $membershipPlan->id,
+                    'partner_id' => $partnerId,
                     'total_price' => $totalPrice,
                     'discount_type' => $discountData['sale_type'],
                     'discount_value' => $discountData['sale_value'],
@@ -1188,6 +1197,9 @@ class MembershipSaleService
         try {
             MembershipSale::query()->lockForUpdate()->findOrFail($id);
             $membershipSale = $this->getById($id);
+            if (array_key_exists('partner_id', $data)) {
+                throw ValidationException::withMessages(['partner_id' => __('partner_sales.partner_locked')]);
+            }
             HdmCardPaymentService::assertNoPendingPayment($membershipSale);
             $oldSnapshot = $this->membershipSaleAuditService->snapshot($membershipSale);
             $membershipPlan = $membershipSale->membershipPlan;
@@ -1243,6 +1255,7 @@ class MembershipSaleService
                 'person_id' => $membershipSale->person_id,
                 'gym_id' => $membershipSale->gym_id,
                 'membership_plan_id' => $membershipPlan->id,
+                'partner_id' => $membershipSale->partner_id,
                 'total_price' => $totalPrice,
                 'discount_type' => $manualDiscountType,
                 'discount_value' => $manualDiscountValue,

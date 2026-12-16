@@ -15,11 +15,11 @@ class UpdatePartnerRequest extends FormRequest
     {
         return [
             'name'              => 'sometimes|required|string|max:255',
-            'account_number'    => 'sometimes|required|string|max:255',
-            'contract_number'   => 'sometimes|required|string|max:255',
+            'account_number'    => 'sometimes|nullable|string|max:255',
+            'contract_number'   => 'sometimes|nullable|string|max:255',
             'address'           => 'sometimes|required|string',
             'phone'             => 'sometimes|required|string|max:50',
-            'email'             => 'sometimes|required|email|max:255',
+            'email'             => 'sometimes|nullable|email|max:255',
             'contact_full_name' => 'sometimes|required|string|max:255',
             'contact_phone'     => 'nullable|string|max:50',
         ];

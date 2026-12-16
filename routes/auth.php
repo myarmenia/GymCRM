@@ -46,6 +46,8 @@ use App\Http\Controllers\SalaryPayoutController;
 use App\Http\Controllers\Schedule\ScheduleController;
 use App\Http\Controllers\TableDeleteController;
 use App\Http\Controllers\TableToggleController;
+use App\Http\Controllers\VisitorServices\VisitorServiceController;
+use App\Http\Controllers\VisitorServices\VisitorServiceExpiryController;
 use App\Http\Controllers\Trainer\TrainerController;
 use App\Http\Controllers\Trainer\TrainerPortalController;
 use App\Http\Controllers\Users\UserController;
@@ -156,6 +158,12 @@ Route::prefix('{locale}')
             });
 
             Route::prefix('reports')->name('reports.')->group(function () {
+                Route::middleware('role:owner|admin|founder|super_admin')->group(function () {
+                    Route::get('/partner-membership-sales', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'index'])->name('partner-membership-sales');
+                    Route::get('/partner-membership-sales/export', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'export'])->name('partner-membership-sales.export');
+                    Route::post('/partner-membership-sales/invoice', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'invoice'])->name('partner-membership-sales.invoice');
+                    Route::put('/partner-membership-sales/invoice-settings', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'saveInvoiceSettings'])->name('partner-membership-sales.invoice-settings');
+                });
                 Route::get('/membership-sales', [MembershipSalesReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':sales_reports')
                     ->name('membership-sales');
                 Route::get('/membership-sales/export', [MembershipSalesReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':sales_reports')
@@ -364,6 +372,37 @@ Route::prefix('{locale}')
                 });
             });
 
+            Route::prefix('visitor-services')->name('visitor-services.')
+                ->middleware('role:sales_manager|manager|super_admin')
+                ->group(function () {
+                    Route::get('/expired-sessions', [VisitorServiceExpiryController::class, 'pending'])->name('expired-sessions.pending');
+                    Route::post('/expired-sessions/{use}/acknowledge', [VisitorServiceExpiryController::class, 'acknowledge'])->name('expired-sessions.acknowledge');
+                    Route::get('/categories', [VisitorServiceController::class, 'categoriesIndex'])->name('categories.index');
+                    Route::get('/', [VisitorServiceController::class, 'index'])->name('index');
+                    Route::get('/sales', [VisitorServiceController::class, 'salesIndex'])->name('sales.index');
+
+                    Route::middleware(\App\Http\Middleware\EnsureVisitorServiceEditor::class.':catalog')->group(function () {
+                        Route::get('/categories/create', [VisitorServiceController::class, 'categoriesCreate'])->name('categories.create');
+                        Route::post('/categories', [VisitorServiceController::class, 'storeCategory'])->name('categories.store');
+                        Route::get('/categories/{category}/edit', [VisitorServiceController::class, 'categoriesEdit'])->name('categories.edit');
+                        Route::put('/categories/{category}', [VisitorServiceController::class, 'updateCategory'])->name('categories.update');
+
+                        Route::get('/create', [VisitorServiceController::class, 'createService'])->name('services.create');
+                        Route::post('/services', [VisitorServiceController::class, 'storeService'])->name('services.store');
+                        Route::get('/services/{service}/edit', [VisitorServiceController::class, 'editService'])->name('services.edit');
+                        Route::put('/services/{service}', [VisitorServiceController::class, 'updateService'])->name('services.update');
+                    });
+
+                    Route::middleware(\App\Http\Middleware\EnsureVisitorServiceEditor::class)->group(function () {
+                        Route::get('/people/{person}/sell', [VisitorServiceController::class, 'createSale'])->name('sales.create');
+                        Route::post('/people/{person}/sales', [VisitorServiceController::class, 'storeForPerson'])->name('sales.person.store');
+                        Route::get('/people', [VisitorServiceController::class, 'searchPeople'])->name('people');
+                        Route::post('/sales', [VisitorServiceController::class, 'storeSale'])->name('sales.store');
+                        Route::post('/sales/{sale}/entry', [VisitorServiceController::class, 'recordEntry'])->name('sales.entry');
+                        Route::patch('/sales/{sale}/cancel', [VisitorServiceController::class, 'cancelSale'])->name('sales.cancel');
+                    });
+                });
+
             Route::middleware(\App\Http\Middleware\AuthorizeMembershipAccess::class)->prefix('membership-sale')->name('membership_sale.')->group(function () {
                 Route::get('/list', [MembershipSaleController::class, 'list'])->name('list');
                 Route::get('/create/{person}', [MembershipSaleController::class, 'create'])->name('create');
@@ -431,6 +470,8 @@ Route::prefix('{locale}')
                 Route::post('/', [ProductsController::class, 'store'])->name('store');
 
                 Route::middleware('check.gym:InventoryProduct,id')->group(function () {
+                    Route::get('/{id}/receive', [ProductsController::class, 'receiveBatch'])->name('batches.create');
+                    Route::post('/{id}/receive', [ProductsController::class, 'storeBatch'])->name('batches.store');
                     Route::get('/edit/{id}', [ProductsController::class, 'edit'])->name('edit');
                     Route::put('/{id}', [ProductsController::class, 'update'])->name('update');
                     Route::delete('/{id}', [ProductsController::class, 'destroy'])->name('destroy');
@@ -464,21 +505,11 @@ Route::prefix('{locale}')
                 });
             });
 
-            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':products')->prefix('products')->name('products.')->group(function () {
-                Route::get('/', [ProductsController::class, 'index'])->name('index');
-                Route::get('/create', [ProductsController::class, 'create'])->name('create');
-                Route::post('/', [ProductsController::class, 'store'])->name('store');
-
-                Route::middleware('check.gym:InventoryProduct,id')->group(function () {
-                    Route::get('/edit/{id}', [ProductsController::class, 'edit'])->name('edit');
-                    Route::put('/{id}', [ProductsController::class, 'update'])->name('update');
-                    Route::delete('/{id}', [ProductsController::class, 'destroy'])->name('destroy');
-                });
-            });
 
             Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':trainers')->prefix('trainer')->name('trainer.')->group(function () {
                 Route::get('/my-schedules', [TrainerPortalController::class, 'mySchedules'])->name('my-schedules');
                 Route::get('/my-customers', [TrainerPortalController::class, 'myCustomers'])->name('my-customers');
+                Route::get('/today-visits', [TrainerPortalController::class, 'todayVisits'])->name('today-visits');
                 Route::get('/my-customers/{personId}', [TrainerPortalController::class, 'myCustomer'])->name('my-customers.show');
                 Route::get('/my-salaries', [TrainerPortalController::class, 'mySalaries'])->name('my-salaries');
                 Route::get('/', [TrainerController::class, 'index'])->name('index');

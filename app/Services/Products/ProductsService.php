@@ -70,7 +70,7 @@ class ProductsService
                 'category_id' => $data['category_id'],
                 'sub_category_id' => $data['sub_category_id'] ?? null,
                 'measurement_unit_id' => $data['measurement_unit_id'],
-                'sku' => $data['sku'] ?? "",
+                'sku' => $data['sku'] ?? null,
                 'barcode' => $data['barcode'] ?? null,
                 'adg_code' => $data['adg_code'] ?? null,
                 'default_purchase_price' => $data['default_purchase_price'] ?? 0,
@@ -146,7 +146,7 @@ class ProductsService
             }
 
             $product->update([
-                'sku' => $data['sku'] ?? "",
+                'sku' => $data['sku'] ?? null,
                 'barcode' => $data['barcode'] ?? null,
                 'adg_code' => $data['adg_code'] ?? null,
                 'min_stock_alert' => $data['min_stock_alert'] ?? 0,

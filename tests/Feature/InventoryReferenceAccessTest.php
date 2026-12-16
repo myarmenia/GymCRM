@@ -344,6 +344,33 @@ class InventoryReferenceAccessTest extends TestCase
         $this->assertSame(['consumption'], array_keys(array_filter(app(InventoryAccessService::class)->capabilities($this->actor))));
     }
 
+    public function test_new_batch_receipts_require_product_access_and_never_change_a_foreign_gym(): void
+    {
+        $own = $this->product(); $foreign = $this->product($this->other);
+        $url = '/en/products/'.$own->id.'/receive';
+        $warehouse = $own->warehouseStocks()->sole()->warehouse_id;
+        $payload = ['warehouse_id' => $warehouse, 'quantity' => 2];
+        $this->get($url)->assertForbidden();
+        $this->postJson($url, $payload)->assertForbidden();
+        $this->grant(['products.access']);
+        $this->get($url)->assertOk();
+        $this->post($url, $payload)->assertRedirect();
+        $this->assertSame(7.0, (float) $own->warehouseStocks()->sole()->quantity);
+        $this->assertSame(1, $own->batches()->count());
+        $this->get('/en/products/'.$foreign->id.'/receive')->assertForbidden();
+        $this->postJson('/en/products/'.$foreign->id.'/receive', ['warehouse_id' => $foreign->warehouseStocks()->sole()->warehouse_id, 'quantity' => 2])->assertForbidden();
+        $this->assertSame(5.0, (float) $foreign->warehouseStocks()->sole()->quantity);
+        $draft = $this->draft();
+        app(GymRoleDraftService::class)->updatePermissions($this->super, $this->gym->id, $draft['version'],
+            ['accountant' => [...$draft['roles']['accountant']['permissions'], 'products.access']], $draft['uuid']);
+        $this->actingAs($this->employee('accountant'))->post($url, $payload)->assertRedirect();
+        $this->assertSame(9.0, (float) $own->warehouseStocks()->sole()->quantity);
+        $this->actingAs($this->actor);
+        $this->grant([]);
+        $this->postJson($url, $payload)->assertForbidden();
+        $this->assertSame(2, $own->batches()->count());
+    }
+
     private function product(?Gym $gym = null): InventoryProduct
     {
         $gym ??= $this->gym;

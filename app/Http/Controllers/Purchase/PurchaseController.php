@@ -583,6 +583,7 @@ class PurchaseController extends Controller
                 return response()->json([
                     'success' => true,
                     'purchase_id' => $purchase->id,
+                    'purchase_status' => $purchase->status,
                     'need_print' => ($printResult['success'] ?? false) && ($printResult['need_print'] ?? false),
                     'print_data' => $printResult['data'] ?? null,
                     'print_error' => ($printResult['success'] ?? false) ? null : $printResult,

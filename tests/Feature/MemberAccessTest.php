@@ -355,6 +355,28 @@ class MemberAccessTest extends TestCase
         }
     }
 
+    public function test_active_service_badges_preserve_member_permissions_and_only_show_sales_of_the_current_gym(): void
+    {
+        $this->person->gyms()->attach($this->other->id);
+        foreach ([$this->gym, $this->other] as $gym) {
+            $service = \App\Models\VisitorService::query()->create(['gym_id' => $gym->id, 'name' => 'Service '.$gym->id,
+                'price' => 1000, 'active' => true]);
+            \App\Models\VisitorServiceSale::query()->create(['visitor_service_id' => $service->id,
+                'gym_id' => $gym->id, 'person_id' => $this->person->id, 'sold_by' => $this->super->id,
+                'name' => 'Service '.$gym->id, 'price' => 1000, 'payment_method' => 'cash',
+                'starts_on' => today()->subDay(), 'ends_on' => today()->addDay(), 'status' => 'active']);
+        }
+        $this->grant(['members.view']);
+        $this->get('/en/person/list?gym_id='.$this->other->id)->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->has('people.data', 1)->has('people.data.0.active_visitor_services', 1)
+            ->where('people.data.0.active_visitor_services.0.name', 'Service '.$this->gym->id)
+            ->where('people.data.0.memberActions.profile', false)->where('people.data.0.memberActions.update', false)
+            ->has('people.data.0.gyms', 1)->where('people.data.0.gyms.0.id', $this->gym->id)->etc());
+        $this->get('/en/person/profile/'.$this->person->id)->assertForbidden();
+        $this->grant([]);
+        $this->get('/en/person/list')->assertForbidden();
+    }
+
     private function legacyCombinedView(): void
     {
         $permissions = config('access.modules.members.permissions');

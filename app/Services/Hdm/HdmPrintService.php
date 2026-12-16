@@ -9,6 +9,131 @@ use Illuminate\Support\Facades\Log;
 
 class HdmPrintService extends HdmBaseService
 {
+    public function prepareVisitorServicePrintData(\App\Models\VisitorServiceSale $sale, bool $processedExternally = false): array
+    {
+        if ($sale->is_hdm !== true) {
+            return ['success' => true, 'need_print' => false];
+        }
+
+        try {
+            if ($sale->hdmOperations()->where('transaction_type', 'sale')->exists()) {
+                return ['success' => false, 'message' => 'The fiscal receipt has already been prepared.'];
+            }
+            if (blank($sale->adg_code)) {
+                return ['success' => false, 'message' => 'The service ADG code is required for an HDM receipt.'];
+            }
+
+            $external = $processedExternally || $this->isExternalProcessing();
+            $device = $external ? null : $this->getDevice((int) $sale->gym_id, 'reception');
+            if (! $external && ! $device) {
+                return ['success' => false, 'message' => 'Active HDM device was not found for the gym.'];
+            }
+            $cashier = $external ? null : $this->getCurrentCashier($device->id);
+            if (! $external && ! $cashier) {
+                return ['success' => false, 'message' => __('backend.membership_sales.current_hdm_cashier_missing')];
+            }
+
+            $items = [[
+                'qty' => 1,
+                'price' => round((float) $sale->price, 2),
+                'productCode' => str_pad((string) $sale->visitor_service_id, 3, '0', STR_PAD_LEFT),
+                'productName' => $sale->name,
+                'dep' => $this->deviceDepartment($device),
+                'adgCode' => $sale->adg_code,
+                'unit' => __('backend_messages.pcs'),
+                'additionalDiscount' => 0,
+                'additionalDiscountType' => 0,
+                'discount' => 0,
+                'discountType' => 0,
+            ]];
+            $receipt = $this->buildReceiptData($items, (float) $sale->price, $sale->payment_method_id);
+            $paymentType = $this->getPaymentType($sale->payment_method_id);
+            $operation = $this->createOperation(
+                deviceId: $device?->id,
+                cashierId: $cashier?->id,
+                userId: $this->operatorId(),
+                operationableType: \App\Models\VisitorServiceSale::class,
+                operationableId: $sale->id,
+                transactionType: 'sale',
+                cashierNumber: $cashier?->login,
+                payments: [['method' => $paymentType === 'cash' ? 'cash' : 'card', 'amount' => (float) $sale->price]],
+                request: $receipt,
+                status: $external ? 'external' : 'pending',
+            );
+            if ($external) {
+                return ['success' => true, 'need_print' => false, 'operation_id' => $operation->id];
+            }
+            return $this->formatResponse($operation, $device, $cashier, $receipt, [
+                'id' => $sale->id,
+                'number' => $sale->id,
+                'total' => (float) $sale->price,
+            ]);
+        } catch (\Throwable $exception) {
+            Log::error('HDM: Failed to prepare visitor service receipt.', [
+                'visitor_service_sale_id' => $sale->id,
+                'error' => $exception->getMessage(),
+            ]);
+            return ['success' => false, 'message' => 'Failed to prepare HDM receipt: '.$exception->getMessage()];
+        }
+    }
+
+    public function prepareVisitorServiceReturnData(\App\Models\VisitorServiceSale $sale): array
+    {
+        if (! $sale->is_hdm) {
+            return ['success' => true, 'need_print' => false];
+        }
+
+        $previousReturn = $sale->hdmOperations()->where('transaction_type', 'refund')->latest('id')->first();
+        if (in_array($previousReturn?->status, ['success', 'external'], true)) {
+            return ['success' => true, 'need_print' => false];
+        }
+        if ($previousReturn?->status === 'pending') {
+            return ['success' => false, 'message' => 'The fiscal return is still pending.'];
+        }
+
+        $original = $sale->hdmOperations()->where('transaction_type', 'sale')
+            ->where(fn ($query) => $query->where('status', 'external')
+                ->orWhere(fn ($printed) => $printed->where('status', 'success')
+                    ->whereNotNull('crn')->whereNotNull('rseq')))
+            ->latest('id')->first();
+        if (! $original) {
+            if ($sale->hdmOperations()->where('transaction_type', 'sale')->where('status', 'pending')->exists()) {
+                return ['success' => false, 'message' => 'The original fiscal receipt is still pending.'];
+            }
+            return ['success' => true, 'need_print' => false];
+        }
+
+        $amount = round((float) $sale->price, 2);
+        $paymentType = $this->getPaymentType($sale->payment_method_id);
+        $payments = [['method' => $paymentType === 'cash' ? 'cash' : 'card', 'amount' => $amount]];
+        if ($original->status === 'external' || $this->isExternalProcessing()) {
+            $operation = $this->createOperation(
+                null, null, $this->operatorId(), \App\Models\VisitorServiceSale::class, $sale->id,
+                'refund', null, $payments,
+                ['external' => true, 'amount' => $amount, 'original_operation_uuid' => $original->uuid],
+                'external', $original->id,
+            );
+            return ['success' => true, 'need_print' => false, 'operation_id' => $operation->id];
+        }
+
+        $device = $this->getDevice((int) $sale->gym_id, 'reception');
+        $cashier = $device ? $this->getCurrentCashier($device->id) : null;
+        if (! $device || ! $cashier) {
+            return ['success' => false, 'message' => 'Active HDM device or cashier was not found.'];
+        }
+
+        // The sale receipt has one item with quantity 1 and the full sale price.
+        // Returning the whole original ticket reverses that same single item.
+        $receipt = ['crn' => $original->crn, 'returnTicketId' => (int) $original->rseq];
+        $operation = $this->createOperation(
+            $device->id, $cashier->id, $this->operatorId(), \App\Models\VisitorServiceSale::class,
+            $sale->id, 'refund', $cashier->login, $payments, $receipt, 'pending', $original->id,
+        );
+        return $this->formatResponse($operation, $device, $cashier, $receipt, [
+            'id' => $sale->id, 'number' => $sale->id, 'total' => $amount,
+        ], 'return');
+    }
+
     public function preparePurchasePrintData(\App\Models\Purchase $purchase, bool $processedExternally = false): array
     {
         if ($purchase->is_hdm !== true) {

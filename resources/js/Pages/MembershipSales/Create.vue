@@ -63,6 +63,7 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    partners: { type: Array, default: () => [] },
     paymentMethods: {
         type: Array,
         default: () => [],
@@ -108,6 +109,7 @@ const form = useForm({
     is_full_payment: true,
     amount: 0,
     stay_debt: false,
+    partner_id: '',
     payment_method_id: '',
     card_type_id: '',
     payment_notes: '',
@@ -179,6 +181,11 @@ const startDateRestrictionMessage = computed(() => {
     return t('sales.membership_start_after_existing', { date: formatDate(latestMatchingMembershipValidAt.value) })
 })
 const selectedPaymentMethod = computed(() => props.paymentMethods.find(item => Number(item.id) === Number(form.payment_method_id)))
+const partnerTransfer = computed(() => selectedPaymentMethod.value?.slug === 'transfer' && Boolean(form.partner_id))
+const availablePartners = computed(() => selectedPlan.value
+    ? props.partners.filter(partner => Number(partner.gym_id) === Number(selectedPlan.value.gym_id))
+    : [])
+
 const availableTrainers = computed(() => selectedPlan.value?.trainers ?? [])
 const availableCardTypes = computed(() => selectedPaymentMethod.value?.card_types ?? selectedPaymentMethod.value?.cardTypes ?? [])
 
@@ -397,6 +404,20 @@ watch(() => form.start_date, calculateEndDate)
 
 watch(() => form.payment_method_id, () => {
     form.card_type_id = ''
+    if (selectedPaymentMethod.value?.slug !== 'transfer') form.partner_id = ''
+})
+
+watch(availablePartners, partners => {
+    if (form.partner_id && !partners.some(partner => Number(partner.id) === Number(form.partner_id))) form.partner_id = ''
+})
+
+watch(partnerTransfer, enabled => {
+    if (enabled) {
+        form.stay_debt = false
+        form.is_partial_payment = false
+        form.is_full_payment = true
+        form.amount = finalTotal.value
+    }
 })
 
 watch(() => form.is_full_payment, (enabled) => {
@@ -446,6 +467,10 @@ watch(() => form.is_hdm, isHdm => {
 
 const postSale = async stayDebt => {
     form.clearErrors()
+    if (partnerTransfer.value && (stayDebt || form.is_partial_payment || !form.is_full_payment)) {
+        form.setError('partner_id', t('partner_sales.full_payment_required'))
+        return
+    }
     if (!stayDebt && partialPaymentError.value) {
         form.setError('amount', partialPaymentError.value)
         return
@@ -947,6 +972,7 @@ const submitDebt = () => {
                                 <label class="form-check">
                                     <input
                                         v-model="form.is_full_payment"
+                                        :disabled="partnerTransfer"
                                         type="checkbox"
                                         class="form-check-input"
                                     />
@@ -955,6 +981,7 @@ const submitDebt = () => {
                                 <label class="form-check">
                                     <input
                                         v-model="form.is_partial_payment"
+                                        :disabled="partnerTransfer"
                                         type="checkbox"
                                         class="form-check-input"
                                     />
@@ -982,6 +1009,16 @@ const submitDebt = () => {
                                     </option>
                                 </select>
                                 <InputError :message="form.errors.payment_method_id" />
+                            </div>
+
+                            <div v-if="selectedPaymentMethod?.slug === 'transfer'" class="mb-3">
+                                <InputLabel :value="t('partner_sales.optional_partner')" />
+                                <select v-model="form.partner_id" class="form-select">
+                                    <option value="">{{ t('partner_sales.select_partner') }}</option>
+                                    <option v-for="partner in availablePartners" :key="partner.id" :value="partner.id">{{ partner.name }}</option>
+                                </select>
+                                <InputError :message="form.errors.partner_id" />
+                                <small v-if="partnerTransfer" class="text-muted d-block mt-1">{{ t('partner_sales.full_payment_required') }}</small>
                             </div>
 
                             <div
@@ -1138,7 +1175,7 @@ const submitDebt = () => {
                     <button
                         type="button"
                         class="btn btn-label-warning"
-                        :disabled="form.processing"
+                        :disabled="form.processing || partnerTransfer"
                         @click="submitDebt"
                     >
                         {{ t('sales.leave_a_debt') }}

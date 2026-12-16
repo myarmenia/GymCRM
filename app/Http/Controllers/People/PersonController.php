@@ -9,6 +9,8 @@ use App\Http\Requests\People\StorePersonRequest;
 use App\Http\Requests\People\UpdatePersonRequest;
 use App\Models\Gym;
 use App\Models\ContactProfile;
+use App\Models\Person;
+use App\Models\VisitorServiceSale;
 use App\Services\EntryCodes\EntryCodeService;
 use App\Services\Gyms\GymService;
 use App\Services\MembershipSales\ContactProfileService;
@@ -18,6 +20,7 @@ use App\Services\People\PersonContactNoteService;
 use App\Services\People\PersonVisitService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Carbon\Carbon;
 use Inertia\Inertia;
 
 class PersonController extends Controller
@@ -93,6 +96,34 @@ class PersonController extends Controller
             if (! $request->user()->hasRole('owner')) {
                 $people->getCollection()->each(fn ($person) => $person->setRelation('gyms', $person->gyms->where('id', $request->user()->gym_id)->values()));
             }
+        }
+        if ($section === 'clients' && $people->getCollection()->isNotEmpty()) {
+            $now = Carbon::now('Asia/Yerevan');
+            $today = $now->toDateString();
+            $gymId = $request->user()->hasRole('owner') ? null : $request->user()->gym_id;
+            $salesByPerson = VisitorServiceSale::query()
+                ->whereIn('person_id', $people->getCollection()->pluck('id'))
+                ->when($gymId, fn ($query) => $query->where('gym_id', $gymId))
+                ->where('status', 'active')
+                ->whereDate('starts_on', '<=', $today)
+                ->whereDate('ends_on', '>=', $today)
+                ->where(function ($query) use ($now) {
+                    $query->whereNull('visits_limit')
+                        ->orWhereColumn('visits_used', '<', 'visits_limit')
+                        ->orWhereHas('uses', fn ($uses) => $uses
+                            ->where('expires_at', '>', $now)
+                            ->orWhere(fn ($recent) => $recent->whereNull('expires_at')
+                                ->where('started_at', '>', $now->copy()->subSeconds(30))));
+                })
+                ->orderBy('ends_on')->orderBy('id')
+                ->get(['id', 'person_id', 'name'])
+                ->groupBy('person_id');
+            $people->getCollection()->each(function (Person $person) use ($salesByPerson) {
+                $person->setAttribute('active_visitor_services', $salesByPerson
+                    ->get($person->id, collect())
+                    ->map(fn ($sale) => ['id' => $sale->id, 'name' => $sale->name])
+                    ->all());
+            });
         }
 
         return Inertia::render('People/List', [

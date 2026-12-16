@@ -16,6 +16,7 @@ const canViewFinance = computed(() => page.props.financeCapabilities?.view ?? ha
 const canViewOwnCashbox = computed(() => page.props.financeCapabilities?.ownCashbox ?? (hasAnyRole(['sales_manager', 'manager']) && page.props.auth?.user?.gym_id != null));
 const canViewSalesReports = computed(() => page.props.sectionCapabilities?.sales_reports ?? hasAnyRole(['admin', 'founder', 'super_admin', 'owner']));
 const canViewSalaryReports = computed(() => page.props.sectionCapabilities?.salary_reports ?? hasAnyRole(['admin', 'founder', 'super_admin', 'owner']));
+const canViewPartnerReports = computed(() => hasAnyRole(['owner', 'admin', 'founder', 'super_admin']));
 </script>
 
 <template>
@@ -57,9 +58,14 @@ const canViewSalaryReports = computed(() => page.props.sectionCapabilities?.sala
                 v-if="canViewOwnCashbox"
                 :class="['menu-item', route().current('daily-cashbox.index') ? 'active' : '']"
             >
-                <Link :href="route('daily-cashbox.index', { locale: currentLocale })" class="menu-link">
+                <Link
+                    :href="
+                        route('daily-cashbox.index', { locale: currentLocale })
+                    "
+                    class="menu-link"
+                >
                     <i class="menu-icon icon-base ti tabler-cash-register"></i>
-                    <div>{{ useTrans('app.daily_cashbox.title') }}</div>
+                    <div>{{ useTrans("app.daily_cashbox.title") }}</div>
                 </Link>
             </li>
             <li
@@ -272,6 +278,22 @@ const canViewSalaryReports = computed(() => page.props.sectionCapabilities?.sala
             </li>
 
             <li
+                v-if="hasRole('trainer') && (page.props.sectionCapabilities?.trainers ?? true)"
+                :class="[
+                    'menu-item',
+                    route().current('trainer.today-visits') ? 'active' : '',
+                ]"
+            >
+                <Link
+                    :href="route('trainer.today-visits', { locale: currentLocale })"
+                    class="menu-link"
+                >
+                    <i class="menu-icon icon-base ti tabler-calendar-check"></i>
+                    <div>{{ useTrans("app.sidebar.today_visits") }}</div>
+                </Link>
+            </li>
+
+            <li
                 v-if="page.props.sectionCapabilities?.schedules ?? hasAnyRole([
                         'owner',
                         'admin',
@@ -458,7 +480,7 @@ const canViewSalaryReports = computed(() => page.props.sectionCapabilities?.sala
             </li>
 
             <li
-                v-if="canViewSalesReports || canViewSalaryReports"
+                v-if="canViewSalesReports || canViewSalaryReports || canViewPartnerReports"
                 :class="[
                     'menu-item',
                     route().current('reports.*') ? 'active open' : '',
@@ -471,6 +493,11 @@ const canViewSalaryReports = computed(() => page.props.sectionCapabilities?.sala
                     <div>{{ useTrans("app.sidebar.reports") }}</div>
                 </a>
                 <ul class="menu-sub">
+                    <li v-if="canViewPartnerReports" :class="['menu-item', route().current('reports.partner-membership-sales*') ? 'active' : '']">
+                        <Link :href="route('reports.partner-membership-sales', { locale: currentLocale })" class="menu-link">
+                            <div>{{ useTrans('app.partner_sales.report_title') }}</div>
+                        </Link>
+                    </li>
                     <li v-if="canViewSalesReports"
                         :class="[
                             'menu-item',
@@ -815,6 +842,79 @@ const canViewSalaryReports = computed(() => page.props.sectionCapabilities?.sala
                 >
                     <i class="menu-icon icon-base ti tabler-package-export"></i>
                     <div>{{ useTrans("app.sidebar.product_consumption") }}</div>
+                </Link>
+            </li>
+            <li
+                v-if="
+                    hasAnyRole(['sales_manager', 'manager', 'super_admin']) &&
+                    page.props.auth?.user?.gym_id != null
+                "
+                :class="[
+                    'menu-item',
+                    route().current('visitor-services.categories.*')
+                        ? 'active'
+                        : '',
+                ]"
+            >
+                <Link
+                    :href="
+                        route('visitor-services.categories.index', {
+                            locale: currentLocale,
+                        })
+                    "
+                    class="menu-link"
+                >
+                    <i class="menu-icon icon-base ti tabler-category"></i>
+                    <div>
+                        {{ useTrans("app.visitor_services.categories_title") }}
+                    </div>
+                </Link>
+            </li>
+            <li
+                v-if="
+                    hasAnyRole(['sales_manager', 'manager', 'super_admin']) &&
+                    page.props.auth?.user?.gym_id != null
+                "
+                :class="[
+                    'menu-item',
+                    route().current('visitor-services.index') ||
+                    route().current('visitor-services.services.*')
+                        ? 'active'
+                        : '',
+                ]"
+            >
+                <Link
+                    :href="
+                        route('visitor-services.index', {
+                            locale: currentLocale,
+                        })
+                    "
+                    class="menu-link"
+                >
+                    <i class="menu-icon icon-base ti tabler-clock-dollar"></i>
+                    <div>{{ useTrans("app.sidebar.visitor_services") }}</div>
+                </Link>
+            </li>
+            <li
+                v-if="
+                    hasAnyRole(['sales_manager', 'manager', 'super_admin']) &&
+                    page.props.auth?.user?.gym_id != null
+                "
+                :class="[
+                    'menu-item',
+                    route().current('visitor-services.sales.*') ? 'active' : '',
+                ]"
+            >
+                <Link
+                    :href="
+                        route('visitor-services.sales.index', {
+                            locale: currentLocale,
+                        })
+                    "
+                    class="menu-link"
+                >
+                    <i class="menu-icon icon-base ti tabler-receipt"></i>
+                    <div>{{ useTrans("app.visitor_services.sales") }}</div>
                 </Link>
             </li>
         </ul>

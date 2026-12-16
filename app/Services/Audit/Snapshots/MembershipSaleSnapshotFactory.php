@@ -12,6 +12,7 @@ class MembershipSaleSnapshotFactory
             'user:id,name,surname',
             'person:id,name,surname,email,phone',
             'gym:id,name',
+            'partner',
             'membershipPlan.translations',
             'personMemberships.trainer:id,name,surname',
             'personMemberships.freezes',
@@ -24,6 +25,7 @@ class MembershipSaleSnapshotFactory
 
         return [
             'id' => $sale->id,
+            'partner' => $sale->partner ? ['id' => $sale->partner->id, 'name' => $sale->partner->name] : null,
             'person' => $sale->person ? [
                 'id' => $sale->person->id,
                 'name' => $this->fullName($sale->person),

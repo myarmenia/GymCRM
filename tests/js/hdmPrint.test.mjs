@@ -48,6 +48,31 @@ test('a lost card response is saved as pending and never retried', async () => {
     assert.equal(result.pending, true)
 })
 
+test('gateway warning and empty socket response keep a charged card attempt pending', async () => {
+    const gatewayOutput = '<br />Warning: socket_read timed out<br />'
+        + JSON.stringify({ success: false, error: 'EMPTY_RESPONSE', new_session_key: 'secret-key', cashier_id: 4 })
+    const { result, calls } = await run(data(), url => url === '/crm/update'
+        ? { data: { success: true, payment_status: 'pending' } }
+        : { data: gatewayOutput })
+
+    assert.equal(calls.filter(call => call.url.startsWith('/gateway')).length, 1)
+    assert.equal(calls[1].payload.status, 'pending')
+    assert.equal(calls[1].payload.response.error, 'EMPTY_RESPONSE')
+    assert.equal(calls[1].payload.response.new_session_key, undefined)
+    assert.equal(calls[1].payload.response.raw_result, undefined)
+    assert.equal(result.pending, true)
+})
+
+test('explicit bank decline marks the card attempt failed', async () => {
+    const { result, calls } = await run(data(), url => url === '/crm/update'
+        ? { data: { success: true, payment_status: 'failed' } }
+        : { data: { success: false, result: { pos_response: { approved: false, amount: 40 } } } })
+
+    assert.equal(calls[1].payload.status, 'failed')
+    assert.equal(result.payment_status, 'failed')
+    assert.equal(result.pending, false)
+})
+
 test('CRM failure does not overwrite the original successful gateway result', async () => {
     const { result, calls } = await run(data(), url => {
         if (url === '/crm/update') throw new Error('CRM unavailable')

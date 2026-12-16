@@ -57,7 +57,7 @@ class PersonVisitService
         }
 
         $recentAttendances = AttendanceSheet::query()
-            ->with('personMemberships.membershipPlan.translations')
+            ->with(['personMemberships.membershipPlan.translations', 'visitorServiceUses.sale:id,name'])
             ->where('relation_type', Person::class)
             ->where('relation_id', $person->id)
             ->when(!$user->hasRole('owner'), function ($query) use ($user) {
@@ -111,6 +111,11 @@ class PersonVisitService
         }
 
         $now = Carbon::createFromFormat('Y-m-d\TH:i', $manualDateTime, self::LOCAL_TIMEZONE);
+        if ($now->copy()->startOfMinute()->greaterThan(Carbon::now(self::LOCAL_TIMEZONE))) {
+            throw ValidationException::withMessages([
+                'manual_datetime' => __('backend_messages.manual_entry_future_time'),
+            ]);
+        }
 
         if ($action === 'entry') {
             return DB::transaction(function () use ($person, $user, $membershipId, $now): AttendanceSheet {

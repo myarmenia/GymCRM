@@ -32,6 +32,7 @@ class UpdateMembershipSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'partner_id' => ['missing'],
             'membership_discount_ids' => ['nullable', 'array'],
             'membership_discount_ids.*' => ['integer', 'exists:discounts,id'],
             'apply_discount' => ['sometimes', 'boolean'],
@@ -64,6 +65,7 @@ class UpdateMembershipSaleRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'partner_id.missing' => __('partner_sales.partner_locked'),
             'integer' => __('validation.integer'),
             'numeric' => __('validation.numeric'),
             'min.numeric' => __('validation.min.numeric'),

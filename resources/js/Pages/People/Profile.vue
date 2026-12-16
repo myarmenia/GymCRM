@@ -11,6 +11,14 @@ import { formatDateTimeInYerevan, todayInYerevan } from '@/utils/yerevanDate'
 const page = usePage()
 const membershipCan = useMembershipAccess()
 const t = (key, replacements = {}) => translate(page.props.translations, `app.people.${key}`, replacements)
+const serviceT = key => translate(page.props.translations, `app.visitor_services.${key}`)
+const serviceUsageLabel = sale => {
+    if (sale.pricing_type === 'minute' || (sale.pricing_type == null && sale.duration_minutes != null && sale.visits_limit == null)) {
+        const minutes = Number(sale.duration_minutes ?? 0)
+        return `${minutes} / ${minutes * Number(sale.visits_used ?? 0)} ${serviceT('minutes').toLowerCase()}`
+    }
+    return `${sale.visits_limit ?? t('unlimited')} / ${sale.visits_used ?? 0}`
+}
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy')
 const isFounder = computed(() =>
     page.props.auth?.user?.roles?.some(role => role.name === 'founder'),
@@ -18,6 +26,7 @@ const isFounder = computed(() =>
 
 const props = defineProps({
     person: Object,
+    visitorServiceSales: { type: Array, default: () => [] },
     contactNotes: { type: Array, default: () => [] },
     canAddContactNote: { type: Boolean, default: false },
     contactNoteRequiresSalesManager: { type: Boolean, default: false },
@@ -522,6 +531,17 @@ const secondaryInfoItems = computed(() => [
                             {{ t('financial') }}
                         </button>
                     </li>
+                    <li class="nav-item">
+                        <button
+                            type="button"
+                            class="nav-link"
+                            :class="{ active: activeTab === 'services' }"
+                            @click="activeTab = 'services'"
+                        >
+                            <i class="icon-base ti tabler-briefcase me-1"></i>
+                            {{ serviceT('sales') }}
+                        </button>
+                    </li>
                 </ul>
             </div>
 
@@ -795,7 +815,7 @@ const secondaryInfoItems = computed(() => [
                     </div>
                 </div>
 
-                <div v-else>
+                <div v-else-if="activeTab === 'finance'">
                     <div class="row g-4 mb-4">
                         <div class="col-md-6 col-xl">
                             <div class="finance-card border-danger">
@@ -869,6 +889,38 @@ const secondaryInfoItems = computed(() => [
                             </tbody>
                         </table>
                     </div>
+                </div>
+
+                <div v-else>
+                    <div v-if="visitorServiceSales.length" class="table-responsive">
+                        <table class="table table-bordered align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>{{ serviceT('name') }}</th>
+                                    <th>{{ serviceT('price') }}</th>
+                                    <th>{{ serviceT('starts_on') }}</th>
+                                    <th>{{ serviceT('ends_on') }}</th>
+                                    <th>{{ serviceT('used') }}</th>
+                                    <th>{{ serviceT('status') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="sale in visitorServiceSales" :key="sale.id">
+                                    <td>{{ sale.name }}</td>
+                                    <td>{{ formatAmount(sale.price) }}</td>
+                                    <td>{{ formatDate(sale.starts_on) }}</td>
+                                    <td>{{ formatDate(sale.ends_on) }}</td>
+                                    <td>{{ serviceUsageLabel(sale) }}</td>
+                                    <td>
+                                        <span class="badge" :class="sale.status === 'active' ? 'bg-label-success' : 'bg-label-danger'">
+                                            {{ serviceT(sale.status) }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div v-else class="empty-state py-5">{{ serviceT('no_sales') }}</div>
                 </div>
             </div>
         </div>

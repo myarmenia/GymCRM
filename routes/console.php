@@ -25,6 +25,8 @@ Artisan::command('sale-contracts:generate-pending', function (SaleContractServic
         });
 })->purpose('Generate locally stored membership sale contract PDFs');
 
+Schedule::command('visitor-services:notify-expired')->everyMinute()->withoutOverlapping(5);
+
 Schedule::command('sale-contracts:generate-pending')->everyMinute()->withoutOverlapping();
 
 Schedule::command('memberships:update-freeze-statuses')->everyMinute()->withoutOverlapping();
