@@ -1,6 +1,7 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { computed, ref } from 'vue'
-import { Head, router, useForm, usePage } from '@inertiajs/vue3'
+import { Head, useForm, usePage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue'
 import Pagination from '@/Components/Pagination.vue'
 import ContactPersonActions from './ContactPersonActions.vue'
@@ -40,7 +41,7 @@ const linkForm = useForm({ phone_number: '', relationship: '' })
 const noteForm = useForm({ note: '' })
 const editForm = useForm(blank())
 
-const applyFilters = () => router.get(
+const applyFilters = () => visitList(
     route('contact-notes.index', { locale: locale.value }),
     Object.fromEntries(Object.entries(filter.value).filter(([, value]) => value !== '')),
     { preserveState: true, preserveScroll: true, replace: true },
@@ -194,7 +195,7 @@ const toggleGroup = group => { expanded.value = expanded.value === group.id ? nu
                 </template>
                 <tr v-if="!contactRows.length"><td colspan="6" class="text-center text-muted py-4">{{ t('empty') }}</td></tr>
             </tbody>
-        </table></div><div v-if="contacts.links?.length > 3" class="card-body"><Pagination :links="contacts.links" /></div></div>
+        </table></div><div class="card-body"><Pagination :paginator="contacts" list="contacts" /></div></div>
     </Index>
 </template>
 

@@ -1,8 +1,9 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
-import { Head, router, useForm, usePage } from '@inertiajs/vue3'
+import { Head, useForm, usePage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue'
 import Pagination from '@/Components/Pagination.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -300,7 +301,7 @@ const applyFilters = () => {
     delete query.payables_page
     delete query.history_page
 
-    router.get(
+    visitList(
         route('salary-payouts.index', { locale: currentLocale.value }),
         cleanQuery(query),
         {
@@ -797,7 +798,7 @@ const hasAuditNotes = payout => Boolean(
                 </table>
             </div>
             <div v-if="payables.links?.length" class="card-footer">
-                <Pagination :links="payables.links" />
+                <Pagination :paginator="payables" list="payables" />
             </div>
         </div>
 
@@ -1010,7 +1011,7 @@ const hasAuditNotes = payout => Boolean(
                 </div>
             </div>
             <div v-if="payouts.links?.length" class="card-footer">
-                <Pagination :links="payouts.links" />
+                <Pagination :paginator="payouts" list="payouts" />
             </div>
         </div>
 

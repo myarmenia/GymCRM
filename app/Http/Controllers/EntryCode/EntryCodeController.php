@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\EntryCode;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Services\EntryCodes\EntryCodeService;
 use App\Http\Requests\EntryCode\StoreEntryCodeRequest;
@@ -17,7 +18,7 @@ class EntryCodeController extends Controller
 
     public function list(Request $request)
     {
-        $entryCodes = $this->entryCodeService->getAllPaginated(10, $request->query());
+        $entryCodes = $this->entryCodeService->getAllPaginated(ListPagination::size(), $request->query());
         $gyms = $this->entryCodeService
             ->getGymsForCurrentUser()
             ->map(fn (Gym $gym) => [
@@ -26,10 +27,10 @@ class EntryCodeController extends Controller
             ])
             ->values();
 
-        return Inertia::render('EntryCode/List', [
+        return ListPagination::render('EntryCode/List', [
             'entryCodes' => $entryCodes,
             'gyms' => $gyms,
-        ]);
+        ], 'entryCodes');
     }
     
 

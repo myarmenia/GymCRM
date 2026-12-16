@@ -1,4 +1,5 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { Head, Link, router, usePage } from "@inertiajs/vue3";
@@ -138,13 +139,15 @@ const removeProduct = (id) => {
 };
 watch(
     () => props.products?.data,
-    (newProducts) => {
+    (newProducts, previousProducts) => {
         productsData.value = [...(newProducts ?? [])];
-        selectedProductIds.value = [];
+        const appended = props.products.selected_size === 'all'
+            && props.products.current_page > 1
+            && newProducts.length > (previousProducts?.length ?? 0);
+        if (!appended) selectedProductIds.value = [];
     },
     { deep: true },
 );
-const paginationLinks = computed(() => props.products?.links ?? []);
 
 const localCategories = computed(() => {
     return props.categories?.data ?? props.categories ?? [];
@@ -191,7 +194,7 @@ const search = () => {
         params.warehouse_id = warehouseId.value;
     }
 
-    router.get(route("products.index", { locale: currentLocale }), params, {
+    visitList(route("products.index", { locale: currentLocale }), params, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -204,7 +207,7 @@ const resetFilters = () => {
     subCategoryId.value = "";
     warehouseId.value = "";
 
-    router.get(
+    visitList(
         route("products.index", { locale: currentLocale }),
         {},
         {
@@ -488,7 +491,7 @@ console.log(props.products.data);
                     </table>
                 </div>
 
-                <Pagination :links="paginationLinks" />
+                <Pagination :paginator="products" list="products" />
             </div>
         </div>
 

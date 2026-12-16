@@ -1,9 +1,10 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue';
 import { Head, router, usePage, Link } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import DeleteButton from '@/Components/DeleteButton.vue';
 import ToggleStatus from '@/Components/ToggleStatus.vue';
 import { useAuth } from '@/composables/useAuth';
@@ -23,6 +24,7 @@ const props = defineProps({
 const warehousesList = ref(props.warehouses.data);
 
 
+watch(() => props.warehouses.data, rows => { warehousesList.value = [...rows] })
 </script>
 
 <template>
@@ -118,6 +120,9 @@ const warehousesList = ref(props.warehouses.data);
                     </tbody>
                 </table>
             </div>
+                <div class="card-footer">
+                    <Pagination :paginator="warehouses" list="warehouses" />
+                </div>
         </div>
     </Index>
 </template>

@@ -1,7 +1,8 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head, Link, usePage } from "@inertiajs/vue3";
 import DeleteButton from "@/Components/DeleteButton.vue";
@@ -23,7 +24,6 @@ const props = defineProps({
 });
 
 const categories = ref([...(props.categories.data ?? [])]);
-console.log("categories", props.categories.data);
 const openedCategory = ref(null);
 const errorModalMessage = ref("");
 const showDeleteError = (message) => {
@@ -64,6 +64,7 @@ const removeSubCategory = (categoryId, subId) => {
         (sub) => sub.id !== subId,
     );
 };
+watch(() => props.categories.data, rows => { categories.value = [...rows] })
 </script>
 
 <template>
@@ -339,6 +340,9 @@ const removeSubCategory = (categoryId, subId) => {
                         </tbody>
                     </table>
                 </div>
+                    <div class="card-footer">
+                        <Pagination :paginator="props.categories" list="categories" />
+                    </div>
             </div>
         </div>
         <div

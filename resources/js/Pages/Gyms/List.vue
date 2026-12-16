@@ -1,7 +1,7 @@
 <script setup>
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
 import { Link, usePage } from "@inertiajs/vue3";
@@ -22,7 +22,7 @@ const page = usePage();
 const currentLocale = page.props.locale ?? "en";
 
 const gymsList = ref(props.gyms?.data ?? props.gyms ?? []);
-const pagination = ref(props.gyms?.links ? props.gyms : null);
+watch(() => props.gyms.data, rows => { gymsList.value = [...rows] })
 </script>
 
 <template>
@@ -140,8 +140,8 @@ const pagination = ref(props.gyms?.links ? props.gyms : null);
                 </div>
             </div>
 
-            <div v-if="pagination && pagination.links" class="card-footer">
-                <Pagination :links="pagination.links" />
+            <div v-if="gyms.links" class="card-footer">
+                <Pagination :paginator="gyms" list="gyms" />
             </div>
         </div>
     </Index>

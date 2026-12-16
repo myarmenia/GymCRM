@@ -1,7 +1,7 @@
 <script setup>
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
 import { Link, usePage } from "@inertiajs/vue3";
@@ -22,7 +22,7 @@ const currentLocale = page.props.locale ?? "en";
 
 // 💡 Պահպանում ենք քո պրոյեկտի reactivity-ի ստանդարտը
 const partnersList = ref(props.partners?.data ?? props.partners ?? []);
-const pagination = ref(props.partners?.links ? props.partners : null);
+watch(() => props.partners.data, rows => { partnersList.value = [...rows] })
 </script>
 
 <template>
@@ -169,8 +169,8 @@ const pagination = ref(props.partners?.links ? props.partners : null);
                 </div>
             </div>
 
-            <div v-if="pagination && pagination.links" class="card-footer">
-                <Pagination :links="pagination.links" />
+            <div v-if="partners.links" class="card-footer">
+                <Pagination :paginator="partners" list="partners" />
             </div>
         </div>
     </Index>

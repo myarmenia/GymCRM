@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Schedule;
 
+use App\Support\ListPagination;
 use App\DTO\Schedule\WorkTimeManagmentDto;
 use App\Helpers\MyHelper;
 use App\Http\Controllers\Controller;
@@ -26,14 +27,14 @@ class ScheduleController extends Controller
 
     public function index()
     {
-        $data = $this->scheduleService->getAll();
+        $data = $this->scheduleService->getAll(ListPagination::size());
         $locale = app()->getLocale();
         //dd(auth()->user()->getRoleNames());
-        return Inertia::render('Schedule/Index', [
+        return ListPagination::render('Schedule/Index', [
             'data' => $data,
             'locale' => $locale,
             'authUserRoles' => auth()->user()->getRoleNames(),
-        ]);
+        ], 'data');
     }
 
     public function trainerOccupancy(TrainerOccupancyCalendarRequest $request)
@@ -64,13 +65,13 @@ class ScheduleController extends Controller
         $gym_id = MyHelper::find_auth_user_client();
         //dd($gym_id);
         $this->scheduleService->store($dto,  $gym_id);
-        $data = $this->scheduleService->getAll();
+        $data = $this->scheduleService->getAll(ListPagination::size());
 
-        return Inertia::render('Schedule/Index', [
+        return ListPagination::render('Schedule/Index', [
             'data' => $data,
             'locale' => app()->getLocale(),
             'authUserRoles' => auth()->user()->getRoleNames(),
-        ])->with('success', 'Schedule created successfully.');
+        ], 'data')->with('success', 'Schedule created successfully.');
     }
     public function edit($locale, $id)
     {

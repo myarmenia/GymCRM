@@ -136,7 +136,7 @@ const toggleStatus = (config) => {
                     </table>
                 </div>
 
-                <Pagination v-if="configs.links?.length > 3" :links="configs.links" />
+                <Pagination :paginator="configs" list="configs" />
             </div>
         </div>
     </Index>

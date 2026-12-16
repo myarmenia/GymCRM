@@ -225,7 +225,8 @@ class DailyCashboxTest extends TestCase
                 ->where('summary.today_sales_count', 1)
                 ->where('entries.total', 27)
                 ->where('entries.current_page', 2)
-                ->has('entries.data', 2));
+                ->where('entries.per_page', 20)
+                ->has('entries.data', 7));
     }
 
     public function test_invalid_and_refund_payments_are_excluded_and_deleted_sale_labels_are_preserved(): void

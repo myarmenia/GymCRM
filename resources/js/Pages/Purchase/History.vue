@@ -1,4 +1,5 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { Head, router, useForm, usePage } from "@inertiajs/vue3";
@@ -232,7 +233,7 @@ const buildParams = () => {
 };
 
 const applyFilters = () => {
-    router.get(
+    visitList(
         route("purchase.history", { locale: currentLocale }),
         buildParams(),
         {
@@ -251,7 +252,7 @@ const resetFilters = () => {
     personId.value = "";
     warehouseId.value = "";
 
-    router.get(
+    visitList(
         route("purchase.history", { locale: currentLocale }),
         {},
         {
@@ -614,10 +615,7 @@ const resetFilters = () => {
                     </table>
                 </div>
 
-                <Pagination
-                    v-if="purchases.links?.length"
-                    :links="purchases.links"
-                />
+                <Pagination :paginator="purchases" list="purchases" />
             </div>
         </div>
 

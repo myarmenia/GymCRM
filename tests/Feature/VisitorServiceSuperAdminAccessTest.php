@@ -10,6 +10,7 @@ use App\Models\VisitorService;
 use App\Models\VisitorServiceCategory;
 use App\Models\VisitorServiceSale;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -46,10 +47,10 @@ class VisitorServiceSuperAdminAccessTest extends TestCase
         $this->actingAs($user);
         $this->get(route('visitor-services.categories.index', ['locale' => 'hy']))
             ->assertInertia(fn (Assert $page) => $page
-                ->component('VisitorServices/Categories/Index')->has('categories', 1));
+                ->component('VisitorServices/Categories/Index')->has('categories.data', 1));
         $this->get(route('visitor-services.index', ['locale' => 'hy']))
             ->assertInertia(fn (Assert $page) => $page
-                ->component('VisitorServices/Services/Index')->has('services', 1));
+                ->component('VisitorServices/Services/Index')->has('services.data', 1));
         $this->get(route('visitor-services.sales.index', ['locale' => 'hy']))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('VisitorServices/Sales/Index')->has('sales.data', 1)->etc());
@@ -120,5 +121,54 @@ class VisitorServiceSuperAdminAccessTest extends TestCase
         $this->assertDatabaseHas('visitor_service_categories', ['id' => $category->id, 'name' => 'Sales update']);
         $this->assertDatabaseHas('visitor_services', ['gym_id' => $gym->id, 'name' => 'Sales service']);
         $this->assertDatabaseHas('visitor_services', ['id' => $service->id, 'name' => 'Sales update']);
+    }
+
+    public function test_catalog_pages_and_appends_only_the_next_batch_from_the_users_gym(): void
+    {
+        $gym = Gym::query()->create(['name' => 'Catalog gym']);
+        $otherGym = Gym::query()->create(['name' => 'Another gym']);
+        $user = User::factory()->create(['gym_id' => $gym->id, 'active' => true]);
+        $user->assignRole(Role::query()->firstOrCreate([
+            'name' => 'super_admin', 'guard_name' => 'web', 'g_name' => 'super_admin',
+        ]));
+
+        $categories = collect(range(1, 205))->map(fn (int $row): array => [
+            'uuid' => (string) Str::uuid(), 'gym_id' => $gym->id,
+            'name' => sprintf('Category %03d', $row), 'active' => true,
+        ]);
+        VisitorServiceCategory::query()->insert($categories->all());
+        VisitorServiceCategory::query()->create([
+            'gym_id' => $otherGym->id, 'name' => 'Another category', 'active' => true,
+        ]);
+        $url = route('visitor-services.categories.index', ['locale' => 'en']);
+
+        $this->actingAs($user);
+        $this->get($url.'?per_page=500')->assertInertia(fn (Assert $page) => $page
+            ->where('categories.selected_size', '20')->has('categories.data', 20));
+        $this->get($url.'?per_page=10&page=2')->assertInertia(fn (Assert $page) => $page
+            ->where('categories.selected_size', '10')->has('categories.data', 10)
+            ->where('categories.data.0.name', 'Category 011'));
+        $initial = $this->get($url.'?per_page=all')->assertInertia(fn (Assert $page) => $page
+            ->where('categories.selected_size', 'all')->where('categories.total', 205)
+            ->where('categories.current_page', 1)->has('categories.data', 100)
+            ->where('categories.data.99.name', 'Category 100'));
+
+        $headers = [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => $initial->viewData('page')['version'] ?? '',
+            'X-Inertia-Partial-Component' => 'VisitorServices/Categories/Index',
+            'X-Inertia-Partial-Data' => 'categories',
+            'X-List-Append' => 'categories',
+        ];
+        $this->get($url.'?per_page=all&page=2', $headers)->assertOk()
+            ->assertJsonPath('mergeProps.0', 'categories.data')
+            ->assertJsonPath('matchPropsOn.0', 'categories.data.id')
+            ->assertJsonPath('props.categories.current_page', 2)
+            ->assertJsonCount(100, 'props.categories.data')
+            ->assertJsonPath('props.categories.data.0.name', 'Category 101');
+        $this->get($url.'?per_page=all&page=3', $headers)->assertOk()
+            ->assertJsonCount(5, 'props.categories.data')
+            ->assertJsonPath('props.categories.data.4.name', 'Category 205')
+            ->assertJsonPath('props.categories.next_page_url', null);
     }
 }

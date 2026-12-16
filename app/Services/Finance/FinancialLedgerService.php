@@ -2,6 +2,7 @@
 
 namespace App\Services\Finance;
 
+use App\Support\ListPagination;
 use App\Models\FinancialCategory;
 use App\Models\FinancialTransaction;
 use App\Models\Gym;
@@ -367,7 +368,7 @@ class FinancialLedgerService
         $transactions = $filtered
             ->latest('occurred_at')
             ->latest('id')
-            ->paginate(25)
+            ->paginate(ListPagination::size())
             ->withQueryString();
 
         return [

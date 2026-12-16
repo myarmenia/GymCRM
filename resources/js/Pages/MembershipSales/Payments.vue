@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { computed, nextTick, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
 import InputError from '@/Components/InputError.vue'
@@ -18,6 +19,7 @@ const { confirm } = useConfirm()
 const alert = useAlert()
 
 const props = defineProps({
+    paymentHistory: { type: Object, required: true },
     membershipSale: Object,
     paymentMethods: {
         type: Array,
@@ -83,6 +85,10 @@ const terminationForm = useForm({
 const membership = computed(() => props.membershipSale.person_memberships?.[0] ?? null)
 const saleDiscounts = computed(() => props.membershipSale.discounts ?? [])
 const transactions = computed(() => props.membershipSale.payments ?? [])
+const visibleTransactions = computed(() => {
+    const byId = new Map(transactions.value.map(payment => [payment.id, payment]));
+    return props.paymentHistory.data.map(({ id }) => byId.get(id)).filter(Boolean);
+})
 const debt = computed(() => Number(props.debtAmount || 0))
 const paid = computed(() => Number(props.paidAmount || 0))
 const refunded = computed(() => Number(props.refundedAmount || 0))
@@ -911,7 +917,7 @@ const cancelMembership = async () => {
             </div>
             <div class="card-body">
                 <div
-                    v-if="transactions.length"
+                    v-if="visibleTransactions.length"
                     class="table-responsive text-nowrap"
                 >
                     <table class="table table-bordered">
@@ -929,7 +935,7 @@ const cancelMembership = async () => {
                         </thead>
                         <tbody>
                             <tr
-                                v-for="transaction in transactions"
+                                v-for="transaction in visibleTransactions"
                                 :key="transaction.id"
                                 :class="{ 'table-danger': transaction.type === 'refund' }"
                             >
@@ -1011,6 +1017,7 @@ const cancelMembership = async () => {
                 >
                     {{ t('people.no_transactions') }}
                 </div>
+                <Pagination :paginator="paymentHistory" list="paymentHistory" />
             </div>
         </div>
 

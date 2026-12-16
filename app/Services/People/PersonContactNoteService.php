@@ -6,6 +6,7 @@ use App\Models\ContactNote;
 use App\Models\ContactProfile;
 use App\Models\Person;
 use App\Models\User;
+use App\Support\ListPagination;
 use App\Services\MembershipSales\ContactNoteOwnershipService;
 use App\Services\MembershipSales\ContactNotePhone;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,7 +20,7 @@ class PersonContactNoteService
         private readonly ContactNoteOwnershipService $ownership,
     ) {}
 
-    public function pageData(Person $person, User $viewer): array
+    public function pageData(Person $person, User $viewer, ?int $perPage = null): array
     {
         $variants = ContactNotePhone::variants((string) $person->phone);
         $canAccessGym = $viewer->gym_id !== null
@@ -37,11 +38,15 @@ class PersonContactNoteService
                 ->get(['id', 'name', 'surname'])
             : collect();
 
-        $notes = $variants === [] || $gymIds === [] ? collect() : $this->notesForPhones($variants, $gymIds)
-            ->with(['user:id,name,surname', 'writer:id,name,surname'])
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->get();
+        if ($variants === [] || $gymIds === []) {
+            $notes = $perPage === null ? collect() : ListPagination::collection(collect(), 'notes_page');
+        } else {
+            $notesQuery = $this->notesForPhones($variants, $gymIds)
+                ->with(['user:id,name,surname', 'writer:id,name,surname'])
+                ->orderByDesc('created_at')
+                ->orderByDesc('id');
+            $notes = $perPage === null ? $notesQuery->get() : $notesQuery->paginate($perPage, pageName: 'notes_page');
+        }
 
         return [
             'contactNotes' => $notes,

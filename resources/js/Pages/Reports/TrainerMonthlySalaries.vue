@@ -1,8 +1,9 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
-import { Head, router, usePage } from '@inertiajs/vue3'
+import { Head, usePage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue'
 import Pagination from '@/Components/Pagination.vue'
 import TableFilter from '@/Components/TableFilter.vue'
@@ -51,7 +52,7 @@ const withoutPageParams = params => {
 }
 
 const routeWithFilters = query => {
-    router.get(
+    visitList(
         route('reports.trainer-monthly-salaries', { locale: currentLocale.value }),
         cleanQuery(withoutPageParams(query)),
         {
@@ -295,7 +296,7 @@ const statusClass = status => ({
                 v-if="salaries.links?.length"
                 class="card-footer"
             >
-                <Pagination :links="salaries.links" />
+                <Pagination :paginator="salaries" list="salaries" />
             </div>
         </div>
     </Index>

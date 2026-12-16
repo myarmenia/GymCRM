@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ListPagination;
 use App\Models\ActivityLog;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,13 +19,13 @@ class ActivityLogController extends Controller
         $logs = $this->visibleLogs($user)
             ->with(['user', 'loggable'])
             ->latest()
-            ->paginate(25)
+            ->paginate(ListPagination::size())
             ->withQueryString()
             ->through(fn (ActivityLog $log) => $this->formatLog($log));
 
-        return Inertia::render('Logs/Index', [
+        return ListPagination::render('Logs/Index', [
             'logs' => $logs,
-        ]);
+        ], 'logs');
     }
 
     public function show(Request $request, string $locale, ActivityLog $log): Response

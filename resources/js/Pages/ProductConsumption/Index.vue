@@ -1,9 +1,10 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { ref } from "vue";
 import AppLayout from "@/Layouts/Index.vue";
-import { Head, Link, router, usePage } from "@inertiajs/vue3";
+import { Head, Link, usePage } from "@inertiajs/vue3";
 import Pagination from "@/Components/Pagination.vue";
 
 const translationPage = useTranslationPage()
@@ -27,7 +28,7 @@ const currentLocale = page.props.locale ?? "en";
 const search = ref(props.filters.search ?? "");
 
 const submitSearch = () => {
-    router.get(
+    visitList(
         route("product-consumptions.index", { locale: currentLocale }),
         { search: search.value },
         {
@@ -40,7 +41,7 @@ const submitSearch = () => {
 const resetSearch = () => {
     search.value = "";
 
-    router.get(
+    visitList(
         route("product-consumptions.index", { locale: currentLocale }),
         {},
         {
@@ -113,7 +114,7 @@ const resetSearch = () => {
                             >
                                 <td>
                                     {{
-                                        (consumptions.current_page - 1) *
+                                        (consumptions.selected_size === 'all' ? 0 : consumptions.current_page - 1) *
                                             consumptions.per_page +
                                         index +
                                         1
@@ -159,7 +160,7 @@ const resetSearch = () => {
                         </tbody>
                     </table>
                 </div>
-                <Pagination :links="consumptions.links" />
+                <Pagination :paginator="consumptions" list="consumptions" />
             </div>
         </div>
     </AppLayout>

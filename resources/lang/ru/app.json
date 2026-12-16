@@ -1,4 +1,13 @@
 {
+    "pagination": {
+        "rows_per_page": "Строк на странице",
+        "all": "Все",
+        "shown": "Показано :shown из :total",
+        "loading": "Загрузка…",
+        "retry": "Повторить",
+        "load_more": "Загрузить ещё",
+        "filtered_total": "Итого по фильтру"
+    },
     "visitor_services": {
         "cancellation_pending": "Ожидается фискальный возврат",
         "return_failed": "Не удалось завершить фискальный возврат.",

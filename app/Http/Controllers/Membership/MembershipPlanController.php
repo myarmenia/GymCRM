@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Membership;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Memberships\MembershipPlanStoreRequest;
 use App\Services\Memberships\MembershipPlanService;
-use Inertia\Inertia;
 
 class MembershipPlanController extends Controller
 {
@@ -15,9 +15,9 @@ class MembershipPlanController extends Controller
 
     public function list()
     {
-        return Inertia::render('MembershipPlans/List', [
-            'membershipPlans' => $this->membershipPlanService->getAllPaginated(),
-        ]);
+        return ListPagination::render('MembershipPlans/List', [
+            'membershipPlans' => $this->membershipPlanService->getAllPaginated(ListPagination::size()),
+        ], 'membershipPlans');
     }
 
     public function create()

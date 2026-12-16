@@ -1,4 +1,5 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { computed, reactive } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import Index from '@/Layouts/Index.vue';
@@ -37,7 +38,7 @@ const summaryCards = computed(() => [
     { label: trans('page.archived_count'), value: props.summary?.archived_count ?? 0, icon: 'tabler-archive', class: 'bg-label-secondary text-secondary' },
 ]);
 
-const applyFilters = () => router.get(route('owner-sales.index', { locale: locale.value }), filter, {
+const applyFilters = () => visitList(route('owner-sales.index', { locale: locale.value }), filter, {
     preserveState: true,
     preserveScroll: true,
     replace: true,
@@ -136,7 +137,7 @@ const badgeClass = (status) => ({
                         </tr></thead>
                         <tbody>
                             <tr v-for="(sale, index) in sales.data" :key="sale.id">
-                                <td>{{ ((sales.current_page ?? 1) - 1) * (sales.per_page ?? 10) + index + 1 }}</td>
+                                <td>{{ (sales.selected_size === 'all' ? 0 : (sales.current_page ?? 1) - 1) * (sales.per_page ?? 10) + index + 1 }}</td>
                                 <td class="fw-semibold">{{ sale.gym?.name ?? '—' }}</td>
                                 <td>{{ formatAmount(sale.amount) }}</td>
                                 <td>{{ ['cash', 'transfer'].includes(sale.payment_type) ? trans(`page.${sale.payment_type}`) : '—' }}</td>
@@ -171,7 +172,7 @@ const badgeClass = (status) => ({
                         </tbody>
                     </table>
                 </div>
-                <Pagination v-if="sales.links?.length > 3" :links="sales.links" />
+                <Pagination :paginator="sales" list="sales" />
             </div>
         </div>
     </Index>

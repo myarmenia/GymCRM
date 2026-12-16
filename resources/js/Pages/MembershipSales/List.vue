@@ -1,10 +1,11 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { computed, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
 import Pagination from '@/Components/Pagination.vue'
 import TableFilter from '@/Components/TableFilter.vue'
-import { Head, Link, router, usePage } from '@inertiajs/vue3'
+import { Head, Link, usePage } from '@inertiajs/vue3'
 import { todayInYerevan } from '@/utils/yerevanDate'
 import { useAuth } from '@/composables/useAuth'
 
@@ -308,7 +309,7 @@ const displayDebtAmount = sale => {
 const formattedAmount = value => Number(value || 0).toFixed(2)
 
 const applyFilters = (payload) => {
-    router.get(
+    visitList(
         route('membership_sale.list', { locale: currentLocale.value }),
         payload,
         {
@@ -332,7 +333,7 @@ const resetFilters = () => {
         date_to: '',
     }
 
-    router.get(
+    visitList(
         route('membership_sale.list', { locale: currentLocale.value }),
         {},
         {
@@ -550,7 +551,7 @@ const resetFilters = () => {
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="membershipSales" />
             </div>
         </div>
     </Index>

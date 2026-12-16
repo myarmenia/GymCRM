@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Membership;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\MembershipSales\ChangeMembershipSaleTrainerRequest;
 use App\Http\Requests\MembershipSales\ResolveCardPaymentRequest;
@@ -44,10 +45,10 @@ class MembershipSaleController extends Controller
 
     public function list(Request $request)
     {
-        return Inertia::render('MembershipSales/List', [
-            'membershipSales' => $this->membershipSaleService->getAllPaginated(filters: $request->query()),
+        return ListPagination::render('MembershipSales/List', [
+            'membershipSales' => $this->membershipSaleService->getAllPaginated(perPage: ListPagination::size(), filters: $request->query()),
             ...$this->membershipSaleService->filterOptions(),
-        ]);
+        ], 'membershipSales');
     }
 
     public function create($locale, $person)
@@ -143,23 +144,36 @@ class MembershipSaleController extends Controller
     {
         $pageData = $this->membershipSaleService->paymentPageData((int) $id);
 
-        return Inertia::render('MembershipSales/Payments', [
+        return ListPagination::render('MembershipSales/Payments', [
             ...$pageData,
+            'paymentHistory' => ListPagination::collection($pageData['membershipSale']->payments->map->only(['id'])),
             'prepaymentTermination' => $this->hdmPrepaymentTerminationService
                 ->pageData($pageData['membershipSale']),
             'gateway' => $this->hdmGateway(),
-        ]);
+        ], 'paymentHistory');
     }
 
     public function guests($locale, $id)
     {
-        return Inertia::render('MembershipSales/Guests', $this->membershipSaleGuestService->guestPageData((int) $id));
+        $data = $this->membershipSaleGuestService->guestPageData((int) $id);
+        $data['personMembership']->unsetRelation('guests');
+        $data['guests'] = ListPagination::collection($data['guests']);
+
+        return ListPagination::render('MembershipSales/Guests', $data, 'guests');
     }
 
     public function freezes($locale, $id)
     {
         try {
-            return Inertia::render('MembershipSales/Freezes', $this->membershipSaleFreezeService->freezePageData((int) $id));
+            $data = $this->membershipSaleFreezeService->freezePageData((int) $id);
+            $data['personMembership']->unsetRelation('freezes');
+            $data['freezePeriods'] = $data['freezes']->map(fn (array $freeze): array => array_intersect_key(
+                $freeze,
+                array_flip(['start_date', 'end_date', 'cancel_effective_date']),
+            ));
+            $data['freezes'] = ListPagination::collection($data['freezes']);
+
+            return ListPagination::render('MembershipSales/Freezes', $data, 'freezes');
         } catch (ValidationException $e) {
             return redirect()
                 ->route('membership_sale.list', ['locale' => app()->getLocale()])

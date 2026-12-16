@@ -30,9 +30,9 @@ class PersonService
         protected EntryCodeService $entryCodeService,
     ) {}
 
-    public function getAllPaginated(array $filters = [])
+    public function getAllPaginated(array $filters = [], int $perPage = 10)
     {
-        return $this->personRepository->paginateForUser(auth()->user(), 10, $filters);
+        return $this->personRepository->paginateForUser(auth()->user(), $perPage, $filters);
     }
 
     public function getById($id)
@@ -40,7 +40,7 @@ class PersonService
         return $this->personRepository->findOrFail((int) $id, ['gyms']);
     }
 
-    public function profileData(int $id): array
+    public function profileData(int $id, ?int $servicePageSize = null): array
     {
         $user = Auth::user();
 
@@ -88,13 +88,17 @@ class PersonService
         $monthStart = now('Asia/Yerevan')->startOfMonth();
         $lastEntry = (clone $entries)->orderByDesc('date')->orderByDesc('id')->first(['date']);
 
+        $visitorServiceSales = VisitorServiceSale::query()
+            ->where('person_id', $person->id)
+            ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
+            ->latest('id')
+            ->select(['id', 'name', 'price', 'starts_on', 'ends_on', 'pricing_type', 'duration_minutes', 'visits_used', 'visits_limit', 'status']);
+
         return [
             'person' => $person,
-            'visitorServiceSales' => VisitorServiceSale::query()
-                ->where('person_id', $person->id)
-                ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
-                ->latest('id')
-                ->get(['id', 'name', 'price', 'starts_on', 'ends_on', 'pricing_type', 'duration_minutes', 'visits_used', 'visits_limit', 'status']),
+            'visitorServiceSales' => $servicePageSize === null
+                ? $visitorServiceSales->get()
+                : $visitorServiceSales->paginate($servicePageSize, pageName: 'services_page'),
             'entryCode' => $entryPermission?->entryCode,
             'visitStats' => [
                 'total' => (clone $entries)->count(),

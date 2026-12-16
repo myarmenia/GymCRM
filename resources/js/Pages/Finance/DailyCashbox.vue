@@ -108,8 +108,8 @@ const summaryCards = computed(() => [
                     </tbody>
                 </table>
             </div>
-            <div v-if="entries.last_page > 1" class="card-body pt-0">
-                <Pagination :links="entries.links" />
+            <div class="card-body pt-0">
+                <Pagination :paginator="entries" list="entries" />
             </div>
         </div>
     </Index>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Gyms;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Models\Gym;
 use App\Services\Gyms\GymService;
@@ -29,12 +30,11 @@ class GymController extends Controller
             request()->session()->forget('pending_gym_settings_id');
         }
 
-        $gyms = $this->gymService->getAll();
-        $gyms->load('setting');
-        return Inertia::render('Gyms/List', [
+        $gyms = $this->gymService->getAllPaginated(ListPagination::size());
+        return ListPagination::render('Gyms/List', [
             'gyms' => $gyms,
             'canManageSettings' => Auth::user()->hasRole('owner'),
-        ]);
+        ], 'gyms');
     }
 
     public function create()

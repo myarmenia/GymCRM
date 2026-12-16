@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Support\ListPagination;
 use App\Interfaces\Reports\EntryExitReportRepositoryInterface;
 use App\Models\AttendanceSheet;
 use App\Models\Gym;
@@ -21,7 +22,7 @@ class EntryExitReportService
     {
         $filters = $this->reportFilters($filters);
         $entries = $this->entryExitReportRepository->entriesForSummary($user, $filters);
-        $paginatedEntries = $this->entryExitReportRepository->paginatedEntries($user, $filters);
+        $paginatedEntries = $this->entryExitReportRepository->paginatedEntries($user, $filters, ListPagination::size());
 
         $this->transformPaginator($paginatedEntries);
 

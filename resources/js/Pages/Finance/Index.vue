@@ -1,4 +1,5 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from "vue";
@@ -132,7 +133,7 @@ const printHref = computed(() =>
 );
 
 const applyFilters = () => {
-    router.get(
+    visitList(
         route("finance.index", { locale: currentLocale }),
         Object.fromEntries(
             Object.entries(filters.value).filter(
@@ -242,7 +243,7 @@ const creatorName = (creator) =>
         : t('operations.system');
 
 const rowNumber = (index) =>
-    (Number(props.transactions.current_page ?? 1) - 1) *
+    (props.transactions.selected_size === "all" ? 0 : Number(props.transactions.current_page ?? 1) - 1) *
         Number(props.transactions.per_page ?? 25) +
     index +
     1;
@@ -505,7 +506,7 @@ const rowNumber = (index) =>
                         </tbody>
                     </table>
                 </div>
-                <div class="card-footer"><Pagination :links="transactions.links" /></div>
+                <div class="card-footer"><Pagination :paginator="transactions" list="transactions" /></div>
             </div>
         </div>
 

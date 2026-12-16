@@ -100,7 +100,7 @@ const actionLabel = (action) => actionLabels[action] ?? action;
             </div>
 
             <div v-if="props.logs.links?.length" class="card-footer">
-                <Pagination :links="props.logs.links" />
+                <Pagination :paginator="props.logs" list="logs" />
             </div>
         </div>
     </Index>

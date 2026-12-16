@@ -109,7 +109,7 @@ const statusClass = (status) =>
             </div>
 
             <div v-if="salaries.links?.length" class="card-footer">
-                <Pagination :links="salaries.links" />
+                <Pagination :paginator="salaries" list="salaries" />
             </div>
         </div>
     </Index>

@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ListPagination;
 use App\Models\FinancialTransaction;
 use App\Services\Exports\ReportExcelExportService;
 use App\Services\Finance\FinancialLedgerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\View\View;
@@ -22,9 +22,10 @@ class FinancialTransactionController extends Controller
 
     public function index(Request $request): Response
     {
-        return Inertia::render(
+        return ListPagination::render(
             'Finance/Index',
             $this->financialLedgerService->pageData($request->user(), $request->query()),
+            'transactions',
         );
     }
 

@@ -25,11 +25,11 @@ class WarehouseController extends Controller
 
     public function list()
     {
-        $warehouses = $this->warehouseService->all();
+        $warehouses = $this->warehouseService->all(ListPagination::size());
         
-        return Inertia::render('Warehouses/List', [
+        return ListPagination::render('Warehouses/List', [
             'warehouses' => $warehouses
-        ]);
+        ], 'warehouses');
     }
 
     public function create()

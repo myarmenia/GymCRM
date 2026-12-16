@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Hdm;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Hdm\StoreHdmCashierRequest;
 use App\Http\Requests\Hdm\StoreHdmConfigRequest;
@@ -24,12 +25,12 @@ class HdmConfigurationController extends Controller
             ->with('gym:id,name')
             ->withCount('cashiers')
             ->latest('id')
-            ->paginate(10)
+            ->paginate(ListPagination::size())
             ->withQueryString();
 
-        return Inertia::render('HdmConfigurations/Index', [
+        return ListPagination::render('HdmConfigurations/Index', [
             'configs' => $configs,
-        ]);
+        ], 'configs');
     }
 
     public function create(): Response

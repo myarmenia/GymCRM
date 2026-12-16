@@ -23,9 +23,9 @@ class GymService
         return $this->gymRepository->getAll();
     }
 
-    public function getAllPaginated()
+    public function getAllPaginated(int $perPage = 10)
     {
-        return $this->gymRepository->paginate(10);
+        return $this->gymRepository->paginate($perPage, with: ['setting'], direction: 'asc');
     }
 
     public function availableLanguages()

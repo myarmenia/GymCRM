@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import AppLayout from "@/Layouts/Index.vue";
@@ -10,8 +11,8 @@ const t = (key, replacements = {}) => translate(translationPage.props.translatio
 
 const props = defineProps({
     data: {
-        type: Array,
-        default: () => [],
+        type: Object,
+        required: true,
     },
     authUserRoles: {
         type: Array,
@@ -23,13 +24,11 @@ const props = defineProps({
     },
 });
 
-console.log("props.data",props.data);
-
 const page = usePage();
 
 const currentLocale = computed(() => page.props.locale ?? props.locale);
 const visibleData = computed(() =>
-    props.data.filter((item) => item?.schedule_name),
+    props.data.data.filter((item) => item?.schedule_name),
 );
 
 const roleNames = computed(() => {
@@ -437,5 +436,6 @@ const deleteSchedule = (item) => {
                 </div>
             </section>
         </main>
+        <Pagination :paginator="data" list="data" />
     </AppLayout>
 </template>

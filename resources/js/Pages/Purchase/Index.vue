@@ -1,4 +1,5 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { Head, router, usePage } from "@inertiajs/vue3";
@@ -109,7 +110,6 @@ watch(discountPercent, (value) => {
     }
 });
 
-const paginationLinks = computed(() => props.products?.links ?? []);
 const localPeople = computed(() => props.peoples?.data ?? props.peoples ?? []);
 const localCategories = computed(
     () => props.categories?.data ?? props.categories ?? [],
@@ -490,7 +490,7 @@ const search = () => {
         params.sub_category_id = subCategoryId.value;
     }
 
-    router.get(getFilterRoute(), params, {
+    visitList(getFilterRoute(), params, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -503,7 +503,7 @@ const resetFilters = () => {
     subCategoryId.value = "";
     warehouseId.value = "";
 
-    router.get(getFilterRoute(), {}, {
+    visitList(getFilterRoute(), {}, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -871,8 +871,8 @@ const finishSale = async () => {
                                 </div>
                             </div>
 
-                            <div class="mt-4" v-if="paginationLinks.length">
-                                <Pagination :links="paginationLinks" />
+                            <div class="mt-4" v-if="products">
+                                <Pagination :paginator="products" list="products" />
                             </div>
                         </div>
 

@@ -1,6 +1,6 @@
 <script setup>
 import { translate } from '/resources/js/trans'
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
 import { Link, usePage } from "@inertiajs/vue3";
@@ -20,7 +20,6 @@ const isFounder = computed(() =>
     page.props.auth?.user?.roles?.some((role) => role.name === "founder"),
 );
 const membershipPlansList = ref(props.membershipPlans.data);
-const pagination = ref(props.membershipPlans);
 const durationTypes = computed(() => [
     { value: 'day', label: t('day') },
     { value: 'month', label: t('month') },
@@ -34,6 +33,7 @@ function findingDurationType(value) {
     const type = durationTypes.value.find(type => type.value === value);
     return type ? type.label : value;
 }
+watch(() => props.membershipPlans.data, rows => { membershipPlansList.value = [...rows] })
 </script>
 
 <template>
@@ -201,7 +201,7 @@ function findingDurationType(value) {
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="membershipPlans" list="membershipPlans" />
             </div>
         </div>
     </Index>

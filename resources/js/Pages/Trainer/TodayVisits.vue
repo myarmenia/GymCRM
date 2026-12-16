@@ -1,4 +1,5 @@
 <script setup>
+import { listSizes } from '@/utils/listPagination';
 import { computed } from 'vue'
 import { Head, Link, usePage } from '@inertiajs/vue3'
 import { translate } from '/resources/js/trans'
@@ -17,12 +18,14 @@ const currentLocale = computed(() => page.props.locale ?? page.props.lang ?? 'hy
 const sections = computed(() => [
     {
         key: 'can',
+        prop: 'canVisit',
         title: t('staff_reports.can_visit_today'),
         empty: t('staff_reports.no_customers_can_visit_today'),
         customers: props.canVisit,
     },
     {
         key: 'visited',
+        prop: 'alreadyVisited',
         title: t('staff_reports.already_visited_today'),
         empty: t('staff_reports.no_customers_visited_today'),
         customers: props.alreadyVisited,
@@ -62,7 +65,7 @@ const visitTime = (customer) => {
                 <Link
                     v-for="section in sections"
                     :key="section.key"
-                    :href="route('trainer.today-visits', { locale: currentLocale, ...(section.key === 'visited' ? { view: 'visited' } : {}) })"
+                    :href="route('trainer.today-visits', { locale: currentLocale, ...listSizes(page.url.split('?')[1] ?? ''), ...(section.key === 'visited' ? { view: 'visited' } : {}) })"
                     class="btn"
                     :class="section.key === activeView ? 'btn-primary' : 'btn-outline-primary'"
                     :aria-current="section.key === activeView ? 'page' : undefined"
@@ -119,8 +122,8 @@ const visitTime = (customer) => {
                 </div>
             </div>
 
-            <div v-if="currentSection.customers.last_page > 1" class="card-footer">
-                <Pagination :links="currentSection.customers.links" />
+            <div class="card-footer">
+                <Pagination :paginator="currentSection.customers" :list="currentSection.prop" />
             </div>
         </div>
     </Index>

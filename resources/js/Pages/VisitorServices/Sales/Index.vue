@@ -65,7 +65,7 @@ const cancelSale = async sale => {
                         </tbody>
                     </table>
                 </div>
-                <div class="card-body"><Pagination v-if="sales.links?.length > 3" :links="sales.links" /></div>
+                <div class="card-body"><Pagination :paginator="sales" list="sales" /></div>
             </div>
         </div>
     </Index>

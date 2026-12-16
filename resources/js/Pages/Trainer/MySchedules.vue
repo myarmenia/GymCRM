@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed } from "vue";
@@ -10,8 +11,8 @@ const t = (key, replacements = {}) => translate(translationPage.props.translatio
 
 const props = defineProps({
     schedules: {
-        type: Array,
-        default: () => [],
+        type: Object,
+        required: true,
     },
 });
 
@@ -25,7 +26,7 @@ const weekdays = {
     Sunday: t('staff_reports.sunday'),
 };
 
-const normalizedSchedules = computed(() => props.schedules ?? []);
+const normalizedSchedules = computed(() => props.schedules.data ?? []);
 
 const time = (value) => (value ? String(value).slice(0, 5) : "-");
 const weekday = (value) => weekdays[value] ?? value ?? "-";
@@ -134,5 +135,6 @@ const sessionType = (value) =>
                 </p>
             </div>
         </div>
+        <Pagination :paginator="schedules" list="schedules" />
     </Index>
 </template>

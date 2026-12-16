@@ -2,6 +2,7 @@
 
 namespace App\Services\Purchase;
 
+use App\Support\ListPagination;
 use App\Interfaces\Category\CategoryInterface;
 use App\Interfaces\People\PersonInterface;
 use App\Interfaces\Products\ProductsInterface;
@@ -58,7 +59,7 @@ class PurchaseService
             search: $search,
             categoryId: $categoryId,
             subCategoryId: $subCategoryId,
-            perPage: 10
+            perPage: ListPagination::size()
         );
 
         $products->getCollection()->transform(function ($product) use ($cashierWarehouse) {
@@ -110,7 +111,7 @@ class PurchaseService
                 : null,
             personId: $filters['person_id'] ?? null,
             warehouseId: $filters['warehouse_id'] ?? null,
-            perPage: 10
+            perPage: ListPagination::size()
         );
 
         $purchases->getCollection()->transform(function ($purchase) {

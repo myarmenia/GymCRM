@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Support\ListPagination;
 use App\Interfaces\Reports\SalespersonCommissionsReportRepositoryInterface;
 use App\Models\SalespersonCommission;
 use App\Models\User;
@@ -18,7 +19,7 @@ class SalespersonCommissionsReportService
     {
         $filters = $this->reportFilters($filters);
         $summaryCommissions = $this->salespersonCommissionsReportRepository->commissionsForSummary($user, $filters);
-        $paginatedCommissions = $this->salespersonCommissionsReportRepository->paginatedCommissions($user, $filters);
+        $paginatedCommissions = $this->salespersonCommissionsReportRepository->paginatedCommissions($user, $filters, ListPagination::size());
 
         $paginatedCommissions->getCollection()->transform(fn (SalespersonCommission $commission) => $this->mapCommission($commission));
 

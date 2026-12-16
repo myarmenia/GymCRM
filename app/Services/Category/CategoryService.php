@@ -13,7 +13,7 @@ class CategoryService
     public function __construct(protected CategoryInterface $categoryRepository, protected CategoryTranslationsRepository $categoryTranslationsRepository) {}
 
 
-    public function getAll($locale, $perPage = 20)
+    public function getAll($locale, $perPage = 20, string $pageName = 'page')
     {
 
         $roomTypes = $this->categoryRepository->wherePaginateCategory(['gym_id' => auth()->user()->gym_id], [
@@ -23,7 +23,7 @@ class CategoryService
             'children.translations' => function ($query) use ($locale) {
                 $query->where('locale', $locale);
             },
-        ], $perPage);
+        ], $perPage, $pageName);
         $roomTypes->setCollection(
             $roomTypes->getCollection()->map(function ($roomType) {
                 return [

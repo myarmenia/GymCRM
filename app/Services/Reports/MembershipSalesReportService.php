@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Support\ListPagination;
 use App\Interfaces\Reports\MembershipSalesReportRepositoryInterface;
 use App\Models\MembershipSale;
 use App\Models\User;
@@ -31,7 +32,8 @@ class MembershipSalesReportService
             $user,
             $period['start_date'],
             $period['end_date'],
-            $reportFilters
+            $reportFilters,
+            ListPagination::size(),
         );
 
         $paginatedSales->getCollection()->transform(fn (MembershipSale $sale) => $this->mapSale($sale));

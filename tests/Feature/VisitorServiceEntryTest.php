@@ -116,12 +116,12 @@ class VisitorServiceEntryTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('People/Profile')
-                ->has('visitorServiceSales', 1)
-                ->where('visitorServiceSales.0.id', $sale->id)
-                ->where('visitorServiceSales.0.name', 'Massage')
-                ->where('visitorServiceSales.0.pricing_type', 'minute')
-                ->where('visitorServiceSales.0.duration_minutes', 10)
-                ->where('visitorServiceSales.0.visits_limit', 1)
+                ->has('serviceHistory.data', 1)
+                ->where('serviceHistory.data.0.id', $sale->id)
+                ->where('serviceHistory.data.0.name', 'Massage')
+                ->where('serviceHistory.data.0.pricing_type', 'minute')
+                ->where('serviceHistory.data.0.duration_minutes', 10)
+                ->where('serviceHistory.data.0.visits_limit', 1)
                 ->etc());
     }
 
@@ -146,9 +146,9 @@ class VisitorServiceEntryTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('People/VisitManagement')
-                ->has('recentAttendances', 1)
-                ->where('recentAttendances.0.visitor_service_uses.0.sale.name', 'Massage')
-                ->has('recentAttendances.0.person_memberships', 0)
+                ->has('recentAttendances.data', 1)
+                ->where('recentAttendances.data.0.visitor_service_uses.0.sale.name', 'Massage')
+                ->has('recentAttendances.data.0.person_memberships', 0)
                 ->etc());
 
         $duplicate = $this->scan($ees, $at->copy()->addMinute());

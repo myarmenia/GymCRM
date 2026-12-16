@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { computed } from 'vue'
 import { useConfirm } from '@/composables/useConfirm'
@@ -15,12 +16,13 @@ const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy
 const { confirm } = useConfirm()
 
 const props = defineProps({
+    freezePeriods: { type: Array, required: true },
     membershipSale: Object,
     personMembership: Object,
     membershipStartMode: { type: String, default: 'sale_date' },
     freezes: {
-        type: Array,
-        default: () => [],
+        type: Object,
+        required: true,
     },
     allowedFreezeCount: {
         type: [Number, String],
@@ -92,7 +94,7 @@ const freezePeriodOverlaps = (startValue, endValue) => {
     const selectedStartDate = String(startValue).slice(0, 10)
     const selectedEndDate = String(endValue).slice(0, 10)
 
-    return props.freezes.some(freeze => {
+    return props.freezePeriods.some(freeze => {
         const startDate = freeze.start_date ? String(freeze.start_date).slice(0, 10) : null
         const endDate = freeze.end_date ? String(freeze.end_date).slice(0, 10) : null
         const cancelEffectiveDate = freeze.cancel_effective_date
@@ -234,7 +236,7 @@ const cancelFreeze = async freeze => {
                     </div>
                     <div class="card-body">
                         <div
-                            v-if="freezes.length"
+                            v-if="freezes.data.length"
                             class="table-responsive text-nowrap"
                         >
                             <table class="table table-bordered">
@@ -249,7 +251,7 @@ const cancelFreeze = async freeze => {
                                 </thead>
                                 <tbody>
                                     <tr
-                                        v-for="freeze in freezes"
+                                        v-for="freeze in freezes.data"
                                         :key="freeze.id"
                                     >
                                         <td>{{ formatDate(freeze.start_date) }}</td>
@@ -287,6 +289,7 @@ const cancelFreeze = async freeze => {
                         >
                             {{ t('sales.no_freezes_yet') }}
                         </div>
+                        <Pagination :paginator="freezes" list="freezes" />
                     </div>
                 </div>
             </div>

@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Support\ListPagination;
 use App\Interfaces\Reports\TrainerMonthlySalariesReportRepositoryInterface;
 use App\Models\SalaryPayableAssignment;
 use App\Models\User;
@@ -18,7 +19,7 @@ class TrainerMonthlySalariesReportService
     {
         $filters = $this->reportFilters($filters);
         $summarySalaries = $this->trainerMonthlySalariesReportRepository->salariesForSummary($user, $filters);
-        $paginatedSalaries = $this->trainerMonthlySalariesReportRepository->paginatedSalaries($user, $filters);
+        $paginatedSalaries = $this->trainerMonthlySalariesReportRepository->paginatedSalaries($user, $filters, ListPagination::size());
 
         $paginatedSalaries->getCollection()->transform(
             fn (SalaryPayableAssignment $assignment) => $this->mapSalary($assignment)

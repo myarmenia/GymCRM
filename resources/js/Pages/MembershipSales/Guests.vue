@@ -1,4 +1,5 @@
 ﻿<script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { computed, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
@@ -17,8 +18,8 @@ const props = defineProps({
     membershipSale: Object,
     personMembership: Object,
     guests: {
-        type: Array,
-        default: () => [],
+        type: Object,
+        required: true,
     },
     allowedGuestCount: {
         type: [Number, String],
@@ -220,7 +221,7 @@ const submit = () => {
                     </div>
                     <div class="card-body">
                         <div
-                            v-if="guests.length"
+                            v-if="guests.data.length"
                             class="table-responsive text-nowrap"
                         >
                             <table class="table table-bordered">
@@ -234,7 +235,7 @@ const submit = () => {
                                 </thead>
                                 <tbody>
                                     <tr
-                                        v-for="guestRecord in guests"
+                                        v-for="guestRecord in guests.data"
                                         :key="guestRecord.id"
                                     >
                                         <td>{{ personName(guestRecord.guest) }}</td>
@@ -251,6 +252,7 @@ const submit = () => {
                         >
                             {{ t('sales.no_guests_yet') }}
                         </div>
+                        <Pagination :paginator="guests" list="guests" />
                     </div>
                 </div>
             </div>

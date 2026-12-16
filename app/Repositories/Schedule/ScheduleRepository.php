@@ -14,14 +14,16 @@ class ScheduleRepository extends BaseRepository implements ScheduleInterface
         parent::__construct($model);
     }
 
-    public function index($gymId)
+    public function index($gymId, ?int $perPage = null)
     {
-        return $this->model->with([
+        $query = $this->query()->with([
             'gym',
             'schedule_name.schedule_details',
         ])->where('gym_id', $gymId)
             ->whereHas('schedule_name')
-            ->get();
+            ->orderBy('id');
+
+        return $perPage === null ? $query->get() : $query->paginate($perPage);
     }
 
     public function store($request)

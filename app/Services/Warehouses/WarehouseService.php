@@ -14,12 +14,13 @@ class WarehouseService
         $this->warehouseRepository = $warehouseRepository;
     }
 
-    public function all()
+    public function all(int $perPage = 100, string $pageName = 'page')
     {
 
         return Warehouse::where('gym_id', auth()->user()->gym_id)
             ->with('gym')
-            ->paginate(100);
+            ->orderBy('id')
+            ->paginate($perPage, pageName: $pageName);
     }
 
     public function find(int $id): Warehouse

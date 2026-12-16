@@ -31,10 +31,10 @@ class TrainerService
         protected SalaryPayoutService $salaryPayoutService,
     ) {}
 
-    public function getAllPaginated(array $filters = [])
+    public function getAllPaginated(array $filters = [], int $perPage = 1000)
     {
         return $this->trainerRepository
-            ->paginateForUser(auth()->user(), 1000, $filters);
+            ->paginateForUser(auth()->user(), $perPage, $filters);
     }
 
     public function getById($id)

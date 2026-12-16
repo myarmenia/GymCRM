@@ -1,10 +1,11 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
-import { Link, router, usePage } from "@inertiajs/vue3";
+import { Link, usePage } from "@inertiajs/vue3";
 import { useTrans } from "/resources/js/trans";
 import ToggleStatus from "@/Components/ToggleStatus.vue";
 import DeleteButton from "@/Components/DeleteButton.vue";
@@ -65,7 +66,7 @@ watch(
 );
 
 const applyFilters = (payload) => {
-    router.get(
+    visitList(
         route("user.list", { locale: currentLocale.value }),
         payload,
         {
@@ -81,7 +82,7 @@ const resetFilters = () => {
         date_field: "created_at",
     };
 
-    router.get(
+    visitList(
         route("user.list", { locale: currentLocale.value }),
         {},
         {
@@ -279,7 +280,7 @@ const resetFilters = () => {
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="users" />
             </div>
         </div>
     </Index>

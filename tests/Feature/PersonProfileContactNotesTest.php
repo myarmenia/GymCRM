@@ -35,8 +35,8 @@ class PersonProfileContactNotesTest extends TestCase
         $this->actingAs($seller)->get(route('person.profile', ['locale' => 'en', 'id' => $person->id]))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('People/Profile')
-                ->where('contactNotes.0.id', $first->id)
-                ->has('contactNotes', 1)
+                ->where('contactNotes.data.0.id', $first->id)
+                ->has('contactNotes.data', 1)
                 ->where('canAddContactNote', true)
                 ->etc());
 
@@ -50,9 +50,9 @@ class PersonProfileContactNotesTest extends TestCase
 
         $this->actingAs($seller)->get(route('person.profile', ['locale' => 'en', 'id' => $person->id]))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('contactNotes.0.note', 'Follow up')
-                ->where('contactNotes.1.note', 'First call')
-                ->has('contactNotes', 2)
+                ->where('contactNotes.data.0.note', 'Follow up')
+                ->where('contactNotes.data.1.note', 'First call')
+                ->has('contactNotes.data', 2)
                 ->etc());
     }
 

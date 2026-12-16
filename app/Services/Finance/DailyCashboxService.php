@@ -2,11 +2,11 @@
 
 namespace App\Services\Finance;
 
+use App\Support\ListPagination;
 use App\Models\MembershipSale;
 use App\Models\User;
 use App\Repositories\Finance\DailyCashboxRepository;
 use Carbon\CarbonImmutable;
-use Illuminate\Pagination\LengthAwarePaginator;
 
 class DailyCashboxService
 {
@@ -99,7 +99,6 @@ class DailyCashboxService
 
         $income = round((float) $payments->sum('received_amount'), 2);
         $expense = round((float) $expenses->sum('amount'), 2);
-        $page = LengthAwarePaginator::resolveCurrentPage();
 
         return [
             'date' => $day->toDateString(),
@@ -115,10 +114,7 @@ class DailyCashboxService
                     ->pluck('membership_sale_id')->unique()->count(),
                 'payment_methods' => $byMethod,
             ],
-            'entries' => new LengthAwarePaginator(
-                $rows->forPage($page, 25)->values(), $rows->count(), 25, $page,
-                ['path' => LengthAwarePaginator::resolveCurrentPath()],
-            ),
+            'entries' => ListPagination::collection($rows),
         ];
     }
 

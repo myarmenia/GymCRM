@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\VisitorServices;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceSheet;
 use App\Models\Person;
@@ -36,11 +37,11 @@ class VisitorServiceController extends Controller
 
     public function categoriesIndex(Request $request)
     {
-        return Inertia::render('VisitorServices/Categories/Index', [
+        return ListPagination::render('VisitorServices/Categories/Index', [
             'categories' => VisitorServiceCategory::query()
                 ->where('gym_id', $this->gymId($request))
-                ->withCount('services')->orderBy('name')->get(),
-        ]);
+                ->withCount('services')->orderBy('name')->orderBy('id')->paginate(ListPagination::size()),
+        ], 'categories');
     }
 
     public function categoriesCreate(Request $request)
@@ -89,11 +90,11 @@ class VisitorServiceController extends Controller
 
     public function index(Request $request)
     {
-        return Inertia::render('VisitorServices/Services/Index', [
+        return ListPagination::render('VisitorServices/Services/Index', [
             'services' => VisitorService::query()
                 ->where('gym_id', $this->gymId($request))
-                ->with('category:id,name')->orderBy('name')->get(),
-        ]);
+                ->with('category:id,name')->orderBy('name')->orderBy('id')->paginate(ListPagination::size()),
+        ], 'services');
     }
 
     public function createService(Request $request)
@@ -163,16 +164,16 @@ class VisitorServiceController extends Controller
 
     public function salesIndex(Request $request)
     {
-        return Inertia::render('VisitorServices/Sales/Index', [
+        return ListPagination::render('VisitorServices/Sales/Index', [
             'sales' => VisitorServiceSale::query()
                 ->where('gym_id', $this->gymId($request))
                 ->with('person:id,name,surname')
-                ->latest('id')->paginate(20),
+                ->latest('id')->paginate(ListPagination::size()),
             'gateway' => [
                 'url' => config('hdm.gateway.url'),
                 'token' => config('hdm.gateway.token'),
             ],
-        ]);
+        ], 'sales');
     }
 
     public function createSale(Request $request, string $locale, Person $person)

@@ -118,7 +118,7 @@ const statusClass = (status) => statusClasses[status] ?? "bg-label-secondary";
             </div>
 
             <div v-if="customers.links?.length" class="card-footer">
-                <Pagination :links="customers.links" />
+                <Pagination :paginator="customers" list="customers" />
             </div>
         </div>
     </Index>

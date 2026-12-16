@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Users;
 
+use App\Support\ListPagination;
 use App\DTO\User\UserDTO;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\User\StoreUserRequest;
@@ -52,7 +53,7 @@ class UserController extends Controller
     public function list(Request $request){
 
         $authUser = Auth::user();
-        $users = $this->userService->getAllPaginated($request->query());
+        $users = $this->userService->getAllPaginated($request->query(), ListPagination::size());
         $roles = $this->roleService
             ->getUserListFilterRoles()
             ->map(fn ($role) => [
@@ -61,11 +62,11 @@ class UserController extends Controller
             ])
             ->values();
 
-        return Inertia::render('Users/List', [
+        return ListPagination::render('Users/List', [
             'users' => $users,
             'roles' => $roles,
             'canViewGymColumn' => $authUser->hasRole('owner'),
-        ]);
+        ], 'users');
     }
 
 

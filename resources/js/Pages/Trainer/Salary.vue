@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
@@ -13,6 +14,7 @@ const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy
 
 const props = defineProps({
     trainer: Object,
+    salaryHistory: Object,
 })
 
 const selectedSalaryIds = ref([])
@@ -33,6 +35,11 @@ const salaryRows = computed(() => commissions.value.flatMap(commission => {
         membership: salary.person_membership ?? commission.person_membership,
     }))
 }))
+
+const visibleSalaryRows = computed(() => {
+    const rowsById = new Map(salaryRows.value.map(row => [row.salary.id, row]));
+    return props.salaryHistory.data.map(({ id }) => rowsById.get(id)).filter(Boolean);
+});
 
 const translatedName = item => item?.translations?.find(translation => translation.locale === currentLocale.value)?.name
     ?? item?.name
@@ -289,7 +296,7 @@ const transferSalary = salaryId => {
                         </thead>
                         <tbody>
                             <tr
-                                v-for="row in salaryRows"
+                                v-for="row in visibleSalaryRows"
                                 :key="row.salary.id"
                                 :class="{ 'table-active': selectedSalaryIds.includes(row.salary.id) }"
                             >
@@ -361,6 +368,7 @@ const transferSalary = salaryId => {
                         </tbody>
                     </table>
                 </div>
+                <Pagination :paginator="salaryHistory" list="salaryHistory" />
             </div>
         </div>
     </Index>

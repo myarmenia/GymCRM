@@ -1,4 +1,13 @@
 {
+    "pagination": {
+        "rows_per_page": "Տող մեկ էջում",
+        "all": "Բոլորը",
+        "shown": "Ցուցադրված է :shown / :total",
+        "loading": "Բեռնվում է…",
+        "retry": "Կրկին փորձել",
+        "load_more": "Բեռնել ավելին",
+        "filtered_total": "Ֆիլտրած արդյունքի գումարը"
+    },
     "visitor_services": {
         "cancellation_pending": "ՀԴՄ վերադարձը սպասման մեջ է",
         "return_failed": "ՀԴՄ վերադարձը չհաջողվեց։",

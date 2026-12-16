@@ -1,4 +1,13 @@
 {
+    "pagination": {
+        "rows_per_page": "Rows per page",
+        "all": "All",
+        "shown": "Showing :shown of :total",
+        "loading": "Loading…",
+        "retry": "Retry",
+        "load_more": "Load more",
+        "filtered_total": "Filtered total"
+    },
     "visitor_services": {
         "cancellation_pending": "Fiscal return pending",
         "return_failed": "The fiscal return could not be completed.",

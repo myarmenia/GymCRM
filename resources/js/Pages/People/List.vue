@@ -1,4 +1,5 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
@@ -158,7 +159,7 @@ watch(
 );
 
 const applyFilters = (payload) => {
-    router.get(
+    visitList(
         route("person.list", { locale: currentLocale.value }),
         { ...payload, section: props.section },
         {
@@ -174,7 +175,7 @@ const resetFilters = () => {
         date_field: "created_at",
     };
 
-    router.get(
+    visitList(
         route("person.list", { locale: currentLocale.value }),
         { section: props.section },
         {
@@ -539,7 +540,7 @@ const submitManualScan = async () => {
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="people" />
             </div>
         </div>
     </Index>

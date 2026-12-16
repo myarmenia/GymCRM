@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { translate } from '/resources/js/trans'
@@ -11,7 +12,7 @@ import {
 const props = defineProps({
     person: Object,
     memberships: Array,
-    recentAttendances: Array,
+    recentAttendances: Object,
     lastAttendance: {
         type: Object,
         default: null,
@@ -423,7 +424,7 @@ const submitEntry = (membershipId) => {
                     </div>
                     <div class="card-body">
                         <div
-                            v-if="recentAttendances.length"
+                            v-if="recentAttendances.data.length"
                             class="table-responsive"
                         >
                             <table class="table table-bordered align-middle mb-0">
@@ -436,7 +437,7 @@ const submitEntry = (membershipId) => {
                                 </thead>
                                 <tbody>
                                     <tr
-                                        v-for="attendance in recentAttendances"
+                                        v-for="attendance in recentAttendances.data"
                                         :key="attendance.id"
                                     >
                                         <td>{{ formatDateTime(attendance.date) }}</td>
@@ -462,6 +463,7 @@ const submitEntry = (membershipId) => {
                         >
                             {{ t('no_visits') }}
                         </div>
+                        <Pagination :paginator="recentAttendances" list="recentAttendances" />
                     </div>
                 </div>
             </div>

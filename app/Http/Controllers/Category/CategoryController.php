@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Category;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Category\StoreCategoryRequest;
 use App\Services\Category\CategoryService;
@@ -17,11 +18,11 @@ class CategoryController extends Controller
     {
         $locale = app()->getLocale();
 
-        $categories = $this->categoryService->getAll($locale, 60);
-        return Inertia::render('Categories/Index', [
+        $categories = $this->categoryService->getAll($locale, ListPagination::size());
+        return ListPagination::render('Categories/Index', [
             'categories' => $categories,
             'locale' => $locale,
-        ]);
+        ], 'categories');
     }
 
     public function create($locale)

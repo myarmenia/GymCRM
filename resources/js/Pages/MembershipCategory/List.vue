@@ -1,6 +1,6 @@
 <script setup>
 import { translate } from '/resources/js/trans'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
 import { Head, Link, usePage } from '@inertiajs/vue3'
 import { useTrans } from '/resources/js/trans'
@@ -20,13 +20,13 @@ const props = defineProps({
 })
 
 const categoriesList = ref(props.categories.data)
-const pagination = ref(props.categories)
 
 const categoryName = category => {
     return category.translations?.find(item => item.locale === currentLocale.value)?.name
         ?? category.name
         ?? '-'
 }
+watch(() => props.categories.data, rows => { categoriesList.value = [...rows] })
 </script>
 
 <template>
@@ -167,7 +167,7 @@ const categoryName = category => {
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="categories" list="categories" />
             </div>
         </div>
     </Index>

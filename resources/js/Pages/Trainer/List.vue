@@ -1,9 +1,10 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
-import { Head, Link, router, useForm, usePage } from "@inertiajs/vue3";
+import { Head, Link, useForm, usePage } from "@inertiajs/vue3";
 import Pagination from "@/Components/Pagination.vue";
 import TableFilter from "@/Components/TableFilter.vue";
 import { useAuth } from "@/composables/useAuth";
@@ -64,7 +65,7 @@ watch(
 );
 
 const applyFilters = (payload) => {
-    router.get(
+    visitList(
         route("trainer.index", { locale: currentLocale.value }),
         payload,
         {
@@ -78,7 +79,7 @@ const applyFilters = (payload) => {
 const resetFilters = () => {
     filters.value = {};
 
-    router.get(
+    visitList(
         route("trainer.index", { locale: currentLocale.value }),
         {},
         {
@@ -210,7 +211,7 @@ const resetFilters = () => {
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="users" />
             </div>
         </div>
         <div v-if="freezingTrainer" class="trainer-freeze-backdrop" @click.self="freezingTrainer = null">
