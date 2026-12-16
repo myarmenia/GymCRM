@@ -20,9 +20,8 @@ class HdmConfigurationController extends Controller
 {
     public function index(): Response
     {
-        $user = $this->authorizedViewer();
+        $this->authorizeOwner();
         $configs = HdmConfig::query()
-            ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
             ->with('gym:id,name')
             ->withCount('cashiers')
             ->latest('id')
@@ -31,7 +30,7 @@ class HdmConfigurationController extends Controller
 
         return Inertia::render('HdmConfigurations/Index', [
             'configs' => $configs,
-            'canManage' => $user->hasRole('owner'),
+            'canManage' => true,
         ]);
     }
 
@@ -59,8 +58,7 @@ class HdmConfigurationController extends Controller
 
     public function edit(string $locale, HdmConfig $hdmConfig): Response
     {
-        $user = $this->authorizedViewer();
-        abort_unless($user->hasRole('owner') || (int) $user->gym_id === (int) $hdmConfig->gym_id, 403);
+        $this->authorizeOwner();
 
         $hdmConfig->load([
             'gym:id,name',
@@ -71,7 +69,7 @@ class HdmConfigurationController extends Controller
 
         return Inertia::render('HdmConfigurations/Edit', [
             'config' => $hdmConfig,
-            'canManage' => $user->hasRole('owner'),
+            'canManage' => true,
             'users' => User::query()
                 ->where('gym_id', $hdmConfig->gym_id)
                 ->orderBy('name')
@@ -169,16 +167,8 @@ class HdmConfigurationController extends Controller
 
     private function authorizeOwner(): void
     {
-        abort_unless(auth()->user()?->hasRole('owner'), 403);
-    }
-
-    private function authorizedViewer(): User
-    {
-        $user = auth()->user();
-        abort_unless($user?->hasAnyRole(['owner', 'founder']), 403);
-        abort_unless($user->hasRole('owner') || $user->gym_id, 403);
-
-        return $user;
+        $actor = auth()->user();
+        abort_unless($actor !== null && app(\App\Services\Access\GymPermissionContext::class)->isPlatformOwner($actor), 403);
     }
 
     private function ensureCashierBelongsToConfig(HdmConfig $config, HdmCashier $cashier): void

@@ -53,7 +53,7 @@ class CommissionsReportRepository implements CommissionsReportRepositoryInterfac
                 'personMembership.person',
                 'personMembership.membershipPlan.translations',
             ])
-            ->when(!$user->hasRole('owner'), fn (Builder $query) => $this->scopeByMembershipSaleGym($query, $user))
+            ->when(!app(\App\Services\Access\SectionAccessService::class)->isOwner($user), fn (Builder $query) => $this->scopeByMembershipSaleGym($query, $user))
             ->when($filters['start_date'] ?? null, fn (Builder $query, $startDate) => $query->where('created_at', '>=', "{$startDate} 00:00:00"))
             ->when($filters['end_date'] ?? null, fn (Builder $query, $endDate) => $query->where('created_at', '<=', "{$endDate} 23:59:59"))
             ->when($filters['trainer_id'] ?? null, fn (Builder $query, $trainerId) => $query->where('trainer_id', $trainerId))
@@ -80,7 +80,7 @@ class CommissionsReportRepository implements CommissionsReportRepositoryInterfac
                 'personMembership.membershipPlan.translations',
                 'membershipPlan.translations',
             ])
-            ->when(!$user->hasRole('owner'), fn (Builder $query) => $this->scopeByMembershipSaleGym($query, $user))
+            ->when(!app(\App\Services\Access\SectionAccessService::class)->isOwner($user), fn (Builder $query) => $this->scopeByMembershipSaleGym($query, $user))
             ->when($filters['start_date'] ?? null, fn (Builder $query, $startDate) => $query->where('created_at', '>=', "{$startDate} 00:00:00"))
             ->when($filters['end_date'] ?? null, fn (Builder $query, $endDate) => $query->where('created_at', '<=', "{$endDate} 23:59:59"))
             ->when($filters['salesperson_id'] ?? null, fn (Builder $query, $salespersonId) => $query->where('salesperson_id', $salespersonId))
@@ -102,7 +102,7 @@ class CommissionsReportRepository implements CommissionsReportRepositoryInterfac
     {
         return MembershipPlan::query()
             ->with('translations')
-            ->when(!$user->hasRole('owner'), fn (Builder $query) => $query->where('gym_id', $user->gym_id))
+            ->when(!app(\App\Services\Access\SectionAccessService::class)->isOwner($user), fn (Builder $query) => $query->where('gym_id', $user->gym_id))
             ->orderBy('id')
             ->get();
     }
@@ -111,7 +111,7 @@ class CommissionsReportRepository implements CommissionsReportRepositoryInterfac
     {
         return User::query()
             ->whereHas('trainerCommissions', function (Builder $query) use ($user) {
-                if (!$user->hasRole('owner')) {
+                if (!app(\App\Services\Access\SectionAccessService::class)->isOwner($user)) {
                     $this->scopeByMembershipSaleGym($query, $user);
                 }
             })
@@ -124,7 +124,7 @@ class CommissionsReportRepository implements CommissionsReportRepositoryInterfac
     {
         return User::query()
             ->whereHas('salespersonCommissions', function (Builder $query) use ($user) {
-                if (!$user->hasRole('owner')) {
+                if (!app(\App\Services\Access\SectionAccessService::class)->isOwner($user)) {
                     $this->scopeByMembershipSaleGym($query, $user);
                 }
             })

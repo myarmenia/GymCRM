@@ -148,7 +148,7 @@ const resetFilters = () => {
                                         </button>
                                         <div class="dropdown-menu">
                                             <button
-                                                v-if="hasAnyRole(['owner', 'super_admin', 'admin']) && user.active && user.trainer_status !== 'frozen'"
+                                                v-if="(page.props.sectionCapabilities?.trainers ?? hasAnyRole(['owner', 'super_admin', 'admin'])) && user.active && user.trainer_status !== 'frozen'"
                                                 type="button"
                                                 class="dropdown-item"
                                                 @click="openFreeze(user)"
@@ -156,7 +156,7 @@ const resetFilters = () => {
                                                 <i class="icon-base ti tabler-snowflake me-1"></i>
                                                 {{ t('trainer_freeze.freeze_trainer') }}
                                             </button>
-                                            <template v-if="hasAnyRole(['owner', 'super_admin', 'admin'])">
+                                            <template v-if="(page.props.sectionCapabilities?.trainers ?? hasAnyRole(['owner', 'super_admin', 'admin']))">
                                                 <button
                                                     v-for="freeze in (user.trainer_freezes ?? [])"
                                                     :key="freeze.id"
@@ -179,7 +179,7 @@ const resetFilters = () => {
                                                 {{ t('people.view_profile') }}
                                             </Link>
                                             <Link
-                                                v-if="!hasAnyRole(['founder'])"
+                                                v-if="page.props.salaryCapabilities ? (page.props.salaryCapabilities.view || (page.props.salaryCapabilities.own && Number(user.id) === Number(page.props.auth?.user?.id))) : (page.props.canViewTrainerSalary ?? !hasAnyRole(['founder']))"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('trainer.salary', {
                                                     locale: currentLocale,
@@ -190,7 +190,7 @@ const resetFilters = () => {
                                                 {{ t('staff_reports.pay_salary') }}
                                             </Link>
                                             <Link
-                                                v-if="hasAnyRole(['owner', 'super_admin', 'admin'])"
+                                                v-if="(page.props.sectionCapabilities?.trainers ?? hasAnyRole(['owner', 'super_admin', 'admin']))"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('trainer.edit', {
                                                     locale: currentLocale,

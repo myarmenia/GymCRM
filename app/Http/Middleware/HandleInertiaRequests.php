@@ -96,6 +96,13 @@ class HandleInertiaRequests extends Middleware
 
             'client_id' => $user?->gym_id,
             'canViewMemberProfile' => $memberCapabilities['profile'] ?? null,
+            'sectionCapabilities' => config('permission.teams') ? app(\App\Services\Access\SectionAccessService::class)->capabilities($user) : null,
+            'salaryCapabilities' => config('permission.teams') ? app(\App\Services\Access\SalaryAccessService::class)->capabilities($user) : null,
+            'financeCapabilities' => config('permission.teams') ? app(\App\Services\Access\FinanceAccessService::class)->capabilities($user) : null,
+            'inventoryCapabilities' => config('permission.teams') ? app(\App\Services\Access\InventoryAccessService::class)->capabilities($user) : null,
+            'entryCodeCapabilities' => config('permission.teams') ? app(\App\Services\Access\EntryControlAccessService::class)->capabilities($user) : null,
+            'trainerOnly' => config('permission.teams') ? app(\App\Services\Access\SectionAccessService::class)->trainerOnly($user) : null,
+            'canViewTrainerSalary' => config('permission.teams') ? app(\App\Services\Access\SectionAccessService::class)->canViewTrainerSalary(is_numeric($request->route('id')) ? (int) $request->route('id') : null) : null,
             'membershipCapabilities' => config('permission.teams') ? app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($user) : null,
             'memberCapabilities' => $memberCapabilities,
             'canViewMembers' => $memberCapabilities['view'] ?? null,

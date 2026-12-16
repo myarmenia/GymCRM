@@ -87,7 +87,7 @@ Route::prefix('{locale}')
 
         Route::middleware(['auth', 'gym.permissions'])->group(function () {
             Route::get('my-daily-cashbox', [DailyCashboxController::class, 'index'])
-                ->middleware('role:sales_manager|manager')
+                ->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':own_cashbox')
                 ->name('daily-cashbox.index');
 
             Route::get('verify-email', EmailVerificationPromptController::class)
@@ -111,7 +111,7 @@ Route::prefix('{locale}')
             Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
                 ->name('logout');
 
-            Route::prefix('logs')->name('logs.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':audit')->prefix('logs')->name('logs.')->group(function () {
                 Route::get('/', [ActivityLogController::class, 'index'])->name('index');
                 Route::get('/{log}', [ActivityLogController::class, 'show'])->name('show');
             });
@@ -144,7 +144,7 @@ Route::prefix('{locale}')
                 Route::patch('/{reminder}/cancel', [ReminderController::class, 'cancel'])->name('cancel');
             });
 
-            Route::prefix('contact-notes')->name('contact-notes.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':contact_notes')->prefix('contact-notes')->name('contact-notes.')->group(function () {
                 Route::get('/', [ContactNoteController::class, 'index'])->name('index');
                 Route::get('/lookup', [ContactNoteController::class, 'lookup'])->name('lookup');
                 Route::post('/', [ContactNoteController::class, 'store'])->name('store');
@@ -156,33 +156,33 @@ Route::prefix('{locale}')
             });
 
             Route::prefix('reports')->name('reports.')->group(function () {
-                Route::get('/membership-sales', [MembershipSalesReportController::class, 'index'])
+                Route::get('/membership-sales', [MembershipSalesReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':sales_reports')
                     ->name('membership-sales');
-                Route::get('/membership-sales/export', [MembershipSalesReportController::class, 'export'])
+                Route::get('/membership-sales/export', [MembershipSalesReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':sales_reports')
                     ->name('membership-sales.export');
-                Route::get('/entry-exit', [EntryExitReportController::class, 'index'])
+                Route::get('/entry-exit', [EntryExitReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':entry_reports')
                     ->name('entry-exit');
-                Route::get('/entry-exit/export', [EntryExitReportController::class, 'export'])
+                Route::get('/entry-exit/export', [EntryExitReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':entry_reports')
                     ->name('entry-exit.export');
-                Route::get('/commissions', [CommissionsReportController::class, 'index'])
+                Route::get('/commissions', [CommissionsReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('commissions');
-                Route::get('/commissions/export', [CommissionsReportController::class, 'export'])
+                Route::get('/commissions/export', [CommissionsReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('commissions.export');
-                Route::get('/trainer-commissions', [TrainerCommissionsReportController::class, 'index'])
+                Route::get('/trainer-commissions', [TrainerCommissionsReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('trainer-commissions');
-                Route::get('/trainer-commissions/export', [TrainerCommissionsReportController::class, 'export'])
+                Route::get('/trainer-commissions/export', [TrainerCommissionsReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('trainer-commissions.export');
-                Route::get('/trainer-monthly-salaries', [TrainerMonthlySalariesReportController::class, 'index'])
+                Route::get('/trainer-monthly-salaries', [TrainerMonthlySalariesReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('trainer-monthly-salaries');
-                Route::get('/trainer-monthly-salaries/export', [TrainerMonthlySalariesReportController::class, 'export'])
+                Route::get('/trainer-monthly-salaries/export', [TrainerMonthlySalariesReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('trainer-monthly-salaries.export');
-                Route::get('/salesperson-commissions', [SalespersonCommissionsReportController::class, 'index'])
+                Route::get('/salesperson-commissions', [SalespersonCommissionsReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('salesperson-commissions');
-                Route::get('/salesperson-commissions/export', [SalespersonCommissionsReportController::class, 'export'])
+                Route::get('/salesperson-commissions/export', [SalespersonCommissionsReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('salesperson-commissions.export');
             });
 
-            Route::prefix('salary-payouts')->name('salary-payouts.')->group(function () {
+            Route::prefix('salary-payouts')->name('salary-payouts.')->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salaries')->group(function () {
                 Route::get('/', [SalaryPayoutController::class, 'index'])->name('index');
                 Route::get('/export', [SalaryPayoutController::class, 'export'])->name('export');
                 Route::post('/', [SalaryPayoutController::class, 'store'])->name('store');
@@ -194,7 +194,7 @@ Route::prefix('{locale}')
                 )->name('transfer');
             });
 
-            Route::prefix('finance')->name('finance.')->group(function () {
+            Route::prefix('finance')->name('finance.')->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':finance')->group(function () {
                 Route::get('/', [FinancialTransactionController::class, 'index'])->name('index');
                 Route::get('/export', [FinancialTransactionController::class, 'export'])->name('export');
                 Route::get('/print', [FinancialTransactionController::class, 'print'])->name('print');
@@ -263,7 +263,7 @@ Route::prefix('{locale}')
             });
 
             // ====== Entry Code ================
-            Route::prefix('entry-code')->name('entry-code.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':entry_control')->prefix('entry-code')->name('entry-code.')->group(function () {
                 Route::get('/list', [EntryCodeController::class, 'list'])->name('list');
                 Route::get('/create', [EntryCodeController::class, 'create'])->name('create');
                 Route::post('/store', [EntryCodeController::class, 'store'])->name('store');
@@ -279,7 +279,7 @@ Route::prefix('{locale}')
                 });
             });
 
-            Route::prefix('entry-reports')->name('entry-reports.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':entry_reports')->prefix('entry-reports')->name('entry-reports.')->group(function () {
                 Route::get('/', [EntryReportController::class, 'index'])->name('index');
                 Route::get('/export', [EntryReportController::class, 'export'])->name('export');
                 Route::get('/{attendance}', [EntryReportController::class, 'show'])->name('show');
@@ -300,7 +300,7 @@ Route::prefix('{locale}')
             });
 
             // ====== Warehouse ================
-            Route::prefix('warehouse')->name('warehouse.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':warehouses')->prefix('warehouse')->name('warehouse.')->group(function () {
                 Route::get('/list', [WarehouseController::class, 'list'])->name('list');
                 Route::get('/create', [WarehouseController::class, 'create'])->name('create');
                 Route::post('/store', [WarehouseController::class, 'store'])->name('store');
@@ -327,7 +327,7 @@ Route::prefix('{locale}')
             });
 
             // ====== Discounts ================
-            Route::prefix('discount')->name('discount.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':discounts')->prefix('discount')->name('discount.')->group(function () {
                 Route::get('/', [DiscountController::class, 'list'])->name('list');
                 Route::get('/create', [DiscountController::class, 'create'])->name('create');
                 Route::post('/', [DiscountController::class, 'store'])->name('store');
@@ -340,7 +340,7 @@ Route::prefix('{locale}')
                 // });
             });
 
-            Route::prefix('categories')->name('categories.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':categories')->prefix('categories')->name('categories.')->group(function () {
                 Route::get('/', [CategoryController::class, 'index'])->name('index');
                 Route::get('/create', [CategoryController::class, 'create'])->name('create');
                 Route::post('/', [CategoryController::class, 'store'])->name('store');
@@ -411,7 +411,7 @@ Route::prefix('{locale}')
 
             Route::prefix('hdm-configurations')
                 ->name('hdm-configurations.')
-                ->middleware('role:owner|founder')
+                ->middleware('role:owner')
                 ->group(function () {
                     Route::get('/', [HdmConfigurationController::class, 'index'])->name('index');
                     Route::get('/create', [HdmConfigurationController::class, 'create'])->name('create');
@@ -425,7 +425,7 @@ Route::prefix('{locale}')
                     Route::delete('/{hdmConfig}/cashiers/{cashier}', [HdmConfigurationController::class, 'destroyCashier'])->name('cashiers.destroy');
                 });
 
-            Route::prefix('products')->name('products.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':products')->prefix('products')->name('products.')->group(function () {
                 Route::get('/', [ProductsController::class, 'index'])->name('index');
                 Route::get('/create', [ProductsController::class, 'create'])->name('create');
                 Route::post('/', [ProductsController::class, 'store'])->name('store');
@@ -437,7 +437,7 @@ Route::prefix('{locale}')
                 });
             });
 
-            Route::prefix('schedule')->name('schedule.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':schedules')->prefix('schedule')->name('schedule.')->group(function () {
                 Route::get('/', [ScheduleController::class, 'index'])->name('index');
                 Route::get('/trainer-occupancy', [ScheduleController::class, 'trainerOccupancy'])->name('trainer_occupancy');
                 Route::get('/create', [ScheduleController::class, 'create'])->name('create');
@@ -450,8 +450,9 @@ Route::prefix('{locale}')
                 // });
             });
 
-            Route::prefix('product-consumptions')->name('product-consumptions.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':consumption')->prefix('product-consumptions')->name('product-consumptions.')->group(function () {
                 Route::get('/', [ProductConsumptionController::class, 'index'])->name('index');
+                Route::get('/lookup', [ProductConsumptionController::class, 'lookup'])->name('lookup');
                 Route::get('/create', [ProductConsumptionController::class, 'create'])
                     ->name('create');
                 Route::post('/', [ProductConsumptionController::class, 'store'])
@@ -463,7 +464,7 @@ Route::prefix('{locale}')
                 });
             });
 
-            Route::prefix('products')->name('products.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':products')->prefix('products')->name('products.')->group(function () {
                 Route::get('/', [ProductsController::class, 'index'])->name('index');
                 Route::get('/create', [ProductsController::class, 'create'])->name('create');
                 Route::post('/', [ProductsController::class, 'store'])->name('store');
@@ -475,7 +476,7 @@ Route::prefix('{locale}')
                 });
             });
 
-            Route::prefix('trainer')->name('trainer.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':trainers')->prefix('trainer')->name('trainer.')->group(function () {
                 Route::get('/my-schedules', [TrainerPortalController::class, 'mySchedules'])->name('my-schedules');
                 Route::get('/my-customers', [TrainerPortalController::class, 'myCustomers'])->name('my-customers');
                 Route::get('/my-customers/{personId}', [TrainerPortalController::class, 'myCustomer'])->name('my-customers.show');

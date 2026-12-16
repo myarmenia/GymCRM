@@ -43,6 +43,7 @@ const roleNames = computed(() => {
 });
 
 const canChangeStatus = computed(() => {
+    if (page.props.sectionCapabilities) return page.props.sectionCapabilities.schedules && !page.props.trainerOnly && page.props.auth?.user?.gym_id != null;
     return roleNames.value.some((role) =>
         ["super_admin", "sales_manager", "admin"].includes(role),
     );
@@ -57,6 +58,7 @@ const hasScheduleCalendarRoute = computed(() => {
 });
 
 const canEdit = computed(() => {
+    if (page.props.sectionCapabilities) return page.props.sectionCapabilities.schedules && !page.props.trainerOnly && page.props.auth?.user?.gym_id != null;
     return roleNames.value.some((role) =>
         ["super_admin", "admin", "sales_manager"].includes(role),
     );

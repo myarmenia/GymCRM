@@ -26,6 +26,13 @@ final class AccessCatalog
                 throw new LogicException('Invalid access module definition.');
             }
 
+            if (isset($module['editor_permissions']) && (! is_array($module['editor_permissions'])
+                || ! array_is_list($module['editor_permissions']) || $module['editor_permissions'] === []
+                || array_diff($module['editor_permissions'], $module['permissions']) !== []
+                || count($module['editor_permissions']) !== count(array_unique($module['editor_permissions'])))) {
+                throw new LogicException('Invalid editor permission selection for module '.$key.'.');
+            }
+
             foreach ($module['permissions'] as $permission) {
                 if (! is_string($permission) || ! preg_match('/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/D', $permission)) {
                     throw new LogicException('Invalid permission name in module '.$key.'.');
@@ -77,6 +84,12 @@ final class AccessCatalog
     public function permissions(?string $module = null): array
     {
         return $module === null ? array_keys($this->permissionModules) : $this->module($module)['permissions'];
+    }
+
+    public function editorPermissions(string $module): array
+    {
+        $definition = $this->module($module);
+        return $definition['editor_permissions'] ?? $definition['permissions'];
     }
 
     public function moduleForPermission(string $permission): ?string

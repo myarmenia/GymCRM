@@ -37,7 +37,7 @@ class SalespersonCommissionsReportRepository implements SalespersonCommissionsRe
     {
         return MembershipPlan::query()
             ->with('translations')
-            ->when(! $user->hasRole('owner'), fn (Builder $query) => $query->where('gym_id', $user->gym_id))
+            ->when(! app(\App\Services\Access\SectionAccessService::class)->isOwner($user), fn (Builder $query) => $query->where('gym_id', $user->gym_id))
             ->orderBy('id')
             ->get();
     }
@@ -48,7 +48,7 @@ class SalespersonCommissionsReportRepository implements SalespersonCommissionsRe
             ->whereHas('salespersonCommissions', function (Builder $query) use ($user) {
                 $query->where('salary_amount', '>', 0);
 
-                if (! $user->hasRole('owner')) {
+                if (! app(\App\Services\Access\SectionAccessService::class)->isOwner($user)) {
                     $this->scopeByMembershipSaleGym($query, $user);
                 }
             })
@@ -124,7 +124,7 @@ class SalespersonCommissionsReportRepository implements SalespersonCommissionsRe
                 'personMembership.membershipPlan.translations',
                 'membershipPlan.translations',
             ])
-            ->when(! $user->hasRole('owner'), fn (Builder $query) => $this->scopeByMembershipSaleGym($query, $user))
+            ->when(! app(\App\Services\Access\SectionAccessService::class)->isOwner($user), fn (Builder $query) => $this->scopeByMembershipSaleGym($query, $user))
             ->when($filters['start_date'] ?? null, fn (Builder $query, $startDate) => $query->where('created_at', '>=', "{$startDate} 00:00:00"))
             ->when($filters['end_date'] ?? null, fn (Builder $query, $endDate) => $query->where('created_at', '<=', "{$endDate} 23:59:59"))
             ->when($filters['salesperson_id'] ?? null, fn (Builder $query, $salespersonId) => $query->where('salesperson_id', $salespersonId))

@@ -245,13 +245,20 @@ class FounderGymScopeTest extends TestCase
     }
 
     #[DataProvider('roleScopes')]
-    public function test_hdm_configuration_lists_and_details_are_scoped_to_the_gym(array $roles, bool $platform): void
+    public function test_hdm_configuration_lists_and_details_are_reserved_for_platform_owner(array $roles, bool $platform): void
     {
         $gym = Gym::query()->create(['name' => 'Local gym']);
         $otherGym = Gym::query()->create(['name' => 'Foreign gym']);
         $local = $this->hdmConfig($gym, 'Local register');
         $foreign = $this->hdmConfig($otherGym, 'Foreign register');
         $actor = $this->actor($gym, $roles);
+        if (! $platform) {
+            $this->actingAs($actor)->get('/hy/hdm-configurations')->assertForbidden();
+            $this->get('/hy/hdm-configurations/'.$local->id.'/edit')->assertForbidden();
+            $this->get('/hy/hdm-configurations/'.$foreign->id.'/edit')->assertForbidden();
+            $this->get('/hy/hdm-configurations/create')->assertForbidden();
+            return;
+        }
         $this->actingAs($actor)->get('/hy/hdm-configurations')->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('HdmConfigurations/Index')

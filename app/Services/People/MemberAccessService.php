@@ -67,6 +67,9 @@ class MemberAccessService
             }
         }
 
+        if (config('permission.teams')) {
+            $decisions['members.notes.create'] = app(\App\Services\Access\SectionAccessService::class)->allows('contact_notes', $actor);
+        }
         return array_map(fn ($permission) => $decisions[$permission], self::ACTIONS);
     }
 

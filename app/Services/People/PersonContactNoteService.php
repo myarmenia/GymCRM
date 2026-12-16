@@ -21,6 +21,10 @@ class PersonContactNoteService
 
     public function pageData(Person $person, User $viewer): array
     {
+        if (config('permission.teams') && ! app(\App\Services\Access\SectionAccessService::class)->allows('contact_notes', $viewer)) {
+            return ['contactNotes' => collect(), 'canAddContactNote' => false, 'contactNoteRequiresSalesManager' => false, 'contactNoteSalesManagers' => collect()];
+        }
+
         $variants = ContactNotePhone::variants((string) $person->phone);
         $canAccessGym = $viewer->gym_id !== null
             && $person->gyms->contains('id', $viewer->gym_id);
@@ -58,6 +62,8 @@ class PersonContactNoteService
     public function loadLatestForPeople(EloquentCollection $people, User $viewer): void
     {
         $people->each(fn (Person $person) => $person->setAttribute('latest_contact_note', null));
+        if (config('permission.teams') && ! app(\App\Services\Access\SectionAccessService::class)->allows('contact_notes', $viewer)) return;
+
 
         $variants = $people->flatMap(fn (Person $person) => ContactNotePhone::variants((string) $person->phone))
             ->unique()->values()->all();

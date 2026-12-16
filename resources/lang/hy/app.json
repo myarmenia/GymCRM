@@ -776,6 +776,9 @@
         "refundable_amount": "Վերադարձի ենթակա՝ :amount"
     },
     "inventory": {
+        "new_product_consumption": "Ավելացնել ապրանքի ելք",
+        "select_product_for_consumption": "Ընտրեք ապրանք դուրսգրման համար",
+        "product_lookup_failed": "Չհաջողվեց բեռնել ապրանքները։ Կրկնեք որոնումը։",
         "hdm_return": "ՀԴՄ վերադարձ",
         "hdm_return_failed": "ՀԴՄ վերադարձը չհաջողվեց։ Կրկնելուց առաջ ստուգեք կարգավիճակը։",
         "hdm_return_success": "ՀԴՄ վերադարձը հաջողվեց։",

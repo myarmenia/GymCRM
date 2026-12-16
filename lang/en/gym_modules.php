@@ -3,9 +3,9 @@
 return [
     'title' => 'Gym modules',
     'pending_notice' => 'Settings are saved but do not restrict access yet. Access restrictions will be connected in a separate step.',
-    'staff_active_notice' => 'These settings control access to Staff, Customers and Partners. Other sections continue to use their existing access rules.',
-    'staff_not_configured' => 'Modules have not been configured for this gym. Staff, Customers and Partners are unavailable until the owner enables them.',
-    'saved_scoped' => 'Module settings saved. Access to Staff, Customers and Partners has been updated.',
+    'staff_active_notice' => 'Access checks cover entry control, staff, customers, partners, memberships, trainers, contact notes, schedules, trainer occupancy, entry/exit reports, the discount catalog, activity logs, warehouses, product categories, products, consumption, finance, salaries, membership sales reports and salary/commission reports and manual dashboard synchronization. Other sections retain their existing rules.',
+    'staff_not_configured' => 'Enable the required modules first. The super_admin configures employee permissions.',
+    'saved_scoped' => 'Modules saved. Access to sections using the new permission system has been updated.',
     'help' => 'Choose modules for this gym. Enable the required sections together with any dependent modules.',
     'not_configured' => 'Modules have not been configured for this gym. Off switches do not mean these sections are currently blocked.',
     'requires' => 'Requires:',
@@ -17,6 +17,9 @@ return [
     'invalid_value' => 'Specify whether the module is enabled or disabled.',
     'dependency_error' => 'Module ":module" requires ":required".',
     'modules' => [
+        'contact_notes' => 'Contact notes',
+        'trainer_occupancy' => 'Trainer occupancy',
+        'discounts' => 'Discount catalog',
         'staff' => 'Staff',
         'members' => 'Customers',
         'memberships' => 'Memberships',

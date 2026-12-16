@@ -40,10 +40,13 @@ const page = usePage();
 const currentLocale = page.props.locale ?? "en";
 const { hasAnyRole } = useAuth();
 const canManageInventory = computed(() =>
-    hasAnyRole(["owner", "admin", "super_admin", "sales_manager", "manager"]),
+    page.props.inventoryCapabilities?.products ?? hasAnyRole(["owner", "admin", "super_admin", "sales_manager", "manager"]),
 );
 
 const productsData = ref([...(props.products?.data ?? [])]);
+const canConsumeProducts = computed(() => page.props.inventoryCapabilities?.consumption
+    ?? hasAnyRole(["owner", "admin", "super_admin", "sales_manager", "manager"]));
+
 const selectedProductIds = ref([]);
 
 const getProductQuantity = (product) => {
@@ -229,7 +232,7 @@ console.log(props.products.data);
 
                 <div class="d-flex gap-2">
                     <button
-                        v-if="canManageInventory"
+                        v-if="canConsumeProducts"
                         type="button"
                         class="btn product-consumption-btn"
                         :class="
@@ -343,7 +346,7 @@ console.log(props.products.data);
                     <table class="table table-bordered table-hover">
                         <thead class="table-light">
                             <tr>
-                                <th width="50">
+                                <th v-if="canConsumeProducts" width="50">
                                     <input
                                         type="checkbox"
                                         class="form-check-input"
@@ -376,7 +379,7 @@ console.log(props.products.data);
                                         isProductOutOfStock(product),
                                 }"
                             >
-                                <td>
+                                <td v-if="canConsumeProducts">
                                     <input
                                         type="checkbox"
                                         class="form-check-input"

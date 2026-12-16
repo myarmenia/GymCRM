@@ -3,7 +3,7 @@ import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue';
 import { Head, router, usePage, Link } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import DeleteButton from '@/Components/DeleteButton.vue';
 import ToggleStatus from '@/Components/ToggleStatus.vue';
 import { useAuth } from '@/composables/useAuth';
@@ -14,7 +14,8 @@ const t = (key, replacements = {}) => translate(translationPage.props.translatio
 const page = usePage();
 const currentLocale = page.props.locale ?? "en";
 const { hasAnyRole } = useAuth();
-const canManageWarehouses = hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager', 'manager']);
+const canManageWarehouses = computed(() => page.props.inventoryCapabilities?.warehouses
+    ?? hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager', 'manager']));
 
 const props = defineProps({
     warehouses: Object
@@ -65,7 +66,7 @@ const warehousesList = ref(props.warehouses.data);
                                 </span>
                             </td>
                             <td>
-                                <div class="dropdown">
+                                <div v-if="canManageWarehouses" class="dropdown">
                                     <button
                                         type="button"
                                         class="btn p-0 dropdown-toggle hide-arrow"

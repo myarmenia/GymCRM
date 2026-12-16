@@ -776,6 +776,9 @@
         "refundable_amount": "Refundable: :amount"
     },
     "inventory": {
+        "new_product_consumption": "New product consumption",
+        "select_product_for_consumption": "Select a product to consume",
+        "product_lookup_failed": "Could not load products. Try searching again.",
         "hdm_return": "Fiscal return",
         "hdm_return_failed": "The fiscal return could not be completed. Check its status before retrying.",
         "hdm_return_success": "The fiscal return was completed.",

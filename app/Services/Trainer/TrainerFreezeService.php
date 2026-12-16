@@ -25,6 +25,8 @@ class TrainerFreezeService
 
     public function freeze(int $trainerId, array $data): TrainerFreeze
     {
+        if (config('permission.teams')) app(\App\Services\Access\SectionAccessService::class)->trainer($trainerId);
+
         $start = Carbon::parse($data['start_date'])->startOfDay();
         $end = Carbon::parse($data['end_date'])->startOfDay();
         if ($start->lt(today()) || $end->lt($start)) {
@@ -104,6 +106,8 @@ class TrainerFreezeService
 
     public function cancel(int $trainerId, int $freezeId): TrainerFreeze
     {
+        if (config('permission.teams')) app(\App\Services\Access\SectionAccessService::class)->trainer($trainerId);
+
         $today = today()->startOfDay();
         $membershipIds = [];
 

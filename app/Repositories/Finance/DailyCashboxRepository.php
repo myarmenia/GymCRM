@@ -11,6 +11,22 @@ use Illuminate\Database\Eloquent\Collection;
 
 class DailyCashboxRepository
 {
+    public function manualIncome(User $actor, CarbonImmutable $day): Collection
+    {
+        return FinancialTransaction::query()
+            ->where('created_by', $actor->id)
+            ->where('gym_id', $actor->gym_id)
+            ->where('source_type', 'manual')
+            ->where('direction', 'income')
+            ->where('status', 'posted')
+            ->whereNull('reversal_of_id')
+            ->where('occurred_at', '>=', $day)
+            ->where('occurred_at', '<', $day->addDay())
+            ->where('amount', '>', 0)
+            ->with(['category', 'paymentMethod.translations', 'cardType'])
+            ->get();
+    }
+
     public function receivedPayments(User $actor, CarbonImmutable $day): Collection
     {
         return MembershipPlanPayment::query()

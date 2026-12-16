@@ -159,14 +159,16 @@ class GymRoleDraftTest extends TestCase
         return [
             [['owner' => []]], [['unknown' => []]], [[[]]], [['admin' => 'staff.view']],
             [['admin' => ['unknown.permission']]], [['admin' => ['platform.access.manage']]],
-            [['admin' => ['finance.view']]], [['admin' => ['staff.view', 'staff.view']]],
-            [['admin' => [true]]], [['trainer' => ['staff.view'], 'admin' => ['finance.view']]],
+            [['admin' => ['future_reports.view']]], [['admin' => ['staff.view', 'staff.view']]],
+            [['admin' => [true]]], [['trainer' => ['staff.view'], 'admin' => ['future_reports.view']]],
         ];
     }
 
     #[DataProvider('invalidPatches')]
     public function test_invalid_or_unreviewed_patches_never_partially_write(array $changes): void
     {
+        config()->set('access.modules.future_reports', ['label' => 'Future reports', 'assignment_scope' => 'gym',
+            'requires' => [], 'permissions' => ['future_reports.view']]);
         $owner = $this->actor('owner');
         $gym = Gym::query()->create(['name' => 'Gym']);
         $service = app(GymRoleDraftService::class);

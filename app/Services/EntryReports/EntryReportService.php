@@ -325,6 +325,7 @@ class EntryReportService
 
     private function canViewReports(?User $user): bool
     {
+        if (config('permission.teams')) return app(\App\Services\Access\SectionAccessService::class)->allows('entry_reports', $user);
         return $user?->hasAnyRole(['super_admin', 'admin', 'manager', 'owner', 'founder']) ?? false;
     }
 

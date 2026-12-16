@@ -18,7 +18,7 @@ class LegacyPermissionPlanTest extends TestCase
         $this->assertFalse($report['applies_changes']);
         $this->assertSame('web', $report['guard_name']);
         $this->assertSame(app(AccessCatalog::class)->permissions(), array_column($report['permissions'], 'permission'));
-        $this->assertSame(['legacy_rule_recorded' => 21, 'needs_review' => 54, 'platform_reserved' => 4], $report['summary']);
+        $this->assertSame(['legacy_rule_recorded' => 21, 'needs_review' => 65, 'platform_reserved' => 4], $report['summary']);
         $this->assertArrayNotHasKey('owner', $report['candidate_permissions_by_gym_role']);
         $this->assertSame([], $report['candidate_permissions_by_gym_role']['cleaner']);
         foreach ($report['permissions'] as $row) {
@@ -68,7 +68,7 @@ class LegacyPermissionPlanTest extends TestCase
         $definitions['partner_reports'] = ['label' => 'Partner reports', 'assignment_scope' => 'gym',
             'requires' => ['partners'], 'permissions' => ['partners.reports.view']];
         $report = (new LegacyPermissionPlan(new AccessCatalog($definitions)))->report('partner_reports');
-        $this->assertSame(80, $report['catalog_permissions_total']);
+        $this->assertSame(91, $report['catalog_permissions_total']);
         $this->assertSame('needs_review', $report['permissions'][0]['state']);
         foreach ($report['candidate_permissions_by_gym_role'] as $permissions) {
             $this->assertSame([], $permissions);

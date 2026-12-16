@@ -35,6 +35,7 @@ class TrainerRepository extends BaseRepository implements TrainerInterface
                     ->orderBy('start_date'),
             ])
             ->withTrainerRole()
+            ->when(app(\App\Services\Access\SectionAccessService::class)->trainerOnly($user), fn ($q) => $q->whereKey($user->id))
             ->when(!$user->hasRole('owner'), function ($q) use ($user) {
                 $q->where('gym_id', $user->gym_id);
             })

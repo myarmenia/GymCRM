@@ -30,10 +30,10 @@ class CategoryRepository extends BaseRepository implements CategoryInterface
             ->paginate($perPage);
     }
 
-    public function getParentCategories(string $locale): Collection
+    public function getParentCategories(string $locale, ?int $gymId = null): Collection
     {
         return $this->query()
-            ->where('gym_id', auth()->user()->gym_id)
+            ->where('gym_id', $gymId ?? auth()->user()->gym_id)
             ->whereNull('parent_id')
             ->with([
                 'translations' => function ($query) use ($locale) {

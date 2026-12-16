@@ -74,7 +74,7 @@ class PartnerAccessTest extends TestCase
     {
         $before = $this->definitions();
         $this->actingAs($this->super)->get('/en/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $p) => $p
-            ->has('permissions', 32)->where('permissions', fn ($permissions) => collect($permissions)->contains('key', 'partners.view'))->etc());
+            ->has('permissions', 61)->where('permissions', fn ($permissions) => collect($permissions)->contains('key', 'partners.view'))->etc());
         $this->assertSame($before, $this->definitions());
         $this->assertNotContains('partners', json_decode(DB::table('gym_role_drafts')->where('gym_id', $this->gym->id)->value('modules'), true));
     }
@@ -116,6 +116,7 @@ class PartnerAccessTest extends TestCase
         $globalAdmin = DB::table('roles')->where('name', 'admin')->whereNull('team_id')->where('guard_name', 'web')->value('id');
         DB::table('role_has_permissions')->insert(['role_id' => $globalAdmin, 'permission_id' => $permissionId]);
         $gym = Gym::query()->create(['name' => 'Inherited legacy grants']);
+        GymModule::query()->create(['gym_id' => $gym->id, 'module_key' => 'partners', 'enabled' => true]);
         app(GymRoleDraftService::class)->initialize($this->owner, $gym->id);
         $super = User::factory()->create(['gym_id' => $gym->id, 'active' => true]);
         $id = DB::table('roles')->where('name', 'super_admin')->where('team_id', $gym->id)->value('id');

@@ -93,7 +93,7 @@ const stats = computed(() => [
     { label: t('staff_reports.monthly_salaries'), value: formatAmount(totalMonthlySalaries.value), icon: 'tabler-calendar-dollar', className: 'bg-label-primary' },
     { label: t('staff_reports.paid_salaries'), value: formatAmount(paidSalaries.value), icon: 'tabler-check', className: 'bg-label-success' },
     { label: t('staff_reports.pending_salaries'), value: formatAmount(pendingSalaries.value), icon: 'tabler-clock', className: 'bg-label-warning' },
-])
+].filter((_, index) => index < 3 || (page.props.canViewTrainerSalary ?? true)))
 
 const customerName = membership => fullName(membership?.person)
 const membershipPlanName = membership => translatedName(membership?.membership_plan)
@@ -276,7 +276,7 @@ const salaryMembership = salary => salary?.person_membership
                             {{ t('sidebar.membership_plans') }}
                         </button>
                     </li>
-                    <li class="nav-item">
+                    <li v-if="page.props.canViewTrainerSalary ?? true" class="nav-item">
                         <button
                             type="button"
                             class="nav-link"
@@ -287,7 +287,7 @@ const salaryMembership = salary => salary?.person_membership
                             {{ t('staff_reports.commissions') }}
                         </button>
                     </li>
-                    <li class="nav-item">
+                    <li v-if="page.props.canViewTrainerSalary ?? true" class="nav-item">
                         <button
                             type="button"
                             class="nav-link"

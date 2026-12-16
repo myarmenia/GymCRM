@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\User;
+use App\Services\Access\GymPermissionContext;
+use App\Services\Access\SectionAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -48,6 +50,15 @@ class ActivityLogController extends Controller
         /** @var User|null $user */
         $user = $request->user();
 
+        if (config('permission.teams')) {
+            return app(GymPermissionContext::class)->forUser($user, function (User $current): User {
+                abort_unless(app(SectionAccessService::class)->allows('audit', $current), 403,
+                    'You are not allowed to view activity logs.');
+
+                return $current;
+            });
+        }
+
         abort_unless(
             $user?->hasAnyRole(['owner', 'admin', 'super_admin', 'founder']),
             403,
@@ -59,9 +70,12 @@ class ActivityLogController extends Controller
 
     protected function visibleLogs(User $user): Builder
     {
+        $owner = config('permission.teams')
+            ? app(GymPermissionContext::class)->isPlatformOwner($user) : $user->hasRole('owner');
+
         return ActivityLog::query()
             ->when(
-                ! $user->hasRole('owner'),
+                ! $owner,
                 function (Builder $query) use ($user): void {
                     if (! $user->gym_id) {
                         $query->whereRaw('1 = 0');

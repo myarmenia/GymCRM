@@ -48,6 +48,8 @@ class MemberAccessTest extends TestCase
         foreach ([$this->gym, $this->other] as $gym) {
             app(GymRoleDraftService::class)->initialize($this->owner, $gym->id);
             GymModule::query()->create(['gym_id' => $gym->id, 'module_key' => 'members', 'enabled' => true]);
+            GymModule::query()->create(['gym_id' => $gym->id, 'module_key' => 'entry_control', 'enabled' => true]);
+            GymModule::query()->create(['gym_id' => $gym->id, 'module_key' => 'contact_notes', 'enabled' => true]);
         }
         $this->maintenance(true);
         config()->set('permission.teams', true);
@@ -140,7 +142,7 @@ class MemberAccessTest extends TestCase
 
     public function test_all_grants_cannot_mutate_foreign_clients_or_delete_shared_clients(): void
     {
-        $this->grant(['members.view', 'members.profile.view', 'members.create', 'members.update', 'members.delete', 'members.block', 'members.visits.record', 'members.notes.create']);
+        $this->grant(['members.view', 'members.profile.view', 'members.create', 'members.update', 'members.delete', 'members.block', 'members.visits.record', 'entry.scan.manual', 'contact_notes.access']);
         $before = $this->foreign->fresh()->getAttributes();
         $this->get('/en/person/edit/'.$this->foreign->id)->assertForbidden();
         $this->patchJson('/en/person/update/'.$this->foreign->id, $this->payload())->assertForbidden();
@@ -180,7 +182,7 @@ class MemberAccessTest extends TestCase
 
     public function test_visits_permission_allows_visit_page_without_profile_and_revocation_takes_effect(): void
     {
-        $this->grant(['members.visits.record']);
+        $this->grant(['members.visits.record', 'entry.scan.manual']);
         $this->get('/en/person/visits/'.$this->person->id)->assertOk()->assertInertia(fn (Assert $p) => $p->where('canViewMembers', false)->where('canViewMemberProfile', false)
             ->missing('person.passport_series')->missing('person.address')->missing('person.password')->missing('person.fcm_token')->etc());
         $this->get('/en/person/profile/'.$this->person->id)->assertForbidden();
@@ -194,7 +196,7 @@ class MemberAccessTest extends TestCase
         $code = EntryCode::query()->create(['gym_id' => $this->gym->id, 'token' => '100100', 'type' => 'rfId', 'status' => true, 'activation' => true]);
         EntryPermission::query()->create(['entry_code_id' => $code->id, 'relation_type' => Person::class, 'relation_id' => $this->person->id, 'status' => true]);
         $this->postJson('/en/person/manual-scan', ['entry_code' => '100100', 'direction' => 'enter', 'type' => 'rfId'])->assertForbidden();
-        $this->grant(['members.visits.record']);
+        $this->grant(['members.visits.record', 'entry.scan.manual']);
         $checker = Mockery::mock(\App\Interfaces\Turnstile\CheckEntryCodeInterface::class);
         $checker->shouldReceive('checkEntryCode')->once()->andReturn((object) ['result' => $code]);
         $this->app->instance(\App\Interfaces\Turnstile\CheckEntryCodeInterface::class, $checker);
@@ -212,7 +214,7 @@ class MemberAccessTest extends TestCase
         $this->person->update(['phone' => '+37499123456']);
         $this->grant(['members.view']);
         $this->postJson('/en/person/profile/'.$this->person->id.'/notes', ['note' => 'Denied', 'sales_manager_id' => $seller->id])->assertForbidden();
-        $this->grant(['members.view', 'members.profile.view', 'members.notes.create']);
+        $this->grant(['members.view', 'members.profile.view', 'contact_notes.access']);
         $this->post('/en/person/profile/'.$this->person->id.'/notes', ['note' => 'Allowed', 'sales_manager_id' => $seller->id])->assertRedirect();
         $this->assertDatabaseHas('contact_notes', ['note' => 'Allowed', 'user_id' => $seller->id]);
         $this->assertDatabaseMissing('contact_notes', ['note' => 'Denied']);
@@ -230,6 +232,9 @@ class MemberAccessTest extends TestCase
 
     public function test_one_save_changes_multiple_modules_atomically_and_does_not_apply_a_partial_failure(): void
     {
+        foreach (['staff', 'partners'] as $module) {
+            GymModule::query()->create(['gym_id' => $this->gym->id, 'module_key' => $module, 'enabled' => true]);
+        }
         $before = $this->draft();
         $roles = ['admin' => [...$before['roles']['admin']['permissions'], 'members.view', 'partners.view']];
         $this->actingAs($this->super)->patchJson('/en/gym/'.$this->gym->id.'/roles', [
@@ -376,7 +381,7 @@ class MemberAccessTest extends TestCase
     private function grant(array $permissions): void
     {
         $draft = $this->draft();
-        $staff = array_values(array_filter($draft['roles']['admin']['permissions'], fn ($p) => ! str_starts_with($p, 'members.')));
+        $staff = array_values(array_filter($draft['roles']['admin']['permissions'], fn ($p) => ! str_starts_with($p, 'members.') && $p !== 'contact_notes.access'));
         app(GymRoleDraftService::class)->updatePermissions($this->super, $this->gym->id, $draft['version'], ['admin' => [...$staff, ...$permissions]], $draft['uuid']);
     }
 

@@ -98,11 +98,17 @@ class GymRoleDraftSnapshot
         if (! is_array($modules) || ! is_array($scope)) return $this->catalog;
         $definitions = $this->catalog->modules();
         foreach (['members' => ['members.profile.view'],
-            'memberships' => ['memberships.profile.view', 'memberships.payments.create']] as $module => $added) {
+            'memberships' => ['memberships.profile.view', 'memberships.payments.create'],
+            'inventory' => ['products.access'],
+            'entry_control' => array_values(\App\Services\Access\EntryControlAccessService::CODE_PERMISSIONS),
+            'trainers' => ['trainers.access'], 'schedules' => ['schedules.access'], 'entry_reports' => ['reports.entry.access']] as $module => $added) {
             if (! in_array($module, $modules, true) || ! isset($definitions[$module])
                 || array_intersect($added, $scope) !== []) continue;
             $previous = array_values(array_diff($definitions[$module]['permissions'], $added));
-            if (array_diff($previous, $scope) === []) $definitions[$module]['permissions'] = $previous;
+            if (array_diff($previous, $scope) === []) {
+                $definitions[$module]['permissions'] = $previous;
+                unset($definitions[$module]['editor_permissions']);
+            }
         }
         return new AccessCatalog($definitions);
     }

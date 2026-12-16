@@ -48,7 +48,11 @@ class TableService
     {
         $modelClass = $this->getModelClass($model);
 
-        return $modelClass::findOrFail($id);
+        $query = $modelClass::query();
+        if (config('permission.teams') && in_array($modelClass, [EntryCode::class, Warehouse::class, InventoryCategory::class, InventoryProduct::class], true)
+            && DB::transactionLevel() > 0) $query->lockForUpdate();
+
+        return $query->findOrFail($id);
     }
 
     public function toggleChange(string $model, $id, string $column = 'active'): bool
@@ -94,6 +98,10 @@ class TableService
                 $item = Person::query()->lockForUpdate()->findOrFail($item->id);
             }
             $this->ensureCanUseGenericMutation($item, 'delete');
+            if (config('permission.teams') && $item instanceof InventoryCategory) {
+                app(\App\Services\Category\CategoryService::class)->delete((int) $item->id);
+                return;
+            }
             $item->delete();
         });
     }
@@ -101,6 +109,16 @@ class TableService
     private function ensureCanUseGenericMutation(Model $item, ?string $mutation = null): void
     {
         $user = auth()->user();
+        if (config('permission.teams') && ($item instanceof Warehouse || $item instanceof InventoryCategory || $item instanceof InventoryProduct)) {
+            app(\App\Services\Access\InventoryAccessService::class)->authorize(
+                $item instanceof Warehouse ? 'warehouses' : ($item instanceof InventoryCategory ? 'categories' : 'products'), (int) $item->gym_id,
+            );
+            return;
+        }
+        if (config('permission.teams') && $item instanceof EntryCode) {
+            app(\App\Services\Access\EntryControlAccessService::class)->authorizeCodes((int) $item->gym_id, $mutation ?? 'update');
+            return;
+        }
         if (config('permission.teams') && $item instanceof Partner) {
             abort_unless(in_array($mutation, ['update', 'delete'], true), 403);
             app(AccessService::class)->authorize($user, 'partners.'.$mutation, Gym::query()->find($item->gym_id));
@@ -119,6 +137,14 @@ class TableService
             if ($item instanceof MembershipPlan && $item->is_locked) {
                 abort(422, $item->lock_reason ?? 'This membership plan cannot be changed.');
             }
+            return;
+        }
+        if (config('permission.teams') && $item instanceof Discount) {
+            app(\App\Services\Access\SectionAccessService::class)->authorize('discounts', (int) $item->gym_id);
+            return;
+        }
+        if (config('permission.teams') && $item instanceof ScheduleName) {
+            app(\App\Services\Access\SectionAccessService::class)->schedule((int) $item->id, true);
             return;
         }
         $roles = match ($item::class) {

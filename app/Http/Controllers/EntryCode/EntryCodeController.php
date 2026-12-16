@@ -36,14 +36,16 @@ class EntryCodeController extends Controller
 
     public function getByGym($locale, $gymId, Request $request)
     {
-        $currentId = $request->query('current_id');
+        $validated = $request->validate(['current_id' => ['nullable', 'integer', 'min:1']]);
+        $currentId = isset($validated['current_id']) ? (int) $validated['current_id'] : null;
+        app(\App\Services\Access\EntryControlAccessService::class)->authorizeLookup((int) $gymId, $currentId);
         $entryCodes = $this->entryCodeService->getByGymId($gymId, $currentId);
         return response()->json($entryCodes);
     }
 
     public function create()
     {
-        $gyms = $this->entryCodeService->getGymsForCurrentUser();
+        $gyms = $this->entryCodeService->getGymsForCurrentUser('create');
         $defaultGymId = null;
         $user = auth()->user();
 
@@ -73,7 +75,7 @@ class EntryCodeController extends Controller
         $this->entryCodeService->create($request->validated());
 
         return redirect()
-            ->route('entry-code.list', ['locale' => app()->getLocale()])
+            ->route($this->listRedirect(), ['locale' => app()->getLocale()])
             ->with('success', 'Entry code created!');
     }
 
@@ -81,7 +83,7 @@ class EntryCodeController extends Controller
     public function edit($locale, $id)
 {
     $entryCode = $this->entryCodeService->find($id);
-    $gyms = $this->entryCodeService->getGymsForCurrentUser();
+    $gyms = $this->entryCodeService->getGymsForCurrentUser('update');
     return Inertia::render('EntryCode/Edit', [
         'entryCode' => $entryCode,
         'gyms' => $gyms,
@@ -92,15 +94,21 @@ class EntryCodeController extends Controller
     {
         $this->entryCodeService->update($id, $request->validated());
         return redirect()
-            ->route('entry-code.list', ['locale' => app()->getLocale()])
+            ->route($this->listRedirect(), ['locale' => app()->getLocale()])
             ->with('success', 'Entry code updated!');
+    }
+
+    private function listRedirect(): string
+    {
+        return ! config('permission.teams') || app(\App\Services\Access\EntryControlAccessService::class)->allowsCodes()
+            ? 'entry-code.list' : 'dashboard';
     }
 
     public function destroy($locale, $id)
     {
         $this->entryCodeService->delete($id);
         return redirect()
-            ->route('entry-code.list', ['locale' => app()->getLocale()])
+            ->route($this->listRedirect(), ['locale' => app()->getLocale()])
             ->with('success', 'Entry code deleted!');
     }
 }

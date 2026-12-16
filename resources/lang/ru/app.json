@@ -776,6 +776,9 @@
         "refundable_amount": "Доступно к возврату: :amount"
     },
     "inventory": {
+        "new_product_consumption": "Добавить списание",
+        "select_product_for_consumption": "Выберите товар для списания",
+        "product_lookup_failed": "Не удалось загрузить товары. Повторите поиск.",
         "hdm_return": "Фискальный возврат",
         "hdm_return_failed": "Фискальный возврат не выполнен. Проверьте статус перед повтором.",
         "hdm_return_success": "Фискальный возврат выполнен.",

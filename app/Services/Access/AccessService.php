@@ -61,6 +61,12 @@ class AccessService
                     } elseif ($localGym && (int) $user->gym_id === (int) $gym->getKey()) {
                         $modules[$moduleKey] ??= $this->modules->enabledForGym((int) $gym->getKey(), $moduleKey);
                         $result[$permission] = $modules[$moduleKey] && $user->checkPermissionTo($permission, 'web');
+                        // Manual attendance needs both the entry-control grant and the target's existing permission.
+                        if (in_array($permission, ['members.visits.record', 'staff.attendance.record'], true)) {
+                            $modules['entry_control'] ??= $this->modules->enabledForGym((int) $gym->getKey(), 'entry_control');
+                            $result[$permission] = $result[$permission] && $modules['entry_control']
+                                && $user->checkPermissionTo('entry.scan.manual', 'web');
+                        }
                     }
                 }
 

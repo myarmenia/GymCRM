@@ -180,7 +180,7 @@ class MembershipAccessTest extends TestCase
     public function test_editor_offers_payment_right_without_assigning_it_and_save_publishes_it(): void
     {
         $this->actingAs($this->super)->get('/en/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $p) => $p
-            ->has('permissions', 32)->where('permissions', fn ($p) => collect($p)->contains('key', 'memberships.payments.create'))->etc());
+            ->has('permissions', 61)->where('permissions', fn ($p) => collect($p)->contains('key', 'memberships.payments.create'))->etc());
         $this->assertFalse(app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($this->actor)['pay']);
         $this->grant(['memberships.payments.create']);
         $this->assertTrue(app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($this->actor)['pay']);

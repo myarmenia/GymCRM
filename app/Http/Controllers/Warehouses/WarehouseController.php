@@ -16,6 +16,10 @@ class WarehouseController extends Controller
 
     private function authorizeWarehouseManagement(): void
     {
+        if (config('permission.teams')) {
+            app(\App\Services\Access\InventoryAccessService::class)->authorize('warehouses');
+            return;
+        }
         abort_unless(
             Auth::user()?->hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager', 'manager']),
             403,

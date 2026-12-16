@@ -51,6 +51,11 @@ const props = defineProps({
     },
 })
 
+const canPay = computed(() => page.props.salaryCapabilities?.pay ?? (props.canVoid && !isFounder.value))
+const canRefund = computed(() => page.props.salaryCapabilities?.refund ?? (props.canVoid && !isFounder.value))
+const canVoidPayout = computed(() => page.props.salaryCapabilities?.void ?? (props.canVoid && !isFounder.value))
+const canTransferPayable = computed(() => page.props.salaryCapabilities?.transfer ?? (props.canVoid && !isFounder.value))
+
 const filters = ref({ ...props.filters })
 const activeTab = ref(props.filters.tab === 'history' ? 'history' : 'payables')
 const selectedKeys = ref([])
@@ -154,7 +159,7 @@ const toggleAll = () => {
 }
 
 const submitPayout = () => {
-    if (isFounder.value) return
+    if (!canPay.value) return
 
     payoutForm.items = selectedPayables.value.map(item => ({
         id: item.id,
@@ -176,7 +181,7 @@ const submitPayout = () => {
 }
 
 const openTransferModal = item => {
-    if (isFounder.value) return
+    if (!canTransferPayable.value) return
 
     transferContext.value = item
     transferForm.clearErrors()
@@ -197,7 +202,7 @@ const closeTransferModal = () => {
 }
 
 const submitTransfer = () => {
-    if (isFounder.value || !transferContext.value) {
+    if (!canTransferPayable.value || !transferContext.value) {
         return
     }
 
@@ -211,7 +216,7 @@ const submitTransfer = () => {
 }
 
 const openRefundModal = (payout, item) => {
-    if (isFounder.value) return
+    if (!canRefund.value) return
 
     refundContext.value = { payout, item }
     refundForm.clearErrors()
@@ -236,7 +241,7 @@ const closeRefundModal = () => {
 }
 
 const submitRefund = () => {
-    if (isFounder.value || !refundContext.value) {
+    if (!canRefund.value || !refundContext.value) {
         return
     }
 
@@ -250,7 +255,7 @@ const submitRefund = () => {
 }
 
 const openVoidModal = payout => {
-    if (isFounder.value) return
+    if (!canVoidPayout.value) return
 
     voidContext.value = payout
     voidForm.reset()
@@ -270,7 +275,7 @@ const closeVoidModal = () => {
 }
 
 const submitVoid = () => {
-    if (isFounder.value || !voidContext.value) {
+    if (!canVoidPayout.value || !voidContext.value) {
         return
     }
 
@@ -595,7 +600,7 @@ const hasAuditNotes = payout => Boolean(
         </div>
 
         <div
-            v-if="activeTab === 'payables' && selectedPayables.length && !isFounder"
+            v-if="activeTab === 'payables' && selectedPayables.length && canPay"
             class="card border-primary mb-4"
         >
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -720,7 +725,7 @@ const hasAuditNotes = payout => Boolean(
                                     class="form-check-input"
                                     type="checkbox"
                                     :checked="allCompatibleSelected"
-                                    :disabled="isFounder || !(payables.data ?? []).length"
+                                    :disabled="!canPay || !(payables.data ?? []).length"
                                     @change="toggleAll"
                                 >
                             </th>
@@ -748,7 +753,7 @@ const hasAuditNotes = payout => Boolean(
                                     class="form-check-input"
                                     type="checkbox"
                                     :value="item.key"
-                                    :disabled="isFounder || !canSelect(item)"
+                                    :disabled="!canPay || !canSelect(item)"
                                 >
                             </td>
                             <td class="fw-semibold">{{ item.payee }}</td>
@@ -776,7 +781,7 @@ const hasAuditNotes = payout => Boolean(
                             </td>
                             <td class="text-end">
                                 <button
-                                    v-if="item.can_transfer && !isFounder"
+                                    v-if="item.can_transfer && canTransferPayable"
                                     type="button"
                                     class="btn btn-sm btn-outline-info"
                                     :disabled="transferForm.processing"
@@ -879,7 +884,7 @@ const hasAuditNotes = payout => Boolean(
                         </div>
                         <div class="text-xl-end">
                             <button
-                                v-if="canVoid && !isFounder && payout.status === 'paid'"
+                                v-if="canVoidPayout && payout.status === 'paid'"
                                 type="button"
                                 class="btn btn-sm btn-outline-danger"
                                 :disabled="voidForm.processing"
@@ -926,7 +931,7 @@ const hasAuditNotes = payout => Boolean(
                                     </small>
                                 </div>
                                 <button
-                                    v-if="canVoid && !isFounder && payout.status === 'paid' && item.refundable_amount > 0"
+                                    v-if="canRefund && payout.status === 'paid' && item.refundable_amount > 0"
                                     type="button"
                                     class="btn btn-sm btn-outline-warning"
                                     :disabled="refundForm.processing"
@@ -1015,7 +1020,7 @@ const hasAuditNotes = payout => Boolean(
         </div>
 
         <div
-            v-if="showTransferModal && transferContext"
+            v-if="showTransferModal && transferContext && canTransferPayable"
             class="modal fade show d-block"
             tabindex="-1"
             role="dialog"
@@ -1098,7 +1103,7 @@ const hasAuditNotes = payout => Boolean(
         </div>
 
         <div
-            v-if="showRefundModal && refundContext"
+            v-if="showRefundModal && refundContext && canRefund"
             class="modal fade show d-block"
             tabindex="-1"
             role="dialog"
@@ -1220,7 +1225,7 @@ const hasAuditNotes = payout => Boolean(
         </div>
 
         <div
-            v-if="showVoidModal && voidContext"
+            v-if="showVoidModal && voidContext && canVoidPayout"
             class="modal fade show d-block"
             tabindex="-1"
             role="dialog"

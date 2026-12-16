@@ -60,7 +60,7 @@ class FinancialTransactionController extends Controller
     {
         $validated = $request->validate([
             'gym_id' => [
-                Rule::requiredIf(fn () => $request->user()->hasRole('owner')),
+                Rule::requiredIf(fn () => app(\App\Services\Access\FinanceAccessService::class)->isOwner($request->user())),
                 'nullable',
                 'integer',
                 'exists:gyms,id',
@@ -84,7 +84,7 @@ class FinancialTransactionController extends Controller
     {
         $validated = $request->validate([
             'gym_id' => [
-                Rule::requiredIf(fn () => $request->user()->hasRole('owner')),
+                Rule::requiredIf(fn () => app(\App\Services\Access\FinanceAccessService::class)->isOwner($request->user())),
                 'nullable',
                 'integer',
                 'exists:gyms,id',

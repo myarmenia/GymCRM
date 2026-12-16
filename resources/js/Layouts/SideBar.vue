@@ -10,6 +10,12 @@ const currentLocale = computed(
 );
 const { hasRole, hasAnyRole: hasAnyRoleBase } = useAuth();
 const hasAnyRole = (roles) => hasAnyRoleBase(roles);
+const legacyCashierAccess = computed(() => hasAnyRole(['admin', 'founder', 'super_admin', 'owner', 'sales_manager', 'manager', 'accountant']));
+const canReadSalary = computed(() => page.props.salaryCapabilities?.read ?? hasAnyRole(['owner', 'admin', 'founder', 'super_admin', 'accountant']));
+const canViewFinance = computed(() => page.props.financeCapabilities?.view ?? hasAnyRole(['owner', 'admin', 'founder', 'super_admin', 'accountant']));
+const canViewOwnCashbox = computed(() => page.props.financeCapabilities?.ownCashbox ?? (hasAnyRole(['sales_manager', 'manager']) && page.props.auth?.user?.gym_id != null));
+const canViewSalesReports = computed(() => page.props.sectionCapabilities?.sales_reports ?? hasAnyRole(['admin', 'founder', 'super_admin', 'owner']));
+const canViewSalaryReports = computed(() => page.props.sectionCapabilities?.salary_reports ?? hasAnyRole(['admin', 'founder', 'super_admin', 'owner']));
 </script>
 
 <template>
@@ -48,7 +54,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                 </Link>
             </li>
             <li
-                v-if="hasAnyRole(['sales_manager', 'manager']) && page.props.auth?.user?.gym_id != null"
+                v-if="canViewOwnCashbox"
                 :class="['menu-item', route().current('daily-cashbox.index') ? 'active' : '']"
             >
                 <Link :href="route('daily-cashbox.index', { locale: currentLocale })" class="menu-link">
@@ -84,16 +90,14 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="
-                    hasAnyRole([
+                v-if="page.props.sectionCapabilities?.trainers ?? hasAnyRole([
                         'owner',
                         'admin',
                         'founder',
                         'super_admin',
                         'sales_manager',
                         // 'manager',
-                    ])
-                "
+                    ])"
                 :class="[
                     'menu-item',
                     route().current('trainer.index') ? 'active' : '',
@@ -133,7 +137,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="page.props.auth?.user?.gym_id != null"
+                v-if="page.props.sectionCapabilities?.contact_notes ?? (page.props.auth?.user?.gym_id != null)"
                 :class="[
                     'menu-item',
                     route().current('contact-notes.*') ? 'active' : '',
@@ -214,7 +218,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="hasRole('trainer')"
+                v-if="hasRole('trainer') && (page.props.sectionCapabilities?.trainers ?? true)"
                 :class="[
                     'menu-item',
                     route().current('trainer.my-schedules') ? 'active' : '',
@@ -232,7 +236,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="hasRole('trainer')"
+                v-if="hasRole('trainer') && (page.props.salaryCapabilities?.read ?? (page.props.sectionCapabilities?.trainers ?? true))"
                 :class="[
                     'menu-item',
                     route().current('trainer.my-salaries') ? 'active' : '',
@@ -250,7 +254,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="hasRole('trainer')"
+                v-if="hasRole('trainer') && (page.props.sectionCapabilities?.trainers ?? true)"
                 :class="[
                     'menu-item',
                     route().current('trainer.my-customers') ? 'active' : '',
@@ -268,16 +272,14 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="
-                    hasAnyRole([
+                v-if="page.props.sectionCapabilities?.schedules ?? hasAnyRole([
                         'owner',
                         'admin',
                         'founder',
                         'super_admin',
                         'sales_manager',
                         'manager',
-                    ])
-                "
+                    ])"
                 :class="[
                     'menu-item',
                     route().current('schedule.index') ? 'active' : '',
@@ -293,7 +295,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="hasAnyRole(['owner', 'admin', 'super_admin', 'founder'])"
+                v-if="page.props.sectionCapabilities?.audit ?? hasAnyRole(['owner', 'admin', 'founder', 'super_admin'])"
                 :class="[
                     'menu-item',
                     route().current('logs.*') ? 'active' : '',
@@ -309,15 +311,13 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="
-                    hasAnyRole([
+                v-if="page.props.sectionCapabilities?.trainer_occupancy ?? hasAnyRole([
                         'owner',
                         'admin',
                         'founder',
                         'super_admin',
                         'sales_manager',
-                    ])
-                "
+                    ])"
                 :class="[
                     'menu-item',
                     route().current('schedule.trainer_occupancy')
@@ -339,16 +339,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="
-                    hasAnyRole([
-                        'owner',
-                        'admin',
-                        'founder',
-                        'super_admin',
-                        'sales_manager',
-                        'manager',
-                    ])
-                "
+                v-if="page.props.entryCodeCapabilities?.view ?? hasAnyRole(['owner', 'admin', 'founder', 'super_admin', 'sales_manager', 'manager'])"
                 :class="[
                     'menu-item',
                     route().current('entry-code.list') ? 'active' : '',
@@ -364,15 +355,13 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="
-                    hasAnyRole([
+                v-if="page.props.sectionCapabilities?.entry_reports ?? hasAnyRole([
                         'manager',
                         'admin',
                         'super_admin',
                         'owner',
                         'founder',
-                    ])
-                "
+                    ])"
                 :class="[
                     'menu-item',
                     route().current('entry-reports.*') ? 'active' : '',
@@ -448,14 +437,12 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="
-                    hasAnyRole([
+                v-if="page.props.sectionCapabilities?.discounts ?? hasAnyRole([
                         'admin',
                         'founder',
                         'super_admin',
                         'sales_manager',
-                    ])
-                "
+                    ])"
                 :class="[
                     'menu-item',
                     route().current('discount.list') ? 'active' : '',
@@ -471,14 +458,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="
-                    hasAnyRole([
-                        'admin',
-                        'founder',
-                        'super_admin',
-                        'owner',
-                    ])
-                "
+                v-if="canViewSalesReports || canViewSalaryReports"
                 :class="[
                     'menu-item',
                     route().current('reports.*') ? 'active open' : '',
@@ -491,7 +471,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                     <div>{{ useTrans("app.sidebar.reports") }}</div>
                 </a>
                 <ul class="menu-sub">
-                    <li
+                    <li v-if="canViewSalesReports"
                         :class="[
                             'menu-item',
                             route().current('reports.membership-sales')
@@ -512,7 +492,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                             </div>
                         </Link>
                     </li>
-                    <!-- <li
+                    <!-- <li v-if="page.props.sectionCapabilities?.entry_reports ?? hasAnyRole(['admin', 'founder', 'super_admin', 'owner'])"
                         :class="[
                             'menu-item',
                             route().current('reports.entry-exit')
@@ -531,7 +511,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                             <div>{{ useTrans("app.sidebar.report_entry_exit") }}</div>
                         </Link>
                     </li> -->
-                    <li
+                    <li v-if="canViewSalaryReports"
                         :class="[
                             'menu-item',
                             route().current('reports.trainer-commissions')
@@ -554,7 +534,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                             </div>
                         </Link>
                     </li>
-                    <li
+                    <li v-if="canViewSalaryReports"
                         :class="[
                             'menu-item',
                             route().current('reports.trainer-monthly-salaries')
@@ -575,7 +555,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                             </div>
                         </Link>
                     </li>
-                    <li
+                    <li v-if="canViewSalaryReports"
                         :class="[
                             'menu-item',
                             route().current('reports.salesperson-commissions')
@@ -632,17 +612,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
             </li>
 
             <li
-                v-if="
-                    hasAnyRole([
-                        'admin',
-                        'super_admin',
-                        'owner',
-                        'founder',
-                        'sales_manager',
-                        'manager',
-                        'accountant',
-                    ])
-                "
+                v-if="legacyCashierAccess || canViewFinance || canReadSalary"
                 :class="[
                     'menu-item',
                     route().current('purchase.*') ||
@@ -659,15 +629,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
 
                 <ul class="menu-sub">
                     <li
-                        v-if="
-                            hasAnyRole([
-                                'owner',
-                                'admin',
-                                'founder',
-                                'super_admin',
-                                'accountant',
-                            ])
-                        "
+                        v-if="canViewFinance"
                         :class="[
                             'menu-item',
                             route().current('finance.*') ? 'active' : '',
@@ -686,15 +648,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                     </li>
 
                     <li
-                        v-if="
-                            hasAnyRole([
-                                'owner',
-                                'admin',
-                                'founder',
-                                'super_admin',
-                                'accountant',
-                            ])
-                        "
+                        v-if="canReadSalary"
                         :class="[
                             'menu-item',
                             route().current('salary-payouts.*') ? 'active' : '',
@@ -714,52 +668,55 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
                         </Link>
                     </li>
 
-                    <li
-                        v-if="!hasRole('founder')"
-                        :class="[
-                            'menu-item',
-                            route().current('purchase.index') ? 'active' : '',
-                        ]"
-                    >
-                        <Link
-                            :href="
-                                route('purchase.index', {
-                                    locale: currentLocale,
-                                })
-                            "
-                            class="menu-link"
-                        >
-                            <div>{{ useTrans("app.sidebar.sale") }}</div>
-                        </Link>
-                    </li>
+                    <template v-if="legacyCashierAccess">
 
-                    <li
-                        :class="[
-                            'menu-item',
-                            route().current('purchase.history') ? 'active' : '',
-                        ]"
-                    >
-                        <Link
-                            :href="
-                                route().has?.('purchase.history')
-                                    ? route('purchase.history', {
-                                          locale: currentLocale,
-                                      })
-                                    : 'javascript:void(0);'
-                            "
-                            class="menu-link"
+                        <li
+                            v-if="!hasRole('founder')"
+                            :class="[
+                                'menu-item',
+                                route().current('purchase.index') ? 'active' : '',
+                            ]"
                         >
-                            <div>
-                                {{ useTrans("app.sidebar.sales_history") }}
-                            </div>
-                        </Link>
-                    </li>
+                            <Link
+                                :href="
+                                    route('purchase.index', {
+                                        locale: currentLocale,
+                                    })
+                                "
+                                class="menu-link"
+                            >
+                                <div>{{ useTrans("app.sidebar.sale") }}</div>
+                            </Link>
+                        </li>
+
+                        <li
+                            :class="[
+                                'menu-item',
+                                route().current('purchase.history') ? 'active' : '',
+                            ]"
+                        >
+                            <Link
+                                :href="
+                                    route().has?.('purchase.history')
+                                        ? route('purchase.history', {
+                                              locale: currentLocale,
+                                          })
+                                        : 'javascript:void(0);'
+                                "
+                                class="menu-link"
+                            >
+                                <div>
+                                    {{ useTrans("app.sidebar.sales_history") }}
+                                </div>
+                            </Link>
+                        </li>
+                    </template>
                 </ul>
             </li>
 
             <li
                 v-if="
-                    hasAnyRole([
+                    page.props.inventoryCapabilities?.warehouses ?? hasAnyRole([
                         'owner',
                         'admin',
                         'founder',
@@ -783,7 +740,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
 
             <li
                 v-if="
-                    hasAnyRole([
+                    page.props.inventoryCapabilities?.categories ?? hasAnyRole([
                         'owner',
                         'admin',
                         'founder',
@@ -807,7 +764,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
 
             <li
                 v-if="
-                    hasAnyRole([
+                    page.props.inventoryCapabilities?.products ?? hasAnyRole([
                         'owner',
                         'admin',
                         'founder',
@@ -833,7 +790,7 @@ const hasAnyRole = (roles) => hasAnyRoleBase(roles);
 
             <li
                 v-if="
-                    hasAnyRole([
+                    page.props.inventoryCapabilities?.consumption ?? hasAnyRole([
                         'owner',
                         'admin',
                         'founder',

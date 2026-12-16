@@ -8,6 +8,7 @@ use App\Models\Gym;
 use App\Models\GymRoleDraft;
 use App\Models\User;
 use App\Services\Audit\ActivityLogService;
+use App\Services\Gyms\GymModuleService;
 use App\Support\Access\AccessCatalog;
 use App\Support\Access\GymRoleDraftSnapshot;
 use App\Support\Access\GymRoleTemplate;
@@ -19,7 +20,7 @@ use LogicException;
 /** Legacy saves remain inactive; reviewed scoped saves publish in the same transaction. */
 class GymRoleDraftService
 {
-    public const EDITOR_MODULES = ['staff', 'partners', 'members', 'memberships'];
+    public const EDITOR_MODULES = ['staff', 'partners', 'members', 'memberships', 'trainers', 'schedules', 'entry_reports', 'contact_notes', 'trainer_occupancy', 'discounts', 'entry_control', 'audit', 'inventory', 'finance', 'salaries', 'sales_reports', 'salary_reports', 'synchronization'];
 
     public function __construct(
         private readonly GymRoleTemplate $template,
@@ -27,6 +28,7 @@ class GymRoleDraftService
         private readonly ActivityLogService $activityLogs,
         private readonly GymRoleDraftSnapshot $snapshots,
         private readonly GymRoleEditorAccess $editorAccess,
+        private readonly GymModuleService $modules,
     ) {}
 
     public function find(User $actor, int $gymId): ?GymRoleDraft
@@ -90,6 +92,8 @@ class GymRoleDraftService
             abort_unless($expectedVersion > 0 && $draft->version === $expectedVersion, 409, 'Gym-role draft changed; reload before saving.');
             abort_if($expectedUuid !== null && $draft->uuid !== $expectedUuid, 409, 'Gym-role draft identity changed; reload before saving.');
             $before = $this->snapshots->decode((object) $draft->getAttributes());
+            $editorRoles = $this->editorConfiguration($before, $gymId)['roles'];
+            $availability = $this->moduleAvailability($gymId);
             $reviewed = $this->reviewScope($before, $changes, $gymId);
             $roles = $reviewed['roles'];
             if ($draft->guard_name !== 'web' || ! is_array($roles) || isset($roles['owner'])
@@ -116,6 +120,16 @@ class GymRoleDraftService
                 }
                 if (count($permissions) !== count(array_unique($permissions))) {
                     throw ValidationException::withMessages(['roles.'.$role => __('gym_roles.invalid_permissions')]);
+                }
+                $previous = $editorRoles[$role]['permissions'];
+                $changed = [...array_diff($previous, $permissions), ...array_diff($permissions, $previous)];
+                foreach ($changed as $permission) {
+                    $module = $this->catalog->moduleForPermission($permission);
+                    if (! ($availability[$module]['enabled'] ?? false)) {
+                        throw ValidationException::withMessages(['roles.'.$role => __('gym_roles.module_disabled', [
+                            'module' => __('gym_modules.modules.'.$module),
+                        ])]);
+                    }
                 }
                 sort($permissions, SORT_STRING);
                 if ($roles[$role]['permissions'] !== $permissions) {
@@ -152,6 +166,22 @@ class GymRoleDraftService
         }, 3);
     }
 
+    /** Module settings and dependencies are read afresh under the gym lock on save. */
+    public function moduleAvailability(int $gymId): array
+    {
+        $states = config('permission.teams') ? $this->modules->statesForGym($gymId) : [];
+        $result = [];
+        foreach ($this->catalog->modules() as $key => $module) {
+            if ($module['assignment_scope'] !== 'gym') continue;
+            $blocked = config('permission.teams') ? array_values(array_filter(
+                [$key, ...$this->catalog->dependenciesFor($key)], fn ($required) => ! ($states[$required] ?? false),
+            )) : [];
+            $result[$key] = ['enabled' => $blocked === [], 'blockedBy' => $blocked];
+        }
+
+        return $result;
+    }
+
     /** Read-only editor projection; stored drafts change only after an explicit permission edit. */
     public function editorConfiguration(array $configuration, ?int $gymId = null): array
     {
@@ -175,6 +205,17 @@ class GymRoleDraftService
             foreach ($configuration['roles'] as &$definition) {
                 if (in_array('members.view', $definition['permissions'], true)) {
                     $definition['permissions'] = array_values(array_unique([...$definition['permissions'], 'members.profile.view']));
+                    sort($definition['permissions'], SORT_STRING);
+                }
+            }
+            unset($definition);
+        }
+        if (array_intersect(array_values(EntryControlAccessService::CODE_PERMISSIONS), $configuration['permission_scope']) === []
+            && array_intersect(array_values(EntryControlAccessService::CODE_PERMISSIONS), $published['permission_scope'] ?? []) === []) {
+            foreach ($configuration['roles'] as &$definition) {
+                if (in_array('entry.codes.manage', $definition['permissions'], true)) {
+                    $definition['permissions'] = array_values(array_unique([...$definition['permissions'],
+                        ...array_values(EntryControlAccessService::CODE_PERMISSIONS)]));
                     sort($definition['permissions'], SORT_STRING);
                 }
             }

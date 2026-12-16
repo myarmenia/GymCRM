@@ -3,12 +3,12 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Head, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import Index from '@/Layouts/Index.vue';
-import { changedRolePermissions, copyRolePermissions } from '@/utils/gymRoles';
+import { changedRolePermissions, copyRolePermissions, displayGymRoles, permissionSelection, withPermissionSelection } from '@/utils/gymRoles';
 
 const props = defineProps({
     gym: Object, gyms: Array, isOwner: Boolean, storageReady: Boolean, configured: Boolean,
     canInitialize: Boolean, draft: Object, roles: Array, permissions: Array, readProblem: String,
-    deliveryMode: String, restrictionsActive: Boolean, text: Object,
+    deliveryMode: String, restrictionsActive: Boolean, text: Object, moduleAvailability: Object,
 });
 const page = usePage();
 const locale = computed(() => page.props.locale ?? 'en');
@@ -23,8 +23,28 @@ const stale = ref(false);
 const patch = computed(() => changedRolePermissions(form.roles, original.value));
 const dirty = computed(() => Object.keys(patch.value).length > 0);
 const editable = computed(() => editor.value.configured && editor.value.storageReady && !editor.value.readProblem);
-const modules = computed(() => [...new Map(editor.value.permissions.map(permission =>
-    [permission.module, { key: permission.module, label: permission.moduleLabel }])).values()]);
+const visibleRoles = computed(() => displayGymRoles(editor.value.roles));
+const modules = computed(() => {
+    const grouped = new Map();
+    for (const permission of editor.value.permissions) {
+        if (!grouped.has(permission.module)) {
+            const availability = editor.value.moduleAvailability?.[permission.module];
+            grouped.set(permission.module, {
+                key: permission.module, label: permission.moduleLabel, permissions: [],
+                enabled: !editor.value.restrictionsActive || availability?.enabled === true,
+                unavailableMessage: availability?.message,
+            });
+        }
+        grouped.get(permission.module).permissions.push(permission);
+    }
+    return [...grouped.values()];
+});
+const moduleKeys = module => module.permissions.map(permission => permission.key);
+const moduleSelection = (role, module) => permissionSelection(form.roles[role] ?? [], moduleKeys(module));
+const selectModule = (role, module, checked) => {
+    if (!module.enabled) return;
+    form.roles[role] = withPermissionSelection(form.roles[role] ?? [], moduleKeys(module), checked);
+};
 
 const moduleDirty = key => editor.value.permissions
     .filter(permission => permission.module === key)
@@ -39,7 +59,7 @@ const accept = data => {
     errors.value = {};
     stale.value = false;
 };
-watch(() => [props.gym, props.draft, props.roles, props.storageReady, props.readProblem, props.text], () => {
+watch(() => [props.gym, props.draft, props.roles, props.storageReady, props.readProblem, props.text, props.moduleAvailability], () => {
     accept({ ...props });
     failure.value = '';
     message.value = '';
@@ -117,6 +137,7 @@ onBeforeUnmount(() => {
                     </select>
                 </div>
                 <p class="text-muted">{{ editor.text.scope_notice }}</p>
+                <p class="small text-muted">{{ editor.text.bulk_permissions_notice }}</p>
                 <p class="text-muted">{{ editor.text.owner_notice }}</p>
                 <template v-if="editor.gym">
                     <div v-if="!editor.storageReady" class="alert alert-warning" role="status">{{ editor.text.storage_missing }}</div>
@@ -136,24 +157,43 @@ onBeforeUnmount(() => {
                                     :open="index === 0" class="role-module mb-3">
                                     <summary class="role-module-summary">
                                         <span class="fw-semibold">{{ module.label }}</span>
+                                        <span v-if="!module.enabled" class="badge bg-label-secondary ms-2">{{ editor.text.module_unavailable }}</span>
                                         <span v-if="moduleDirty(module.key)" class="badge bg-label-warning ms-2">{{ editor.text.changes }}</span>
                                     </summary>
+                                    <p v-if="module.key === 'entry_control'" class="small text-muted m-3">{{ editor.text.entry_control_notice }}</p>
+                                    <p v-if="module.key === 'finance'" class="small text-muted m-3">{{ editor.text.finance_notice }}</p>
+                                    <p v-if="module.key === 'salaries'" class="small text-muted m-3">{{ editor.text.salary_notice }}</p>
+                                    <p v-if="!module.enabled" class="alert alert-secondary m-3" role="status">{{ module.unavailableMessage }}</p>
+                                    <fieldset :disabled="!module.enabled" class="m-0">
+                                        <legend class="visually-hidden">{{ module.label }}</legend>
                                     <div class="table-responsive">
                                         <table class="table table-bordered align-middle role-permissions">
                                             <caption class="visually-hidden">{{ module.label }} — {{ editor.text.title }}</caption>
                                             <thead><tr>
                                                 <th scope="col">{{ editor.text.permission }}</th>
-                                                <th v-for="role in editor.roles" :key="role.key" scope="col" class="text-center">{{ role.label }}</th>
+                                                <th v-for="role in visibleRoles" :key="role.key" scope="col" class="text-center">{{ role.label }}</th>
                                             </tr></thead>
-                                            <tbody><tr v-for="permission in editor.permissions.filter(item => item.module === module.key)" :key="permission.key">
+                                            <tbody>
+                                            <tr v-if="module.permissions.length > 1" class="role-module-selection">
+                                                <th scope="row">{{ editor.text.all_section_permissions }}</th>
+                                                <td v-for="role in visibleRoles" :key="role.key" class="text-center">
+                                                    <input type="checkbox" class="form-check-input"
+                                                        :checked="moduleSelection(role.key, module).all"
+                                                        :indeterminate="moduleSelection(role.key, module).partial"
+                                                        :aria-label="`${role.label}: ${module.label} — ${editor.text.all_section_permissions}`"
+                                                        @change="selectModule(role.key, module, $event.target.checked)" />
+                                                </td>
+                                            </tr>
+                                            <tr v-for="permission in module.permissions" :key="permission.key">
                                                 <th scope="row">{{ permission.label }}</th>
-                                                <td v-for="role in editor.roles" :key="role.key" class="text-center">
+                                                <td v-for="role in visibleRoles" :key="role.key" class="text-center">
                                                     <input v-model="form.roles[role.key]" :value="permission.key" type="checkbox" class="form-check-input"
                                                         :aria-label="`${role.label}: ${permission.label}`" />
                                                 </td>
                                             </tr></tbody>
                                         </table>
                                     </div>
+                                    </fieldset>
                                 </details>
                                 <div v-for="(messages, field) in errors" :key="field" class="text-danger mb-2" role="alert">{{ messages.join(' ') }}</div>
                                 <div v-if="editable" class="role-save-bar">
@@ -178,6 +218,7 @@ onBeforeUnmount(() => {
 .role-permissions { min-width: 1050px; }
 .role-permissions th:first-child { min-width: 230px; }
 .role-permissions input { min-width: 1.1rem; min-height: 1.1rem; }
+.role-module-selection > * { background: var(--bs-tertiary-bg, #f8f9fa); }
 .role-module { border: 1px solid var(--bs-border-color, #ddd); border-radius: .5rem; overflow: hidden; }
 .role-module-summary { padding: .85rem 1rem; cursor: pointer; background: var(--bs-tertiary-bg, #f8f9fa); }
 .role-module-summary:focus-visible { outline: 2px solid var(--bs-primary, #7367f0); outline-offset: -2px; }

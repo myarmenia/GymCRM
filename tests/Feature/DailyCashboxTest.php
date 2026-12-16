@@ -186,6 +186,72 @@ class DailyCashboxTest extends TestCase
                 ->where('entries.data.4.membership', 'Monthly membership'));
     }
 
+    public function test_manual_income_appears_in_own_today_rows_and_all_totals(): void
+    {
+        $gym = Gym::query()->create(['name' => 'Main gym']);
+        $actor = $this->employee($gym, 'manager');
+        $other = $this->employee($gym, 'manager');
+        $cash = PaymentMethod::query()->create(['slug' => 'cash']);
+        $card = PaymentMethod::query()->create(['slug' => 'card']);
+        $categoryId = FinancialCategory::query()->where('code', 'manual_income')->value('id');
+        $payload = ['direction' => 'income', 'category_id' => $categoryId, 'amount' => 2000,
+            'payment_method_id' => $cash->id, 'description' => 'Manual receipt 2000', 'occurred_at' => '2026-11-26 00:10:00'];
+        $this->actingAs($actor)->post('/en/finance/transactions', $payload)->assertRedirect();
+        $this->post('/en/finance/transactions', [...$payload, 'amount' => 100, 'payment_method_id' => $card->id,
+            'description' => 'Manual receipt 100', 'occurred_at' => '2026-11-26 00:15:00'])->assertRedirect();
+        $valid = FinancialTransaction::query()->where('direction', 'income')->get()->keyBy('amount');
+        $invalid = ['direction' => 'income', 'financial_category_id' => $categoryId];
+        $otherIncome = $this->expense($other, $cash, 90000, '2026-11-26 00:10:00', $invalid);
+        $this->expense($actor, $cash, 90000, '2026-11-25 23:59:59', $invalid);
+        $this->expense($actor, $cash, 90000, '2026-11-27 00:00:00', $invalid);
+        $reversed = $this->expense($actor, $cash, 90000, '2026-11-26 00:10:00', [...$invalid, 'status' => 'reversed']);
+        $this->expense($actor, $cash, 90000, '2026-11-26 00:10:00', [...$invalid, 'created_by' => null]);
+        $this->expense($actor, $cash, 90000, '2026-11-26 00:10:00', [...$invalid, 'source_type' => 'manual_reversal', 'reversal_of_id' => $reversed->id]);
+        $this->expense($actor, $cash, 90000, '2026-11-26 00:10:00', [...$invalid, 'reversal_of_id' => $otherIncome->id]);
+        $this->expense($actor, $cash, 0, '2026-11-26 00:10:00', $invalid);
+        $foreignGym = Gym::query()->create(['name' => 'Other gym']);
+        $this->expense($actor, $cash, 90000, '2026-11-26 00:10:00', [...$invalid, 'gym_id' => $foreignGym->id]);
+
+        $this->get('/en/my-daily-cashbox?gym_id='.$foreignGym->id.'&user_id='.$other->id.'&date=2026-11-25')
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->where('summary.received_amount', 2100)->where('summary.payments_count', 2)
+                ->where('summary.expense_amount', 0)->where('summary.net_amount', 2100)
+                ->where('summary.today_sales_count', 0)->has('entries.data', 2)
+                ->where('entries.data.0.id', 'income-'.$valid['100.00']->id)
+                ->where('entries.data.0.amount', 100)->where('entries.data.0.description', 'Manual receipt 100')
+                ->where('entries.data.0.customer', '-')->where('entries.data.0.previous_sale', null)
+                ->where('entries.data.1.id', 'income-'.$valid['2000.00']->id)
+                ->where('summary.payment_methods.0.amount', 2000)->where('summary.payment_methods.0.net_amount', 2000)
+                ->where('summary.payment_methods.1.amount', 100)->where('summary.payment_methods.1.net_amount', 100));
+
+        app(FinancialLedgerService::class)->reverse($actor, $valid['2000.00'], 'Correction');
+        $this->get('/en/my-daily-cashbox')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('summary.received_amount', 100)->where('summary.net_amount', 100)
+            ->where('summary.payments_count', 1)->where('summary.expenses_count', 0)->has('entries.data', 1));
+    }
+
+    public function test_manual_income_and_membership_receipts_combine_once_across_pages(): void
+    {
+        $gym = Gym::query()->create(['name' => 'Main gym']);
+        $actor = $this->employee($gym, 'manager');
+        $cash = PaymentMethod::query()->create(['slug' => 'cash']);
+        $sale = $this->sale($actor, '2026-11-26 00:00:00');
+        $this->payment($sale, $actor, $cash, 1000, '2026-11-26 00:05:00');
+        for ($i = 0; $i < 26; $i++) {
+            $this->expense($actor, $cash, 100, '2026-11-26 00:10:00', [
+                'direction' => 'income', 'financial_category_id' => FinancialCategory::query()->where('code', 'manual_income')->value('id'),
+            ]);
+        }
+        $this->expense($actor, $cash, 50, '2026-11-26 00:15:00');
+        $this->actingAs($actor)->get('/en/my-daily-cashbox?page=2')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.received_amount', 3600)->where('summary.expense_amount', 50)
+                ->where('summary.net_amount', 3550)->where('summary.payments_count', 27)
+                ->where('summary.today_sales_count', 1)->where('summary.payment_methods.0.amount', 3600)
+                ->where('summary.payment_methods.0.net_amount', 3550)
+                ->where('entries.total', 28)->where('entries.current_page', 2)->has('entries.data', 3));
+    }
+
     public function test_an_expense_only_day_has_a_negative_net_amount(): void
     {
         $gym = Gym::query()->create(['name' => 'Main gym']);

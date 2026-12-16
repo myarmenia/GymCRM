@@ -24,6 +24,10 @@ class ProductsController extends Controller
 
     private function authorizeInventoryManagement(): void
     {
+        if (config('permission.teams')) {
+            app(\App\Services\Access\InventoryAccessService::class)->authorize('products');
+            return;
+        }
         abort_unless(
             Auth::user()?->hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager', 'manager']),
             403,
@@ -42,7 +46,7 @@ class ProductsController extends Controller
 
         ];
 
-        $categories = $this->categoryService->getAll($locale, $perPage = 100);
+        $categories = $this->categoryService->forProductSelection($locale, $perPage = 100);
 
         $products = $this->productsService->getProducts(
             $filters,
@@ -50,7 +54,7 @@ class ProductsController extends Controller
             $request->get('per_page', 10)
         );
 
-        $warehouses = $this->warehouseService->all($locale, $perPage = 100);
+        $warehouses = $this->warehouseService->forProductSelection();
 
         return Inertia::render('Products/Index', [
             'products' => $products,
@@ -64,8 +68,8 @@ class ProductsController extends Controller
     {
         $this->authorizeInventoryManagement();
 
-        $categories = $this->categoryService->getAll($locale, $perPage = 100);
-        $warehouses = $this->warehouseService->all($locale, $perPage);
+        $categories = $this->categoryService->forProductSelection($locale, $perPage = 100);
+        $warehouses = $this->warehouseService->forProductSelection();
         return Inertia::render('Products/Create', [
 
             'categories' => $categories,
@@ -107,5 +111,13 @@ class ProductsController extends Controller
         return redirect()
             ->route('products.index', ['locale' => $locale])
             ->with('success', 'Product updated successfully');
+    }
+
+    public function destroy(string $locale, int $id)
+    {
+        $this->authorizeInventoryManagement();
+        $this->productsService->delete($id);
+
+        return redirect()->route('products.index', ['locale' => $locale]);
     }
 }

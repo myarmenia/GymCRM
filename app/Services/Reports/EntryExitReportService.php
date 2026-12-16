@@ -19,6 +19,7 @@ class EntryExitReportService
 
     public function report(User $user, array $filters = []): array
     {
+        if (config('permission.teams')) abort_unless(app(\App\Services\Access\SectionAccessService::class)->allows('entry_reports', $user), 403);
         $filters = $this->reportFilters($filters);
         $entries = $this->entryExitReportRepository->entriesForSummary($user, $filters);
         $paginatedEntries = $this->entryExitReportRepository->paginatedEntries($user, $filters);
@@ -35,6 +36,7 @@ class EntryExitReportService
 
     public function exportData(User $user, array $filters = []): array
     {
+        if (config('permission.teams')) abort_unless(app(\App\Services\Access\SectionAccessService::class)->allows('entry_reports', $user), 403);
         $filters = $this->reportFilters($filters);
         $entries = $this->entryExitReportRepository->entriesForExport($user, $filters);
         $rows = $this->transformEntries($entries);

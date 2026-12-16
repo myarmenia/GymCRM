@@ -49,7 +49,7 @@ class GymRoleEditorTest extends TestCase
             ->component('Gyms/Roles')->where('gym', ['id' => $gym->id, 'name' => 'Selected gym'])
             ->where('gyms', [])->where('isOwner', false)->where('text.title', $title)->where('roleEditorLink.label', $title)
             ->where('configured', false)->where('draft', null)->where('restrictionsActive', false)->where('storageReady', true)
-            ->where('canInitialize', Route::has('gym.roles.initialize'))->has('roles', 8)->has('permissions', 32)
+            ->where('canInitialize', Route::has('gym.roles.initialize'))->has('roles', 8)->has('permissions', 61)
             ->where('roles', fn ($roles) => ! collect($roles)->pluck('key')->contains('owner'))
             ->where('permissions', fn ($rows) => collect($rows)->firstWhere('key', 'staff.view')['label'] === $permission)->etc());
         $this->assertSame($before, $this->snapshot());
@@ -171,7 +171,7 @@ class GymRoleEditorTest extends TestCase
             [['version' => null]], [['draft_uuid' => null]], [['roles' => ['owner' => []]]],
             [['roles' => ['invented' => []]]], [['roles' => 'admin']], [['roles' => ['admin' => false]]],
             [['roles' => ['admin' => ['permission' => 'staff.view']]]], [['roles' => ['admin' => ['unknown.permission']]]],
-            [['roles' => ['admin' => ['platform.access.manage']]]], [['roles' => ['admin' => ['finance.view']]]],
+            [['roles' => ['admin' => ['platform.access.manage']]]], [['roles' => ['admin' => ['future_reports.view']]]],
             [['roles' => ['admin' => ['staff.view', 'staff.view']]]], [['roles' => ['admin' => [true]]]],
         ];
     }
@@ -179,6 +179,8 @@ class GymRoleEditorTest extends TestCase
     #[DataProvider('invalidPayloads')]
     public function test_invalid_payloads_do_not_write_any_part_of_a_draft(array $patch): void
     {
+        config()->set('access.modules.future_reports', ['label' => 'Future reports', 'assignment_scope' => 'gym',
+            'requires' => [], 'permissions' => ['future_reports.view']]);
         $gym = Gym::query()->create(['name' => 'Gym']);
         $admin = $this->actor('super_admin', $gym);
         $draft = app(GymRoleDraftService::class)->initialize($admin, $gym->id);

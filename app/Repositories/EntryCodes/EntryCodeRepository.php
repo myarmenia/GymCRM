@@ -18,7 +18,9 @@ class EntryCodeRepository implements EntryCodeInterface
         $user = auth()->user();
         $query = EntryCode::orderBy('id', 'desc');
 
-        if (! $user->hasRole('owner')) {
+        $owner = config('permission.teams')
+            ? app(\App\Services\Access\GymPermissionContext::class)->isPlatformOwner($user) : $user->hasRole('owner');
+        if (! $owner) {
             $userGymId = $user->gym_id ?? null;
             if ($userGymId) {
                 $query->where('gym_id', $userGymId);

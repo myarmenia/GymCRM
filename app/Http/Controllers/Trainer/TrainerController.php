@@ -37,7 +37,7 @@ class TrainerController extends Controller
 
     public function freeze(Request $request, string $locale, int $id, TrainerFreezeService $trainerFreezeService)
     {
-        abort_unless(Auth::user()->hasAnyRole(['owner', 'super_admin', 'admin']), 403);
+        abort_unless(config('permission.teams') || Auth::user()->hasAnyRole(['owner', 'super_admin', 'admin']), 403);
 
         $data = $request->validate([
             'start_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
@@ -50,7 +50,7 @@ class TrainerController extends Controller
 
     public function cancelFreeze(string $locale, int $id, int $freezeId, TrainerFreezeService $trainerFreezeService)
     {
-        abort_unless(Auth::user()->hasAnyRole(['owner', 'super_admin', 'admin']), 403);
+        abort_unless(config('permission.teams') || Auth::user()->hasAnyRole(['owner', 'super_admin', 'admin']), 403);
 
         $trainerFreezeService->cancel($id, $freezeId);
 
@@ -61,10 +61,9 @@ class TrainerController extends Controller
     {
         $authUser = Auth::user();
 
-        $scheduleNames = $this->scheduleService
-            ->getAllScheduleNamesForGym($authUser->gym_id);
-
         $trainer = $this->trainerService->getById($id);
+        $scheduleNames = $this->scheduleService
+            ->getAllScheduleNamesForGym(config('permission.teams') ? $trainer->gym_id : $authUser->gym_id);
 
         $trainerSessionDuration = $this->trainerService
             ->getTrainerSessionDuration($id);

@@ -95,8 +95,12 @@ class ContactNoteController extends Controller
             'filters' => $filters,
             'canCreate' => $viewer->hasRole('sales_manager'),
             'canAddNote' => true,
-            'canShowPersonActions' => $viewer->hasAnyRole(['sales_manager', 'manager', 'admin', 'super_admin']),
-            'canSellMembership' => $viewer->hasAnyRole(['sales_manager', 'manager']),
+            'canShowPersonActions' => config('permission.teams')
+                ? collect(app(\App\Services\People\MemberAccessService::class)->capabilities($viewer))->contains(true)
+                : $viewer->hasAnyRole(['sales_manager', 'manager', 'admin', 'super_admin']),
+            'canSellMembership' => config('permission.teams')
+                ? app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($viewer)['sell']
+                : $viewer->hasAnyRole(['sales_manager', 'manager']),
         ]);
     }
 
@@ -166,7 +170,7 @@ class ContactNoteController extends Controller
 
     public function lookup(Request $request): JsonResponse
     {
-        abort_unless($request->user()->hasAnyRole(['manager', 'sales_manager', 'super_admin', 'admin']), 403);
+        abort_unless(config('permission.teams') || $request->user()->hasAnyRole(['manager', 'sales_manager', 'super_admin', 'admin']), 403);
         $data = $request->validate(['phone' => ['required', 'string', 'max:50']]);
         $gymId = (int) $request->user()->gym_id;
         $phone = $data['phone'];

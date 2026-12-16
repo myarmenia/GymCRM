@@ -23,6 +23,7 @@ class TrainerPortalController extends Controller
                 'sessionDurations.slots',
             ])
             ->where('user_id', $trainer->id)
+            ->when(config('permission.teams'), fn ($q) => $q->whereHas('schedule.gymSchedules', fn ($q) => $q->where('gym_id', $trainer->gym_id)))
             ->get();
 
         return Inertia::render('Trainer/MySchedules', [
@@ -41,6 +42,7 @@ class TrainerPortalController extends Controller
         };
 
         $customers = Person::query()
+            ->when(config('permission.teams'), fn ($q) => $q->select(['id','name','surname','email','phone','birth_date','image','type','is_blocked']))
             ->whereHas('memberships', $assignedMemberships)
             ->with([
                 'memberships' => $membershipsWithDetails,
@@ -70,6 +72,7 @@ class TrainerPortalController extends Controller
         };
 
         $customer = Person::query()
+            ->when(config('permission.teams'), fn ($q) => $q->select(['id','name','surname','email','phone','birth_date','image','type','is_blocked']))
             ->whereKey($personId)
             ->whereHas('memberships', $assignedMemberships)
             ->with([
@@ -204,7 +207,12 @@ class TrainerPortalController extends Controller
 
     public function mySalaries(Request $request)
     {
-        $trainer = $this->trainer($request);
+        if (config('permission.teams')) {
+            $trainer = app(\App\Services\Access\SalaryAccessService::class)->authorize($request->user(), payeeId: (int) $request->user()->id);
+            abort_unless($trainer->hasStoredRoleName('trainer'), 403);
+        } else {
+            $trainer = $this->trainer($request);
+        }
 
         $salaries = TrainerMonthlySalary::query()
             ->with([
@@ -212,6 +220,7 @@ class TrainerPortalController extends Controller
                 'personMembership.membershipPlan.translations',
             ])
             ->where('trainer_id', $trainer->id)
+            ->when(config('permission.teams'), fn ($q) => $q->whereHas('personMembership', fn ($q) => $q->where('gym_id', $trainer->gym_id)))
             ->orderByDesc('salary_month')
             ->orderByDesc('id')
             ->paginate(20)
@@ -226,6 +235,7 @@ class TrainerPortalController extends Controller
     {
         $user = $request->user();
 
+        app(\App\Services\Access\SectionAccessService::class)->authorize('trainers');
         abort_unless($user?->hasRole('trainer'), 403);
 
         return $user;
@@ -236,6 +246,7 @@ class TrainerPortalController extends Controller
         return function ($query) use ($trainerId): void {
             $query
                 ->where('trainer_id', $trainerId)
+                ->when(config('permission.teams'), fn ($q) => $q->where('gym_id', auth()->user()->gym_id))
                 ->whereIn('status', ['waiting', 'active', 'frozen', 'trainer_frozen'])
                 ->where(function ($query): void {
                     $query

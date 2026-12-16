@@ -43,6 +43,8 @@ const isFounder = computed(() =>
     page.props.auth?.user?.roles?.some((role) => role.name === "founder"),
 );
 
+const canManageCategories = computed(() => page.props.inventoryCapabilities?.categories ?? !isFounder.value);
+
 const currentLocale = page.props.locale ?? "en";
 
 const removeCategory = (id) => {
@@ -80,7 +82,7 @@ const removeSubCategory = (categoryId, subId) => {
                 </div>
 
                 <Link
-                    v-if="!isFounder"
+                    v-if="canManageCategories"
                     :href="
                         route('categories.create', { locale: currentLocale })
                     "
@@ -154,7 +156,7 @@ const removeSubCategory = (categoryId, subId) => {
                                     </td> -->
 
                                     <td class="text-end">
-                                        <div v-if="!isFounder" class="dropdown">
+                                        <div v-if="canManageCategories" class="dropdown">
                                             <button
                                                 class="btn btn-sm btn-icon"
                                                 data-bs-toggle="dropdown"
@@ -289,7 +291,7 @@ const removeSubCategory = (categoryId, subId) => {
                                                         </div>
 
                                                         <div
-                                                            v-if="!isFounder"
+                                                            v-if="canManageCategories"
                                                             class="d-flex align-items-center gap-2"
                                                         >
                                                             <Link

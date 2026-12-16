@@ -118,9 +118,19 @@ class GymRoleController extends Controller
         $orderedPermissions = array_intersect($this->catalog->permissions(), $configuration['permission_scope'] ?? []);
         foreach ($orderedPermissions as $permission) {
             $module = $this->catalog->moduleForPermission($permission);
+            if ($permission === 'members.notes.create' || ! in_array($permission, $this->catalog->editorPermissions($module), true)) {
+                continue;
+            }
             $permissions[] = ['key' => $permission, 'label' => $text['permissions'][$permission] ?? $permission,
                 'module' => $module, 'moduleLabel' => __('gym_modules.modules.'.$module)];
         }
+        $availability = $gym !== null && $ready ? $this->drafts->moduleAvailability($gym->id) : [];
+        foreach ($availability as &$module) {
+            $module['message'] = $module['enabled'] ? null : __('gym_roles.module_unavailable_notice', [
+                'modules' => implode(', ', array_map(fn ($key) => __('gym_modules.modules.'.$key), $module['blockedBy'])),
+            ]);
+        }
+        unset($module);
 
         return [
             'gym' => $gym?->only('id', 'name'),
@@ -129,6 +139,7 @@ class GymRoleController extends Controller
             'canInitialize' => $gym !== null && $ready && $problem === null && $draft === null && Route::has('gym.roles.initialize'),
             'draft' => $draft === null ? null : ['uuid' => $draft->uuid, 'version' => $draft->version],
             'roles' => $roles, 'permissions' => $permissions, 'readProblem' => $problem,
+            'moduleAvailability' => $availability,
             'deliveryMode' => Route::has('gym.roles.initialize') ? (config('sync.enabled') ? 'queued' : 'disabled') : 'import',
             'restrictionsActive' => (bool) config('permission.teams'), 'text' => $text,
         ];

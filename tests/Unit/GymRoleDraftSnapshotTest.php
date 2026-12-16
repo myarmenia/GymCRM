@@ -76,6 +76,44 @@ class GymRoleDraftSnapshotTest extends TestCase
         $service->decode((object) $row);
     }
 
+    public function test_historical_coarse_section_scopes_keep_their_original_fingerprint(): void
+    {
+        foreach (['trainers'=>'trainers.access','schedules'=>'schedules.access','entry_reports'=>'reports.entry.access'] as $module=>$permission) {
+            $row=$this->row(); $row['modules'][]=$module;
+            $row['permission_scope']=[...$row['permission_scope'],...array_diff(config('access.modules.'.$module.'.permissions'),[$permission])];
+            $service=app(GymRoleDraftSnapshot::class); $snapshot=$service->decode((object)$row);
+            $this->assertNotContains($permission,$snapshot['permission_scope']);
+            $this->assertSame($service->fingerprint($snapshot),$service->fingerprint($service->decode((object)$service->payload($snapshot))));
+        }
+    }
+
+    public function test_historical_code_scope_keeps_history_but_partial_split_is_rejected(): void
+    {
+        $row = $this->row();
+        $row['modules'][] = 'entry_control';
+        $row['permission_scope'] = [...$row['permission_scope'], 'entry.view', 'entry.codes.manage', 'entry.scan.manual'];
+        $row['roles']['admin']['permissions'][] = 'entry.codes.manage';
+        $service = app(GymRoleDraftSnapshot::class);
+        $snapshot = $service->decode((object) $row);
+        $this->assertNotContains('entry.codes.view', $snapshot['permission_scope']);
+        $this->assertSame($service->fingerprint($snapshot), $service->fingerprint($service->decode((object) $service->payload($snapshot))));
+        $row['permission_scope'][] = 'entry.codes.create';
+        $this->expectException(InvalidArgumentException::class);
+        $service->decode((object) $row);
+    }
+
+    public function test_historical_inventory_scope_keeps_its_history_without_a_product_access_grant(): void
+    {
+        $row = $this->row();
+        $row['modules'][] = 'inventory';
+        $row['permission_scope'] = [...$row['permission_scope'], ...array_diff(config('access.modules.inventory.permissions'), ['products.access'])];
+        $row['roles']['admin']['permissions'][] = 'warehouses.manage';
+        $service = app(GymRoleDraftSnapshot::class);
+        $snapshot = $service->decode((object) $row);
+        $this->assertNotContains('products.access', $snapshot['permission_scope']);
+        $this->assertSame($service->fingerprint($snapshot), $service->fingerprint($service->decode((object) $service->payload($snapshot))));
+    }
+
     private function row(): array
     {
         $template = app(GymRoleTemplate::class)->snapshot();

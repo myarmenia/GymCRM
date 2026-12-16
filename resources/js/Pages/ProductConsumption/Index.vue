@@ -1,7 +1,8 @@
 <script setup>
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
-import { ref } from "vue";
+import { computed, ref } from "vue";
+import { useAuth } from "@/composables/useAuth";
 import AppLayout from "@/Layouts/Index.vue";
 import { Head, Link, router, usePage } from "@inertiajs/vue3";
 import Pagination from "@/Components/Pagination.vue";
@@ -22,6 +23,9 @@ const props = defineProps({
 });
 
 const page = usePage();
+const { hasAnyRole } = useAuth();
+const canConsume = computed(() => page.props.inventoryCapabilities?.consumption
+    ?? hasAnyRole(["owner", "admin", "super_admin", "sales_manager", "manager"]));
 const currentLocale = page.props.locale ?? "en";
 
 const search = ref(props.filters.search ?? "");
@@ -59,6 +63,9 @@ const resetSearch = () => {
                 class="card-header d-flex justify-content-between align-items-center"
             >
                 <h5 class="mb-0">{{ t('inventory.product_consumption_list') }}</h5>
+                <Link v-if="canConsume" class="btn btn-primary" :href="route('product-consumptions.create', { locale: currentLocale })">
+                    {{ t('inventory.new_product_consumption') }}
+                </Link>
             </div>
 
             <div class="card-body">

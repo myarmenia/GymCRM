@@ -14,16 +14,22 @@ class DiscountService
 
     public function getAllPaginated(int $perPage = 15, array $filters = [])
     {
+        app(\App\Services\Access\SectionAccessService::class)->authorize('discounts');
+
         return $this->discountRepository->paginateForUser(Auth::user(), $perPage, $filters);
     }
 
     public function getById(int $id)
     {
+        app(\App\Services\Access\SectionAccessService::class)->authorize('discounts', (int) \App\Models\Discount::query()->findOrFail($id)->gym_id);
+
         return $this->discountRepository->getWithRelations($id);
     }
 
     public function store(DiscountDTO $dto)
     {
+        app(\App\Services\Access\SectionAccessService::class)->authorize('discounts');
+
         return $this->discountRepository->createWithRelations(
             $this->dataFromDto($dto),
             $dto->translations,
@@ -33,6 +39,8 @@ class DiscountService
 
     public function update(int $id, DiscountDTO $dto)
     {
+        app(\App\Services\Access\SectionAccessService::class)->authorize('discounts', (int) \App\Models\Discount::query()->findOrFail($id)->gym_id);
+
         return $this->discountRepository->updateWithRelations(
             $id,
             $this->dataFromDto($dto),
@@ -43,6 +51,8 @@ class DiscountService
 
     public function delete(int $id): bool
     {
+        app(\App\Services\Access\SectionAccessService::class)->authorize('discounts', (int) \App\Models\Discount::query()->findOrFail($id)->gym_id);
+
         return $this->discountRepository->delete($id);
     }
 

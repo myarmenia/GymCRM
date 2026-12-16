@@ -5,6 +5,7 @@ namespace App\Services\EntryCodes;
 use App\Interfaces\EntryCodes\EntryCodeInterface;
 use App\Models\EntryCode;
 use App\Models\Gym;
+use Illuminate\Support\Facades\DB;
 
 class EntryCodeService
 {
@@ -12,6 +13,7 @@ class EntryCodeService
 
     public function getAllPaginated(int $perPage = 10, array $filters = [])
     {
+        app(\App\Services\Access\EntryControlAccessService::class)->authorizeCodes();
         return $this->entryCodeRepository->paginate($perPage, $filters);
     }
 
@@ -19,10 +21,18 @@ class EntryCodeService
 
     public function find(int $id)
     {
+        if (config('permission.teams')) app(\App\Services\Access\EntryControlAccessService::class)->code($id, 'update');
         return $this->entryCodeRepository->find($id);
     }
 
     public function create(array $data)
+    {
+        app(\App\Services\Access\EntryControlAccessService::class)->authorizeCodes((int) $data['gym_id'], 'create');
+
+        return $this->persist($data);
+    }
+
+    private function persist(array $data)
     {
         $gym = Gym::query()->findOrFail((int) $data['gym_id']);
         $data['type'] = $gym->resolvedEntryCodeType();
@@ -32,7 +42,10 @@ class EntryCodeService
 
     public function createForGym(int $gymId, string $token): EntryCode
     {
-        return $this->create([
+        if (config('permission.teams')) {
+            app(\App\Services\Access\AccessService::class)->authorize(auth()->user(), 'members.create', Gym::query()->find($gymId));
+        }
+        return $this->persist([
             'gym_id' => $gymId,
             'token' => $token,
             'activation' => false,
@@ -41,22 +54,45 @@ class EntryCodeService
 
     public function update(int $id, array $data)
     {
-        return $this->entryCodeRepository->update($id, $data);
+        return DB::transaction(function () use ($id, $data) {
+            /** @var EntryCode $entryCode */
+            $entryCode = config('permission.teams')
+                ? EntryCode::query()->with('gym')->lockForUpdate()->findOrFail($id)
+                : $this->entryCodeRepository->find($id);
+            app(\App\Services\Access\EntryControlAccessService::class)->authorizeCodes((int) $entryCode->gym_id, 'update');
+            if (isset($data['gym_id'])) app(\App\Services\Access\EntryControlAccessService::class)->authorizeCodes((int) $data['gym_id'], 'update');
+            $entryCode = $this->entryCodeRepository->update($id, $data);
+
+            return $entryCode;
+        });
     }
 
     public function delete(int $id)
     {
-        return $this->entryCodeRepository->delete($id);
+        return DB::transaction(function () use ($id) {
+            /** @var EntryCode $entryCode */
+            $entryCode = config('permission.teams')
+                ? EntryCode::query()->with('gym')->lockForUpdate()->findOrFail($id)
+                : $this->entryCodeRepository->find($id);
+            app(\App\Services\Access\EntryControlAccessService::class)->authorizeCodes((int) $entryCode->gym_id, 'delete');
+            $deleted = $this->entryCodeRepository->delete($id);
+
+
+            return $deleted;
+        });
     }
 
     /**
      * Get gyms for dropdown based on user role
      */
-    public function getGymsForCurrentUser()
+    public function getGymsForCurrentUser(string $action = 'view')
     {
+        app(\App\Services\Access\EntryControlAccessService::class)->authorizeCodes(action: $action);
         $user = auth()->user();
 
-        if ($user->hasRole('owner')) {
+        $owner = config('permission.teams')
+            ? app(\App\Services\Access\GymPermissionContext::class)->isPlatformOwner($user) : $user->hasRole('owner');
+        if ($owner) {
             return Gym::all();
         }
 

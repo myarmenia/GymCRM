@@ -589,13 +589,16 @@ class ScopedStaffRoleTest extends TestCase
 
     public function test_attendance_requires_its_own_permission_and_same_gym_even_without_profile_access(): void
     {
+        foreach (['members', 'entry_control'] as $module) {
+            GymModule::query()->create(['gym_id' => $this->gym->id, 'module_key' => $module, 'enabled' => true]);
+        }
         $this->withoutMiddleware(PreventRequestsDuringMaintenance::class);
         $this->publishPermissions('trainer', ['staff.profile.view']);
         $this->actingAs($this->staff);
         $payload = ['action' => 'entry', 'manual_datetime' => '2026-12-09T10:30'];
         $this->postJson(route('user.attendance.store', ['locale' => 'en', 'id' => $this->admin->id]), $payload)->assertForbidden();
         $this->assertDatabaseCount('attendance_sheets', 0);
-        $this->publishPermissions('trainer', ['staff.attendance.record']);
+        $this->publishPermissions('trainer', ['staff.attendance.record', 'entry.scan.manual']);
         $this->postJson(route('user.attendance.store', ['locale' => 'en', 'id' => $this->admin->id]), $payload)->assertRedirect();
         $this->assertDatabaseHas('attendance_sheets', ['relation_id' => $this->admin->id, 'gym_id' => $this->gym->id, 'direction' => 'entry']);
         $this->postJson(route('user.attendance.store', ['locale' => 'en', 'id' => $this->foreign->id]), $payload)->assertForbidden();
@@ -646,6 +649,12 @@ class ScopedStaffRoleTest extends TestCase
         $codec = app(GymRoleDraftSnapshot::class);
         $before = $codec->decode(DB::table('gym_role_drafts')->where('gym_id', $this->gym->id)->sole());
         $draft = $before;
+        if (in_array('entry.scan.manual', $permissions, true)) {
+            $draft['modules'][] = 'entry_control';
+            $draft['permission_scope'] = array_values(array_unique([...$draft['permission_scope'], ...config('access.modules.entry_control.permissions')]));
+            sort($draft['modules']);
+            sort($draft['permission_scope']);
+        }
         $draft['version']++;
         $draft['roles'][$role]['permissions'] = $permissions;
         $draft['revision_history'] = $codec->nextHistory($before, (object) $draft);

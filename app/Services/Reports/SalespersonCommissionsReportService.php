@@ -16,6 +16,7 @@ class SalespersonCommissionsReportService
 
     public function report(User $user, array $filters = []): array
     {
+        $user = app(\App\Services\Access\SectionAccessService::class)->reportActor($user, 'salary_reports');
         $filters = $this->reportFilters($filters);
         $summaryCommissions = $this->salespersonCommissionsReportRepository->commissionsForSummary($user, $filters);
         $paginatedCommissions = $this->salespersonCommissionsReportRepository->paginatedCommissions($user, $filters);
@@ -32,6 +33,7 @@ class SalespersonCommissionsReportService
 
     public function exportData(User $user, array $filters = []): array
     {
+        $user = app(\App\Services\Access\SectionAccessService::class)->reportActor($user, 'salary_reports');
         $filters = $this->reportFilters($filters);
         $commissions = $this->salespersonCommissionsReportRepository
             ->commissionsForExport($user, $filters)

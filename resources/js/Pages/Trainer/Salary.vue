@@ -15,6 +15,9 @@ const props = defineProps({
     trainer: Object,
 })
 
+const canCancelSalary = computed(() => page.props.salaryCapabilities?.void ?? true)
+const canTransferSalary = computed(() => page.props.salaryCapabilities?.transfer ?? true)
+
 const selectedSalaryIds = ref([])
 const bulkForm = useForm({
     salary_ids: [],
@@ -90,16 +93,16 @@ const stats = computed(() => [
 ])
 
 const payableStatuses = ['pending', 'transfer']
-const selectableSalaryRows = computed(() => salaryRows.value.filter(row => payableStatuses.includes(row.salary.status)))
+const selectableSalaryRows = computed(() => canCancelSalary.value ? salaryRows.value.filter(row => payableStatuses.includes(row.salary.status)) : [])
 const selectedCount = computed(() => selectedSalaryIds.value.length)
 const allSelectableSelected = computed(() => selectableSalaryRows.value.length > 0
     && selectableSalaryRows.value.every(row => selectedSalaryIds.value.includes(row.salary.id)))
-const canSelectSalary = salary => payableStatuses.includes(salary.status)
+const canSelectSalary = salary => canCancelSalary.value && payableStatuses.includes(salary.status)
 const canTransfer = row => {
     const currentTrainerId = Number(row.membership?.trainer_id || 0)
     const salaryTrainerId = Number(row.salary?.trainer_id || 0)
 
-    return payableStatuses.includes(row.salary?.status)
+    return canTransferSalary.value && payableStatuses.includes(row.salary?.status)
         && !row.salary?.salary_payout_id
         && currentTrainerId
         && salaryTrainerId
@@ -239,7 +242,7 @@ const transferSalary = salaryId => {
             </div>
             <div class="card-body">
                 <div
-                    v-if="selectedCount"
+                    v-if="selectedCount && canCancelSalary"
                     class="salary-action-bar mb-3"
                 >
                     <div class="fw-semibold">

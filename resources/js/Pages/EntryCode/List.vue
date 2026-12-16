@@ -27,6 +27,10 @@ const page = usePage();
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? "hy");
 const { hasRole } = useAuth();
 
+const codeCapabilities = computed(() => page.props.entryCodeCapabilities ?? {
+    create: !hasRole('founder'), update: !hasRole('founder'), delete: !hasRole('founder'),
+});
+
 const entryCodesList = ref(props.entryCodes.data);
 const pagination = ref(props.entryCodes);
 const filters = ref(Object.fromEntries(new URLSearchParams(window.location.search)));
@@ -127,7 +131,7 @@ const resetFilters = () => {
             >
                 <h5 class="mb-0">{{ t('operations.entry_code_list') }}</h5>
                 <Link
-                    v-if="!hasRole('founder')"
+                    v-if="codeCapabilities.create"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     type="button"
@@ -195,7 +199,7 @@ const resetFilters = () => {
                                 </td>
                                 <!-- Actions -->
                                 <td>
-                                    <div v-if="!hasRole('founder')" class="dropdown">
+                                    <div v-if="codeCapabilities.update || codeCapabilities.delete" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"
@@ -204,7 +208,7 @@ const resetFilters = () => {
                                             <i class="icon-base ti tabler-dots-vertical"></i>
                                         </button>
                                         <div class="dropdown-menu">
-                                            <a class="dropdown-item waves-effect" href="javascript:void(0);">
+                                            <a v-if="codeCapabilities.update" class="dropdown-item waves-effect" href="javascript:void(0);">
                                               <ToggleStatus
                                                     :model="'entry-codes'"
                                                     :model-id="code.id"
@@ -217,6 +221,7 @@ const resetFilters = () => {
                                                 />
                                             </a>
                                             <Link
+                                                v-if="codeCapabilities.update"
                                                 class="dropdown-item waves-effect"
                                                 :href="
                                                     route('entry-code.edit', {
@@ -228,7 +233,7 @@ const resetFilters = () => {
                                                 <i class="icon-base ti tabler-pencil me-1"></i>
                                                 {{ t('action.edit') }}
                                             </Link>
-                                            <a class="dropdown-item waves-effect" href="javascript:void(0);">
+                                            <a v-if="codeCapabilities.delete" class="dropdown-item waves-effect" href="javascript:void(0);">
                                                 <DeleteButton
                                                     :model="'entry-codes'"
                                                     :prefix="'tables'"

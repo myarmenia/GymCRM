@@ -16,6 +16,7 @@ class TrainerMonthlySalariesReportService
 
     public function report(User $user, array $filters = []): array
     {
+        $user = app(\App\Services\Access\SectionAccessService::class)->reportActor($user, 'salary_reports');
         $filters = $this->reportFilters($filters);
         $summarySalaries = $this->trainerMonthlySalariesReportRepository->salariesForSummary($user, $filters);
         $paginatedSalaries = $this->trainerMonthlySalariesReportRepository->paginatedSalaries($user, $filters);
@@ -34,6 +35,7 @@ class TrainerMonthlySalariesReportService
 
     public function exportData(User $user, array $filters = []): array
     {
+        $user = app(\App\Services\Access\SectionAccessService::class)->reportActor($user, 'salary_reports');
         $filters = $this->reportFilters($filters);
         $salaries = $this->trainerMonthlySalariesReportRepository
             ->salariesForExport($user, $filters)

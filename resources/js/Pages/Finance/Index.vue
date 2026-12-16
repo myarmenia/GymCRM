@@ -21,6 +21,10 @@ const props = defineProps({
 });
 
 const currentLocale = usePage().props.locale ?? "hy";
+const page = usePage();
+const canCreate = computed(() => page.props.financeCapabilities?.create ?? props.canManage);
+const canReverse = computed(() => page.props.financeCapabilities?.reverse ?? props.canManage);
+const canManageCategories = computed(() => page.props.financeCapabilities?.categories ?? props.canManage);
 const showManualForm = ref(false);
 const showCategoryForm = ref(false);
 const reversalTransaction = ref(null);
@@ -260,7 +264,7 @@ const rowNumber = (index) =>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
                     <button
-                        v-if="canManage"
+                        v-if="canCreate"
                         class="btn btn-primary"
                         type="button"
                         @click="showManualForm = !showManualForm"
@@ -269,7 +273,7 @@ const rowNumber = (index) =>
                         {{ t('operations.manual_income_expense') }}
                     </button>
                     <button
-                        v-if="canManage"
+                        v-if="canManageCategories"
                         class="btn btn-outline-primary"
                         type="button"
                         @click="showCategoryForm = !showCategoryForm"
@@ -292,7 +296,7 @@ const rowNumber = (index) =>
                 </div>
             </div>
 
-            <div v-if="showCategoryForm" class="card border-0 shadow-sm mb-4">
+            <div v-if="showCategoryForm && canManageCategories" class="card border-0 shadow-sm mb-4">
                 <form class="card-body" @submit.prevent="submitCategory">
                     <div class="row g-3 align-items-end">
                         <div v-if="gyms.length" class="col-md-3">
@@ -370,7 +374,7 @@ const rowNumber = (index) =>
                 </div>
             </div>
 
-            <div v-if="showManualForm" class="card border-0 shadow-sm mb-4">
+            <div v-if="showManualForm && canCreate" class="card border-0 shadow-sm mb-4">
                 <div class="card-header"><strong>{{ t('operations.new_manual_transaction') }}</strong></div>
                 <form class="card-body" @submit.prevent="submitManual">
                     <div class="row g-3">
@@ -494,7 +498,7 @@ const rowNumber = (index) =>
                                 <td>{{ creatorName(transaction.creator) }}</td>
                                 <td>
                                     <button
-                                        v-if="canManage && transaction.source_type === 'manual' && transaction.status !== 'reversed' && !transaction.reversal_of_id"
+                                        v-if="canReverse && transaction.source_type === 'manual' && transaction.status !== 'reversed' && !transaction.reversal_of_id"
                                         type="button"
                                         class="btn btn-sm btn-outline-danger"
                                         @click="reverseTransaction(transaction)"
@@ -511,7 +515,7 @@ const rowNumber = (index) =>
 
         <Teleport to="body">
             <div
-                v-if="reversalTransaction"
+                v-if="reversalTransaction && canReverse"
                 class="modal fade show d-block"
                 tabindex="-1"
                 role="dialog"
@@ -577,7 +581,7 @@ const rowNumber = (index) =>
                 </div>
             </div>
             <div
-                v-if="reversalTransaction"
+                v-if="reversalTransaction && canReverse"
                 class="modal-backdrop fade show"
             ></div>
         </Teleport>

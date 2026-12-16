@@ -49,7 +49,7 @@ class CategoryController extends Controller
     {
         app()->setLocale($locale);
         $category = $this->categoryService->findById((int) $category);
-        $parentCategories = $this->categoryService->getParentCategories($locale)->where('id', '!=', $category['id']);
+        $parentCategories = $this->categoryService->getParentCategories($locale, (int) $category['gym_id'])->where('id', '!=', $category['id']);
         return Inertia::render('Categories/Edit', [
             'category' => $category,
             'parentCategories' => $parentCategories,
@@ -60,7 +60,7 @@ class CategoryController extends Controller
     {
         app()->setLocale($locale);
         $hotelId = auth()->user()->gym_id;
-        $this->categoryService->update((int) $category, $request->all(), $hotelId);
+        $this->categoryService->update((int) $category, $request->validated(), $hotelId);
 
         return redirect()
             ->route('categories.index', ['locale' => $locale])

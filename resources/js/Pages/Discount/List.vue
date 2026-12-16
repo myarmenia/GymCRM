@@ -145,7 +145,7 @@ const resetFilters = () => {
                 </h5>
 
                 <Link
-                    v-if="!isFounder"
+                    v-if="page.props.sectionCapabilities?.discounts ?? !isFounder"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     type="button"
@@ -202,7 +202,7 @@ const resetFilters = () => {
                                     </span>
                                 </td>
                                 <td>
-                                    <div v-if="!isFounder" class="dropdown">
+                                    <div v-if="page.props.sectionCapabilities?.discounts ?? !isFounder" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"

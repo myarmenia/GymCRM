@@ -43,7 +43,7 @@ class MembershipSalesReportRepository implements MembershipSalesReportRepository
                 'discounts',
                 'payments.hdmOperations',
             ])
-            ->when(!$user->hasRole('owner'), function (Builder $query) use ($user) {
+            ->when(!app(\App\Services\Access\SectionAccessService::class)->isOwner($user), function (Builder $query) use ($user) {
                 $query->where('gym_id', $user->gym_id);
             })
             ->whereBetween('sold_at', [

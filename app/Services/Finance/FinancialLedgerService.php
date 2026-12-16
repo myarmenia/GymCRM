@@ -14,6 +14,7 @@ use App\Models\PurchaseRefund;
 use App\Models\SalaryPayout;
 use App\Models\SalaryPayoutRefund;
 use App\Models\User;
+use App\Services\Access\FinanceAccessService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -223,9 +224,10 @@ class FinancialLedgerService
 
     public function createManual(User $actor, array $data): FinancialTransaction
     {
-        $this->authorizeManager($actor);
-        $gymId = $actor->hasRole('owner') ? (int) $data['gym_id'] : (int) $actor->gym_id;
-        $this->ensureGymAccess($actor, $gymId);
+        $actor = app(FinanceAccessService::class)->authorize($actor, 'create');
+        if (! config('permission.teams')) $this->authorizeManager($actor);
+        $gymId = app(FinanceAccessService::class)->isOwner($actor) ? (int) $data['gym_id'] : (int) $actor->gym_id;
+        $this->ensureGymAccess($actor, $gymId, 'create');
 
         $paymentMethod = PaymentMethod::query()
             ->with('cardTypes')
@@ -264,9 +266,10 @@ class FinancialLedgerService
 
     public function createCategory(User $actor, array $data): FinancialCategory
     {
-        $this->authorizeManager($actor);
-        $gymId = $actor->hasRole('owner') ? (int) $data['gym_id'] : (int) $actor->gym_id;
-        $this->ensureGymAccess($actor, $gymId);
+        $actor = app(FinanceAccessService::class)->authorize($actor, 'categories');
+        if (! config('permission.teams')) $this->authorizeManager($actor);
+        $gymId = app(FinanceAccessService::class)->isOwner($actor) ? (int) $data['gym_id'] : (int) $actor->gym_id;
+        $this->ensureGymAccess($actor, $gymId, 'categories');
 
         return FinancialCategory::query()->create([
             'gym_id' => $gymId,
@@ -280,11 +283,12 @@ class FinancialLedgerService
 
     public function reverse(User $actor, FinancialTransaction $transaction, string $reason): FinancialTransaction
     {
-        $this->authorizeManager($actor);
-        $this->ensureGymAccess($actor, (int) $transaction->gym_id);
+        $actor = app(FinanceAccessService::class)->authorize($actor, 'reverse');
+        if (! config('permission.teams')) $this->authorizeManager($actor);
 
         return DB::transaction(function () use ($actor, $transaction, $reason) {
             $locked = FinancialTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
+            $this->ensureGymAccess($actor, (int) $locked->gym_id, 'reverse');
 
             if ($locked->reversal_of_id || $locked->reversal()->exists() || $locked->source_type !== 'manual') {
                 throw ValidationException::withMessages([
@@ -319,11 +323,13 @@ class FinancialLedgerService
 
     public function pageData(User $actor, array $filters): array
     {
+        $actor = app(FinanceAccessService::class)->authorize($actor, 'view');
+        $owner = app(FinanceAccessService::class)->isOwner($actor);
         $filters = collect($filters)->only([
             'gym_id', 'direction', 'payment_method_id', 'category_id', 'creator_id', 'start_date', 'end_date', 'search',
         ])->filter(fn ($value) => $value !== null && $value !== '')->all();
 
-        if (! $actor->hasRole('owner')) {
+        if (! $owner) {
             $filters['gym_id'] = $actor->gym_id;
         }
 
@@ -387,18 +393,20 @@ class FinancialLedgerService
                 ->orderBy('name')
                 ->orderBy('surname')
                 ->get(['id', 'name', 'surname']),
-            'gyms' => $actor->hasRole('owner') ? Gym::query()->orderBy('name')->get(['id', 'name']) : [],
-            'canManage' => $actor->hasAnyRole(self::MANAGER_ROLES),
+            'gyms' => $owner ? Gym::query()->orderBy('name')->get(['id', 'name']) : [],
+            'canManage' => config('permission.teams') ? false : $actor->hasAnyRole(self::MANAGER_ROLES),
         ];
     }
 
     public function reportData(User $actor, array $filters): array
     {
+        $actor = app(FinanceAccessService::class)->authorize($actor, 'view');
+        $owner = app(FinanceAccessService::class)->isOwner($actor);
         $filters = collect($filters)->only([
             'gym_id', 'direction', 'payment_method_id', 'category_id', 'creator_id', 'start_date', 'end_date', 'search',
         ])->filter(fn ($value) => $value !== null && $value !== '')->all();
 
-        if (! $actor->hasRole('owner')) {
+        if (! $owner) {
             $filters['gym_id'] = $actor->gym_id;
         }
 
@@ -589,10 +597,15 @@ class FinancialLedgerService
                 ->find($paymentMethodId)?->name;
         }
         if ($categoryId = $filters['category_id'] ?? null) {
-            $labels[__('backend_messages.category')] = FinancialCategory::query()->find($categoryId)?->name;
+            $labels[__('backend_messages.category')] = FinancialCategory::query()
+                ->when($filters['gym_id'] ?? null, fn ($q, $gymId) => $q->where(fn ($nested) => $nested->whereNull('gym_id')->orWhere('gym_id', $gymId)))
+                ->find($categoryId)?->name;
         }
         if ($creatorId = $filters['creator_id'] ?? null) {
-            $creator = User::query()->find($creatorId);
+            $creator = User::query()
+                ->whereIn('id', FinancialTransaction::query()->select('created_by')
+                    ->when($filters['gym_id'] ?? null, fn ($q, $gymId) => $q->where('gym_id', $gymId)))
+                ->find($creatorId);
             $labels[__('backend_messages.recorded_by')] = $creator
                 ? trim("{$creator->name} {$creator->surname}")
                 : null;
@@ -630,8 +643,12 @@ class FinancialLedgerService
         abort_unless($actor->hasAnyRole(self::MANAGER_ROLES), 403);
     }
 
-    protected function ensureGymAccess(User $actor, int $gymId): void
+    protected function ensureGymAccess(User $actor, int $gymId, string $action): void
     {
+        if (config('permission.teams')) {
+            app(FinanceAccessService::class)->authorize($actor, $action, $gymId);
+            return;
+        }
         if (! $actor->hasRole('owner') && (int) $actor->gym_id !== $gymId) {
             abort(403);
         }

@@ -33,35 +33,42 @@ class TrainerService
 
     public function getAllPaginated(array $filters = [])
     {
+        app(\App\Services\Access\SectionAccessService::class)->authorize('trainers');
+
         return $this->trainerRepository
             ->paginateForUser(auth()->user(), 1000, $filters);
     }
 
     public function getById($id)
     {
+        if (config('permission.teams')) app(\App\Services\Access\SectionAccessService::class)->trainer((int) $id);
+
         return $this->trainerRepository->findOrFail($id, ['roles']);
     }
 
     public function profileData(int $id): array
     {
+        if (config('permission.teams')) app(\App\Services\Access\SectionAccessService::class)->trainer((int) $id);
+
         $user = Auth::user();
+        $gymId = User::query()->whereKey($id)->value('gym_id');
 
         $trainer = User::query()
             ->with([
                 'roles',
                 'gym',
-                'trainedPersonMemberships' => function ($query) {
-                    $query->latest('id');
+                'trainedPersonMemberships' => function ($query) use ($gymId) {
+                    $query->when(config('permission.teams'), fn ($q) => $q->where('gym_id', $gymId))->latest('id');
                 },
                 'trainedPersonMemberships.person',
                 'trainedPersonMemberships.membershipPlan.translations',
-                'trainerCommissions' => function ($query) {
-                    $query->latest('id');
+                'trainerCommissions' => function ($query) use ($gymId) {
+                    $query->when(config('permission.teams'), fn ($q) => $q->whereHas('personMembership', fn ($q) => $q->where('gym_id', $gymId)))->latest('id');
                 },
                 'trainerCommissions.personMembership.person',
                 'trainerCommissions.personMembership.membershipPlan.translations',
-                'trainerMonthlySalaries' => function ($query) {
-                    $query->latest('salary_month')->latest('id');
+                'trainerMonthlySalaries' => function ($query) use ($gymId) {
+                    $query->when(config('permission.teams'), fn ($q) => $q->whereHas('personMembership', fn ($q) => $q->where('gym_id', $gymId)))->latest('salary_month')->latest('id');
                 },
                 'trainerMonthlySalaries.personMembership.person',
                 'trainerMonthlySalaries.personMembership.membershipPlan.translations',
@@ -73,6 +80,10 @@ class TrainerService
             })
             ->findOrFail($id);
 
+        if (config('permission.teams') && ! app(\App\Services\Access\SectionAccessService::class)->canViewTrainerSalary($id)) {
+            $trainer->unsetRelation('trainerCommissions')->unsetRelation('trainerMonthlySalaries');
+        }
+
         return [
             'trainer' => $trainer,
         ];
@@ -80,19 +91,21 @@ class TrainerService
 
     public function salaryPageData(int $id): array
     {
+        if (config('permission.teams')) app(\App\Services\Access\SalaryAccessService::class)->trainer($id);
         $user = Auth::user();
+        $gymId = User::query()->whereKey($id)->value('gym_id');
 
         $trainer = User::query()
             ->with([
                 'roles',
                 'gym',
-                'trainerCommissions' => function ($query) {
-                    $query->latest('id');
+                'trainerCommissions' => function ($query) use ($gymId) {
+                    $query->when(config('permission.teams'), fn ($q) => $q->whereHas('personMembership', fn ($q) => $q->where('gym_id', $gymId)))->latest('id');
                 },
                 'trainerCommissions.personMembership.person',
                 'trainerCommissions.personMembership.membershipPlan.translations',
-                'trainerCommissions.monthlySalaries' => function ($query) {
-                    $query->latest('salary_month')->latest('id');
+                'trainerCommissions.monthlySalaries' => function ($query) use ($gymId, $id) {
+                    $query->when(config('permission.teams'), fn ($q) => $q->where('trainer_id', $id)->whereHas('personMembership', fn ($q) => $q->where('gym_id', $gymId)))->latest('salary_month')->latest('id');
                 },
                 'trainerCommissions.monthlySalaries.personMembership.person',
                 'trainerCommissions.monthlySalaries.personMembership.trainer',
@@ -114,7 +127,7 @@ class TrainerService
         $salaryIds = array_values(array_unique(array_map('intval', $salaryIds)));
 
         DB::transaction(function () use ($trainerId, $salaryIds, $action) {
-            $this->ensureTrainerIsVisible($trainerId);
+            $this->ensureTrainerIsVisible($trainerId, 'void');
 
             $salaries = TrainerMonthlySalary::query()
                 ->whereIn('id', $salaryIds)
@@ -125,6 +138,14 @@ class TrainerService
                 throw ValidationException::withMessages([
                     'salary_ids' => __('backend_messages.one_selected_salaries_not_found'),
                 ]);
+            }
+
+            if (config('permission.teams')) {
+                foreach ($salaries as $salary) {
+                    $gymId = $salary->personMembership?->gym_id;
+                    abort_unless($gymId !== null, 403);
+                    app(\App\Services\Access\SalaryAccessService::class)->authorize(auth()->user(), 'void', (int) $gymId);
+                }
             }
 
             $wrongTrainerExists = $salaries->contains(fn ($salary) => (int) $salary->trainer_id !== (int) $trainerId);
@@ -158,7 +179,7 @@ class TrainerService
     public function transferMonthlySalary(int $trainerId, int $salaryId): void
     {
         DB::transaction(function () use ($trainerId, $salaryId) {
-            $this->ensureTrainerIsVisible($trainerId);
+            $this->ensureTrainerIsVisible($trainerId, 'transfer');
 
             $salary = TrainerMonthlySalary::query()
                 ->with('personMembership')
@@ -224,6 +245,8 @@ class TrainerService
 
     public function saveTrainerScheduleData(int $trainerId, array $data): void
     {
+        if (config('permission.teams')) app(\App\Services\Access\SectionAccessService::class)->trainer((int) $trainerId);
+
         DB::transaction(function () use ($trainerId, $data) {
             $scheduleIds = collect($data['schedule_names'])
                 ->filter()
@@ -368,6 +391,8 @@ class TrainerService
 
     public function getTrainerSessionDuration($trainerId)
     {
+        if (config('permission.teams')) app(\App\Services\Access\SectionAccessService::class)->trainer((int) $trainerId);
+
         $trainerSchedules = $this->trainerScheduleRepository->getTrainerSessionDuration($trainerId);
         $lockedScheduleIds = $this->lockedScheduleIdsForTrainer((int) $trainerId);
 
@@ -396,8 +421,12 @@ class TrainerService
         });
     }
 
-    protected function ensureTrainerIsVisible(int $trainerId): void
+    protected function ensureTrainerIsVisible(int $trainerId, string $action = 'read'): void
     {
+        if (config('permission.teams')) {
+            app(\App\Services\Access\SalaryAccessService::class)->trainer($trainerId, $action);
+            return;
+        }
         $user = Auth::user();
 
         User::query()
