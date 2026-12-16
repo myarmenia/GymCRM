@@ -28,7 +28,7 @@ class ReceiveProductBatchRequest extends FormRequest
                 Rule::exists('warehouse_stocks', 'warehouse_id')
                     ->where('inventory_product_id', (int) $this->route('id')),
             ],
-            'quantity' => ['required', 'integer', 'min:1', 'max:'.($isQr ? 1000 : 100000)],
+            'quantity' => ['required', 'integer', 'min:1', 'max:30'],
             'qr_codes' => [$isQr ? 'required' : 'prohibited', 'array'],
             'qr_codes.*' => ['required', 'string', 'max:2048', 'distinct'],
         ];

@@ -64,6 +64,19 @@ class HdmOperationService
                 $operation->refresh();
                 $this->cardPayments->settleFromResponse($operation, $data['response'] ?? []);
                 $this->reconcilePurchaseCardSale($operation);
+                if ($operation->operationable_type === \App\Models\VisitorServiceSale::class
+                    && $operation->transaction_type === 'refund') {
+                    $serviceSale = $operation->operationable;
+                    if ($serviceSale?->status === 'cancellation_pending'
+                        && $serviceSale->hdmOperations()->where('transaction_type', 'refund')
+                            ->latest('id')->value('id') === $operation->id) {
+                        if ($operation->status === 'success') {
+                            $serviceSale->update(['status' => 'cancelled']);
+                        } elseif ($operation->status === 'failed') {
+                            $serviceSale->update(['status' => 'active']);
+                        }
+                    }
+                }
 
                 if ($operation?->transaction_type === 'refund'
                     && $operation->operationable instanceof MembershipPlanPayment) {

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'manual_entry_future_time' => 'Մուտքի օրը և ժամը չեն կարող լինել ապագայում։',
     'product_batch_received_successfully' => 'Նոր խմբաքանակը հաջողությամբ մուտքագրվեց։',
     'product_hdm_adg_code_required' => 'ՀԴՄ վաճառքից առաջ լրացրեք :sku ապրանքի ԱԴԳ կոդը։',
     'product_hdm_original_not_confirmed' => 'Վերադարձից առաջ պետք է հաստատված լինի սկզբնական ՀԴՄ վաճառքը։',

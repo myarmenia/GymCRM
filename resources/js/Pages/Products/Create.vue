@@ -117,11 +117,12 @@ const qrInputs = ref([]);
 watch(
     [() => form.quantity, () => form.is_qr_type],
     () => {
+        if (Number(form.quantity) > 30) form.quantity = 30;
         if (!isSalesWarehouse.value || !form.is_qr_type) {
             form.qr_codes = [];
             return;
         }
-        const count = Math.max(0, Math.trunc(Number(form.quantity) || 0));
+        const count = Math.min(30, Math.max(0, Math.trunc(Number(form.quantity) || 0)));
         form.qr_codes = Array.from({ length: count }, (_, index) => form.qr_codes[index] ?? "");
         nextTick(() => qrInputs.value.find((input, index) => input && !form.qr_codes[index])?.focus());
     },
@@ -286,6 +287,7 @@ const submit = () => {
                                 type="number"
                                 step="1"
                                 min="0"
+                                max="30"
                                 class="form-control"
                                 @wheel.prevent
                             />

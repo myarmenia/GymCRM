@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { translate } from '/resources/js/trans'
 import { Head, Link, useForm, usePage } from "@inertiajs/vue3";
@@ -115,6 +115,12 @@ const membershipDurationLabel = (membership) => {
 
 const insideNow = computed(() => props.lastAttendance?.direction === "entry");
 const visitDateTime = ref(nowDateTimeLocalInYerevan());
+const maxVisitDateTime = ref(nowDateTimeLocalInYerevan());
+const refreshMaxVisitDateTime = () => { maxVisitDateTime.value = nowDateTimeLocalInYerevan(); };
+const visitDateTimeIsFuture = computed(() => Boolean(visitDateTime.value && visitDateTime.value > maxVisitDateTime.value));
+let currentTimeInterval;
+onMounted(() => { currentTimeInterval = window.setInterval(refreshMaxVisitDateTime, 30_000); });
+onUnmounted(() => { window.clearInterval(currentTimeInterval); });
 const selectedMembershipId = ref(null);
 
 const membershipIsExpiredForSelectedDate = (membership) => {
@@ -141,9 +147,15 @@ const entryForm = useForm({
     membership_id: null,
     manual_datetime: visitDateTime.value,
 });
+watch(visitDateTime, () => entryForm.clearErrors("manual_datetime"));
 
 const submitEntry = (membershipId) => {
+    refreshMaxVisitDateTime();
     entryForm.clearErrors();
+    if (visitDateTimeIsFuture.value) {
+        entryForm.setError("manual_datetime", t('future_entry_time'));
+        return;
+    }
     entryForm.action = "entry";
     entryForm.membership_id = membershipId;
     entryForm.manual_datetime = visitDateTime.value;
@@ -235,7 +247,9 @@ const submitEntry = (membershipId) => {
                             <input
                                 v-model="visitDateTime"
                                 type="datetime-local"
+                                :max="maxVisitDateTime"
                                 class="form-control"
+                                @focus="refreshMaxVisitDateTime"
                             >
                             <div class="small text-muted mt-2">
                                 {{ t('choose_entry_time') }}
@@ -348,8 +362,13 @@ const submitEntry = (membershipId) => {
                                     <input
                                         v-model="visitDateTime"
                                         type="datetime-local"
+                                        :max="maxVisitDateTime"
                                         class="form-control"
+                                        @focus="refreshMaxVisitDateTime"
                                     >
+                                    <div v-if="visitDateTimeIsFuture || entryForm.errors.manual_datetime" class="text-danger small mt-2">
+                                        {{ entryForm.errors.manual_datetime || t('future_entry_time') }}
+                                    </div>
                                     <div class="small text-muted mt-2">
                                         {{ t('choose_entry_time') }}
                                     </div>
@@ -362,7 +381,7 @@ const submitEntry = (membershipId) => {
                                     <button
                                         type="button"
                                         class="btn btn-primary"
-                                        :disabled="entryForm.processing || membershipIsExpiredForSelectedDate(membership)"
+                                        :disabled="entryForm.processing || visitDateTimeIsFuture || membershipIsExpiredForSelectedDate(membership)"
                                         @click="submitEntry(membership.id)"
                                     >
                                         <span

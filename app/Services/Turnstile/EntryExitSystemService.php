@@ -286,8 +286,7 @@ class EntryExitSystemService
                 'online' => $data->online ?? null,
                 'local_ip' => $data->local_ip ?? null,
                 'mac' => $data->mac ?? null,
-                'created_at' => $detectedAt,
-                'updated_at' => $detectedAt,
+
             ]);
 
             if ($selectedMemberships->isNotEmpty()) {
@@ -605,8 +604,7 @@ class EntryExitSystemService
                 'date' => $detectedAt,
                 'type' => 'rfId',
                 'direction' => $action,
-                'created_at' => $detectedAt,
-                'updated_at' => $detectedAt,
+
             ]);
 
             if ($selectedMemberships->isNotEmpty()) {
@@ -995,8 +993,7 @@ class EntryExitSystemService
                 'online' => $context['online'] ?? null,
                 'local_ip' => $context['local_ip'] ?? null,
                 'mac' => $context['mac'] ?? null,
-                'created_at' => $detectedAt,
-                'updated_at' => $detectedAt,
+
             ]);
             $attendance->personMemberships()->sync($selected->pluck('id')->all());
 
@@ -1040,7 +1037,7 @@ class EntryExitSystemService
             ->where('relation_type', Person::class)
             ->where('relation_id', $owner->id)
             ->where('direction', 'entry')
-            ->whereDate('created_at', $detectedAt->copy()->timezone(self::LOCAL_TIMEZONE)->toDateString())
+            ->whereDate('date', $detectedAt->copy()->timezone(self::LOCAL_TIMEZONE)->toDateString())
             ->exists();
     }
 
@@ -1105,7 +1102,7 @@ class EntryExitSystemService
             ->where('relation_type', Person::class)
             ->where('relation_id', $person->id)
             ->where('direction', 'entry')
-            ->whereDate('created_at', $detectedAt->copy()->timezone(self::LOCAL_TIMEZONE)->toDateString())
+            ->whereDate('date', $detectedAt->copy()->timezone(self::LOCAL_TIMEZONE)->toDateString())
             ->latest('created_at')
             ->latest('id')
             ->get()
