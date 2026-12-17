@@ -270,10 +270,11 @@ const transferSalary = salaryId => {
                 >
                     {{ bulkForm.errors.salary_ids || transferForm.errors.salary_id }}
                 </div>
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
+                                <th>{{ t('people.action') }}</th>
                                 <th style="width: 48px;">
                                     <input
                                         class="form-check-input"
@@ -291,7 +292,6 @@ const transferSalary = salaryId => {
                                 <th>{{ t('staff_reports.monthly_salary') }}</th>
                                 <th>{{ t('status.status') }}</th>
                                 <th>{{ t('inventory.created_at') }}</th>
-                                <th>{{ t('people.action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -300,6 +300,17 @@ const transferSalary = salaryId => {
                                 :key="row.salary.id"
                                 :class="{ 'table-active': selectedSalaryIds.includes(row.salary.id) }"
                             >
+                                <td>
+                                    <button
+                                        v-if="canTransfer(row)"
+                                        type="button"
+                                        class="btn btn-sm btn-outline-primary"
+                                        :disabled="transferForm.processing"
+                                        @click="transferSalary(row.salary.id)"
+                                    >
+                                        {{ t('operations.transfer') }}
+                                    </button>
+                                </td>
                                 <td>
                                     <input
                                         v-if="canSelectSalary(row.salary)"
@@ -345,17 +356,6 @@ const transferSalary = salaryId => {
                                     </span>
                                 </td>
                                 <td>{{ formatDate(row.salary.created_at) }}</td>
-                                <td>
-                                    <button
-                                        v-if="canTransfer(row)"
-                                        type="button"
-                                        class="btn btn-sm btn-outline-primary"
-                                        :disabled="transferForm.processing"
-                                        @click="transferSalary(row.salary.id)"
-                                    >
-                                        {{ t('operations.transfer') }}
-                                    </button>
-                                </td>
                             </tr>
                             <tr v-if="!salaryRows.length">
                                 <td
@@ -367,7 +367,7 @@ const transferSalary = salaryId => {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
                 <Pagination :paginator="salaryHistory" list="salaryHistory" />
             </div>
         </div>

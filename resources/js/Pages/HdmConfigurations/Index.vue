@@ -72,11 +72,12 @@ const toggleStatus = (config) => {
             </div>
 
             <div class="card-body pt-0">
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
                                 <th>{{ trans('page.fields.id') }}</th>
+                                <th class="text-end">{{ trans('page.fields.actions') }}</th>
                                 <th>{{ trans('page.fields.gym') }}</th>
                                 <th>{{ trans('page.fields.name') }}</th>
                                 <th>{{ trans('page.fields.ip') }}</th>
@@ -84,29 +85,17 @@ const toggleStatus = (config) => {
                                 <th>{{ trans('page.fields.dep') }}</th>
                                 <th>{{ trans('page.fields.cashiers') }}</th>
                                 <th>{{ trans('page.fields.status') }}</th>
-                                <th class="text-end">{{ trans('page.fields.actions') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="config in configs.data" :key="config.id">
                                 <td>{{ config.id }}</td>
-                                <td>{{ config.gym?.name || '—' }}</td>
-                                <td class="fw-semibold">{{ config.name }}</td>
-                                <td class="font-monospace">{{ config.ip }}</td>
-                                <td>{{ config.port }}</td>
-                                <td>{{ config.dep }}</td>
-                                <td><span class="badge bg-label-info">{{ config.cashiers_count }}</span></td>
-                                <td>
-                                    <span class="badge" :class="config.status ? 'bg-label-success' : 'bg-label-danger'">
-                                        {{ config.status ? trans('page.status.active') : trans('page.status.inactive') }}
-                                    </span>
-                                </td>
                                 <td>
                                     <div class="dropdown d-flex justify-content-end">
                                         <button type="button" class="btn p-0 dropdown-toggle hide-arrow" data-bs-toggle="dropdown" aria-expanded="false">
                                             <i class="ti tabler-dots-vertical"></i>
                                         </button>
-                                        <div class="dropdown-menu dropdown-menu-end">
+                                        <div class="dropdown-menu">
                                             <button type="button" class="dropdown-item" @click="toggleStatus(config)">
                                                 <i class="ti me-2" :class="config.status ? 'tabler-toggle-left' : 'tabler-toggle-right'"></i>
                                                 {{ config.status ? trans('page.actions.deactivate') : trans('page.actions.activate') }}
@@ -125,6 +114,17 @@ const toggleStatus = (config) => {
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ config.gym?.name || '—' }}</td>
+                                <td class="fw-semibold">{{ config.name }}</td>
+                                <td class="font-monospace">{{ config.ip }}</td>
+                                <td>{{ config.port }}</td>
+                                <td>{{ config.dep }}</td>
+                                <td><span class="badge bg-label-info">{{ config.cashiers_count }}</span></td>
+                                <td>
+                                    <span class="badge" :class="config.status ? 'bg-label-success' : 'bg-label-danger'">
+                                        {{ config.status ? trans('page.status.active') : trans('page.status.inactive') }}
+                                    </span>
+                                </td>
                             </tr>
                             <tr v-if="!configs.data?.length">
                                 <td colspan="9" class="text-center text-muted py-5">
@@ -134,7 +134,7 @@ const toggleStatus = (config) => {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
 
                 <Pagination :paginator="configs" list="configs" />
             </div>

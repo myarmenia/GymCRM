@@ -280,7 +280,7 @@ const statusClass = status => ({
                 <h5 class="mb-0">{{ t('staff_reports.entry_exit_history') }}</h5>
                 <span class="badge bg-label-primary">{{ t('staff_reports.records_count', { count: visits.total ?? visits.data.length }) }}</span>
             </div>
-            <div class="table-responsive text-nowrap">
+            <TableScroll class="text-nowrap">
                 <table class="table table-hover">
                     <thead>
                         <tr>
@@ -325,7 +325,7 @@ const statusClass = status => ({
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
             <div
                 v-if="visits.links?.length"
                 class="card-footer"

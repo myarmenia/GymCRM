@@ -68,10 +68,11 @@ const statusClass = (status) => statusClasses[status] ?? "bg-label-secondary";
                     {{ t('staff_reports.no_active_customer_has_been_assigned_to_you_yet') }}
                 </div>
 
-                <div v-else class="table-responsive">
+                <TableScroll v-else>
                     <table class="table table-bordered align-middle mb-0">
                         <thead>
                             <tr>
+                                <th></th>
                                 <th>{{ t('sales.client') }}</th>
                                 <th>{{ t('filter.phone') }}</th>
                                 <th>{{ t('auth.email') }}</th>
@@ -80,6 +81,20 @@ const statusClass = (status) => statusClasses[status] ?? "bg-label-secondary";
                         </thead>
                         <tbody>
                             <tr v-for="customer in customers.data" :key="customer.id">
+                                <td class="text-center">
+                                    <Link
+                                        :href="
+                                            route('trainer.my-customers.show', {
+                                                locale: currentLocale,
+                                                personId: customer.id,
+                                            })
+                                        "
+                                        class="btn btn-sm btn-outline-primary"
+                                        title="Դիտել հաճախորդի տվյալները"
+                                    >
+                                        <i class="icon-base ti tabler-eye"></i>
+                                    </Link>
+                                </td>
                                 <td>
                                     {{ customer.name || "-" }} {{ customer.surname || "" }}
                                 </td>
@@ -97,24 +112,10 @@ const statusClass = (status) => statusClasses[status] ?? "bg-label-secondary";
                                         </span>
                                     </div>
                                 </td>
-                                <td class="text-center">
-                                    <Link
-                                        :href="
-                                            route('trainer.my-customers.show', {
-                                                locale: currentLocale,
-                                                personId: customer.id,
-                                            })
-                                        "
-                                        class="btn btn-sm btn-outline-primary"
-                                        title="Դիտել հաճախորդի տվյալները"
-                                    >
-                                        <i class="icon-base ti tabler-eye"></i>
-                                    </Link>
-                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div v-if="customers.links?.length" class="card-footer">

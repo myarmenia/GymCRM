@@ -51,30 +51,22 @@ const actionLabel = (action) => actionLabels[action] ?? action;
             </div>
 
             <div class="card-body">
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('logs.show') }}</th>
                                 <th>{{ t('people.action') }}</th>
                                 <th>{{ t('logs.model_object') }}</th>
                                 <th>{{ t('logs.user') }}</th>
                                 <th>{{ t('inventory.created_at') }}</th>
-                                <th>{{ t('logs.show') }}</th>
                             </tr>
                         </thead>
 
                         <tbody>
                             <tr v-for="log in logs" :key="log.id">
                                 <td>{{ log.id }}</td>
-                                <td>
-                                    <span class="badge bg-label-primary">
-                                        {{ actionLabel(log.action) }}
-                                    </span>
-                                </td>
-                                <td>{{ log.subject }}</td>
-                                <td>{{ log.user || "-" }}</td>
-                                <td>{{ log.created_at }}</td>
                                 <td>
                                     <Link
                                         :href="route('logs.show', {
@@ -87,6 +79,14 @@ const actionLabel = (action) => actionLabels[action] ?? action;
                                         <i class="icon-base ti tabler-eye"></i>
                                     </Link>
                                 </td>
+                                <td>
+                                    <span class="badge bg-label-primary">
+                                        {{ actionLabel(log.action) }}
+                                    </span>
+                                </td>
+                                <td>{{ log.subject }}</td>
+                                <td>{{ log.user || "-" }}</td>
+                                <td>{{ log.created_at }}</td>
                             </tr>
 
                             <tr v-if="!logs.length">
@@ -96,7 +96,7 @@ const actionLabel = (action) => actionLabels[action] ?? action;
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div v-if="props.logs.links?.length" class="card-footer">

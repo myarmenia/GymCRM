@@ -243,25 +243,25 @@ const moneyFields = ['total', 'transferred', 'other_paid', 'refunded', 'net_paid
         </div>
 
         <div class="card">
-            <div class="table-responsive">
+            <TableScroll>
                 <table class="table table-bordered align-middle text-nowrap">
                     <thead><tr>
                         <th>ID</th>
-                        <th v-for="field in ['sold_at', 'partner', 'customer', 'membership', 'gym', ...moneyFields, 'status']" :key="field">{{ t(field) }}</th>
                         <th>{{ t('details') }}</th>
+                        <th v-for="field in ['sold_at', 'partner', 'customer', 'membership', 'gym', ...moneyFields, 'status']" :key="field">{{ t(field) }}</th>
                     </tr></thead>
                     <tbody>
                         <tr v-for="sale in sales.data" :key="sale.id">
                             <td>{{ sale.id }}</td>
+                            <td><Link :href="route('membership_sale.payments', { locale, id: sale.id })" class="btn btn-sm btn-label-primary">{{ t('details') }}</Link></td>
                             <td v-for="field in ['sold_at', 'partner', 'customer', 'membership', 'gym']" :key="field">{{ sale[field] }}</td>
                             <td v-for="field in moneyFields" :key="field">{{ money(sale[field]) }}</td>
                             <td>{{ sale.status }}</td>
-                            <td><Link :href="route('membership_sale.payments', { locale, id: sale.id })" class="btn btn-sm btn-label-primary">{{ t('details') }}</Link></td>
                         </tr>
                         <tr v-if="!sales.data.length"><td colspan="14" class="text-center text-muted py-4">{{ t('no_sales') }}</td></tr>
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
             <div class="card-footer"><Pagination :paginator="sales" list="sales" /></div>
         </div>
     </Index>

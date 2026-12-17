@@ -87,7 +87,7 @@ const submit = () => {
 
             <div class="card-body">
                 <form @submit.prevent="submit">
-                    <div class="table-responsive">
+                    <TableScroll>
                         <table class="table table-bordered align-middle">
                             <thead class="table-light">
                                 <tr>
@@ -204,7 +204,7 @@ const submit = () => {
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
 
                     <div v-if="form.errors.products" class="text-danger mt-2">
                         {{ form.errors.products }}

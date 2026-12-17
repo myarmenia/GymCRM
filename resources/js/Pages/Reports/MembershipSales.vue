@@ -238,7 +238,7 @@ const tableTotals = computed(() => props.sales.selected_size === 'all' ? props.s
                 <h5 class="mb-0">{{ t('staff_reports.memberships_sold') }}</h5>
                 <span class="badge bg-label-primary">{{ t('staff_reports.records_count', { count: sales.total ?? sales.data.length }) }}</span>
             </div>
-            <div class="table-responsive text-nowrap">
+            <TableScroll class="text-nowrap">
                 <table class="table table-hover">
                     <thead>
                         <tr>
@@ -338,7 +338,7 @@ const tableTotals = computed(() => props.sales.selected_size === 'all' ? props.s
                         </tr>
                     </tfoot>
                 </table>
-            </div>
+            </TableScroll>
         </div>
 
         <Pagination :paginator="sales" list="sales" />

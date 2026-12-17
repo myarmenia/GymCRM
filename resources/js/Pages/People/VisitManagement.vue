@@ -423,9 +423,8 @@ const submitEntry = (membershipId) => {
                         <h5 class="mb-0">{{ t('recent_visits') }}</h5>
                     </div>
                     <div class="card-body">
-                        <div
+                        <TableScroll
                             v-if="recentAttendances.data.length"
-                            class="table-responsive"
                         >
                             <table class="table table-bordered align-middle mb-0">
                                 <thead>
@@ -455,7 +454,7 @@ const submitEntry = (membershipId) => {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
 
                         <div
                             v-else

@@ -6,6 +6,7 @@ use App\Support\ListPagination;
 use App\Models\FinancialTransaction;
 use App\Services\Exports\ReportExcelExportService;
 use App\Services\Finance\FinancialLedgerService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -27,6 +28,21 @@ class FinancialTransactionController extends Controller
             $this->financialLedgerService->pageData($request->user(), $request->query()),
             'transactions',
         );
+    }
+
+    public function customers(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'gym_id' => ['nullable', 'integer', 'min:1'],
+            'category_id' => ['required', 'integer', 'min:1'],
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        return response()->json($this->financialLedgerService->searchMembershipCustomers(
+            $request->user(),
+            $filters,
+            $filters['q'] ?? '',
+        ));
     }
 
     public function export(Request $request): StreamedResponse
@@ -72,7 +88,7 @@ class FinancialTransactionController extends Controller
             'payment_method_id' => ['required', 'integer', 'exists:payment_methods,id'],
             'card_type_id' => ['nullable', 'integer', 'exists:card_types,id'],
             'occurred_at' => ['nullable', 'date', 'before_or_equal:now'],
-            'description' => ['required', 'string', 'max:1000'],
+            'description' => ['nullable', 'string', 'max:1000'],
             'reference' => ['nullable', 'string', 'max:255'],
         ]);
 

@@ -140,11 +140,12 @@ const resetFilters = () => {
                 </Link>
             </div>
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('action.action') }}</th>
                                 <th>{{ t('auth.name') }}</th>
                                 <th>{{ t('filter.surname') }}</th>
                                 <th>{{ t('filter.phone') }}</th>
@@ -152,47 +153,11 @@ const resetFilters = () => {
                                 <th>{{ t('staff_reports.roles') }}</th>
                                 <th v-if="canViewGymColumn">{{ t('filter.gym') }}</th>
                                 <th>{{ t('status.status') }}</th>
-                                <th>{{ t('action.action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="user in usersList" :key="user.id">
                                 <td>{{ user.id }}</td>
-                                <td>{{ user.name }}</td>
-                                <td>{{ user.surname }}</td>
-                                <td>{{ user.phone }}</td>
-                                <td>{{ user.email }}</td>
-                                <td>
-                                    <span
-                                        v-for="role in user.roles"
-                                        :key="role.id"
-                                        class="badge bg-label-primary"
-                                    >
-                                        {{useTrans(`page.roles.${role.name}`) }}
-                                    </span>
-                                </td>
-                                <td v-if="canViewGymColumn">
-                                    {{ user.gym?.name ?? '—' }}
-                                </td>
-
-                                <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="
-                                            user.active
-                                                ? 'bg-label-success'
-                                                : 'bg-label-danger'
-                                        "
-                                    >
-                                        {{
-                                            user.active
-                                                ? useTrans("app.status.active")
-                                                : useTrans(
-                                                      "app.status.inactive",
-                                                  )
-                                        }}
-                                    </span>
-                                </td>
                                 <td>
                                     <div class="dropdown">
                                         <button
@@ -273,10 +238,45 @@ const resetFilters = () => {
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ user.name }}</td>
+                                <td>{{ user.surname }}</td>
+                                <td>{{ user.phone }}</td>
+                                <td>{{ user.email }}</td>
+                                <td>
+                                    <span
+                                        v-for="role in user.roles"
+                                        :key="role.id"
+                                        class="badge bg-label-primary"
+                                    >
+                                        {{useTrans(`page.roles.${role.name}`) }}
+                                    </span>
+                                </td>
+
+                                <td v-if="canViewGymColumn">
+                                    {{ user.gym?.name ?? '—' }}
+                                </td>
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="
+                                            user.active
+                                                ? 'bg-label-success'
+                                                : 'bg-label-danger'
+                                        "
+                                    >
+                                        {{
+                                            user.active
+                                                ? useTrans("app.status.active")
+                                                : useTrans(
+                                                      "app.status.inactive",
+                                                  )
+                                        }}
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">

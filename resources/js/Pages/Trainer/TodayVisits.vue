@@ -79,20 +79,29 @@ const visitTime = (customer) => {
                     {{ currentSection.empty }}
                 </div>
 
-                <div v-else class="table-responsive">
+                <TableScroll v-else>
                     <table class="table table-bordered align-middle mb-0">
                         <thead>
                             <tr>
+                                <th></th>
                                 <th>{{ t('sales.client') }}</th>
                                 <th>{{ t('filter.phone') }}</th>
                                 <th>{{ t('auth.email') }}</th>
                                 <th>{{ t('staff_reports.membership_s') }}</th>
                                 <th v-if="activeView === 'visited'">{{ t('staff_reports.visit_time') }}</th>
-                                <th></th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="customer in currentSection.customers.data" :key="customer.id">
+                                <td class="text-center">
+                                    <Link
+                                        :href="route('trainer.my-customers.show', { locale: currentLocale, personId: customer.id })"
+                                        class="btn btn-sm btn-outline-primary"
+                                        :title="t('sidebar.my_customers')"
+                                    >
+                                        <i class="icon-base ti tabler-eye"></i>
+                                    </Link>
+                                </td>
                                 <td>{{ customer.name || '-' }} {{ customer.surname || '' }}</td>
                                 <td>{{ customer.phone || '-' }}</td>
                                 <td>{{ customer.email || '-' }}</td>
@@ -107,19 +116,10 @@ const visitTime = (customer) => {
                                 <td v-if="activeView === 'visited'" class="text-nowrap">
                                     {{ visitTime(customer) }}
                                 </td>
-                                <td class="text-center">
-                                    <Link
-                                        :href="route('trainer.my-customers.show', { locale: currentLocale, personId: customer.id })"
-                                        class="btn btn-sm btn-outline-primary"
-                                        :title="t('sidebar.my_customers')"
-                                    >
-                                        <i class="icon-base ti tabler-eye"></i>
-                                    </Link>
-                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">

@@ -67,15 +67,15 @@ watch(() => props.categories.data, rows => { categoriesList.value = [...rows] })
             </div>
 
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('actions') }}</th>
                                 <th>{{ t('slug') }}</th>
                                 <th>{{ t('title') }}</th>
                                 <th>{{ t('active') }}</th>
-                                <th>{{ t('actions') }}</th>
                             </tr>
                         </thead>
 
@@ -85,24 +85,6 @@ watch(() => props.categories.data, rows => { categoriesList.value = [...rows] })
                                 :key="category.id"
                             >
                                 <td>{{ category.id }}</td>
-                                <td>{{ category.slug }}</td>
-                                <td>{{ categoryName(category) }}</td>
-                                <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="
-                                            category.active
-                                                ? 'bg-label-success'
-                                                : 'bg-label-danger'
-                                        "
-                                    >
-                                        {{
-                                            category.active
-                                                ? useTrans('app.status.active')
-                                                : useTrans('app.status.inactive')
-                                        }}
-                                    </span>
-                                </td>
                                 <td>
                                     <div v-if="!isFounder" class="dropdown">
                                         <button
@@ -160,10 +142,28 @@ watch(() => props.categories.data, rows => { categoriesList.value = [...rows] })
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ category.slug }}</td>
+                                <td>{{ categoryName(category) }}</td>
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="
+                                            category.active
+                                                ? 'bg-label-success'
+                                                : 'bg-label-danger'
+                                        "
+                                    >
+                                        {{
+                                            category.active
+                                                ? useTrans('app.status.active')
+                                                : useTrans('app.status.inactive')
+                                        }}
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">

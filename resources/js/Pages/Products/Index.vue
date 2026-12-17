@@ -342,7 +342,7 @@ console.log(props.products.data);
     </div>
 </div>
 
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table table-bordered table-hover">
                         <thead class="table-light">
                             <tr>
@@ -356,16 +356,16 @@ console.log(props.products.data);
                                     />
                                 </th>
                                 <th>ID</th>
-                                <th>{{ t('auth.name') }}</th>
+                                <th width="140">{{ t('people.action') }}</th>
                                 <!-- <th>Measurement</th> -->
                                 <!-- <th>SKU</th>
                                 <th>Barcode</th> -->
+                                <th>{{ t('auth.name') }}</th>
                                 <th>{{ t('inventory.quantity') }}</th>
                                 <th>{{ t('inventory.reserved_quantity') }}</th>
                                 <th>{{ t('inventory.low_stock_warning') }}</th>
                                 <th>{{ t('inventory.purchase_price') }}</th>
                                 <th>{{ t('inventory.sale_price') }}</th>
-                                <th width="140">{{ t('people.action') }}</th>
                             </tr>
                         </thead>
 
@@ -395,37 +395,6 @@ console.log(props.products.data);
                                 </td>
 
                                 <td>{{ product.id }}</td>
-
-                                <td>
-                                    {{ product.translations?.[0]?.name ?? "-" }}
-                                </td>
-
-                                <!-- <td>
-                                    {{ product.measurement_unit?.name ?? "-" }}
-                                </td> -->
-
-                                <!-- <td>{{ product.sku ?? "-" }}</td>
-                                <td>{{ product.barcode ?? "-" }}</td> -->
-
-                                <td>
-                                    {{ getAvailableQuantity(product) }}
-                                </td>
-
-                                <td>
-                                    {{ getProductReservedQuantity(product) }}
-                                </td>
-
-                                <td>
-                                    {{ product.min_stock_alert ?? 0 }}
-                                </td>
-
-                                <td>
-                                    {{ product.default_purchase_price ?? 0 }}
-                                </td>
-
-                                <td>
-                                    {{ product.default_sale_price ?? 0 }}
-                                </td>
 
                                 <td class="text-end">
                                     <div class="dropdown">
@@ -480,6 +449,37 @@ console.log(props.products.data);
                                         </div>
                                     </div>
                                 </td>
+
+                                <!-- <td>
+                                    {{ product.measurement_unit?.name ?? "-" }}
+                                </td> -->
+
+                                <!-- <td>{{ product.sku ?? "-" }}</td>
+                                <td>{{ product.barcode ?? "-" }}</td> -->
+
+                                <td>
+                                    {{ product.translations?.[0]?.name ?? "-" }}
+                                </td>
+
+                                <td>
+                                    {{ getAvailableQuantity(product) }}
+                                </td>
+
+                                <td>
+                                    {{ getProductReservedQuantity(product) }}
+                                </td>
+
+                                <td>
+                                    {{ product.min_stock_alert ?? 0 }}
+                                </td>
+
+                                <td>
+                                    {{ product.default_purchase_price ?? 0 }}
+                                </td>
+
+                                <td>
+                                    {{ product.default_sale_price ?? 0 }}
+                                </td>
                             </tr>
 
                             <tr v-if="!productsData.length">
@@ -489,7 +489,7 @@ console.log(props.products.data);
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
 
                 <Pagination :paginator="products" list="products" />
             </div>

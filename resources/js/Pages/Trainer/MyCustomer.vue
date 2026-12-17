@@ -75,13 +75,13 @@ const changeMembership = (event) => loadCalendar(props.calendar.month, event.tar
 
         <div class="card mb-4">
             <div class="card-header"><h5 class="mb-0">Գործող աբոնեմենտներ</h5></div>
-            <div class="table-responsive"><table class="table table-bordered align-middle mb-0">
+            <TableScroll><table class="table table-bordered align-middle mb-0">
                 <thead><tr><th>Աբոնեմենտ</th><th>Սկիզբ</th><th>Ավարտ</th><th>Կարգավիճակ</th></tr></thead>
                 <tbody><tr v-for="membership in visibleMemberships" :key="membership.id">
                     <td>{{ planName(membership) }}</td><td>{{ formatDate(membership.start_date) }}</td><td>{{ formatDate(membership.valid_at ?? membership.end_date) }}</td>
                     <td><span class="badge" :class="statusClass(membership.status)">{{ statusLabel(membership.status) }}</span></td>
                 </tr></tbody>
-            </table></div>
+            </table></TableScroll>
             <div class="card-footer"><Pagination :paginator="membershipHistory" list="membershipHistory" /></div>
         </div>
 

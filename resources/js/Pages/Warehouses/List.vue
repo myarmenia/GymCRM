@@ -41,31 +41,22 @@ watch(() => props.warehouses.data, rows => { warehousesList.value = [...rows] })
                     {{ t('inventory.add_new_warehouse') }}
                 </button>
             </div>
-            <div class="table-responsive text-nowrap">
+            <TableScroll class="text-nowrap">
                 <table class="table">
                     <thead>
                         <tr>
                             <th>ID</th>
+                            <th>{{ t('action.action') }}</th>
                             <th>{{ t('auth.name') }}</th>
                             <th>{{ t('people.gym') }}</th>
                             <th>{{ t('inventory.type') }}</th>
                             <th>{{ t('filter.phone') }}</th>
                             <th>{{ t('status.status') }}</th>
-                            <th>{{ t('action.action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr v-for="warehouse in warehousesList" :key="warehouse.id">
                             <td>{{ warehouse.id }}</td>
-                            <td><strong>{{ warehouse.name }}</strong></td>
-                            <td>{{ warehouse.gym?.name }}</td>
-                            <td>{{ warehouse.type ?? '-' }}</td>
-                            <td>{{ warehouse.phone ?? '-' }}</td>
-                            <td>
-                                <span :class="warehouse.status ? 'badge bg-label-success' : 'badge bg-label-danger'">
-                                    {{ warehouse.status ? t('status.active') : t('inventory.inactive') }}
-                                </span>
-                            </td>
                             <td>
                                 <div class="dropdown">
                                     <button
@@ -116,10 +107,19 @@ watch(() => props.warehouses.data, rows => { warehousesList.value = [...rows] })
                                     </div>
                                 </div>
                             </td>
+                            <td><strong>{{ warehouse.name }}</strong></td>
+                            <td>{{ warehouse.gym?.name }}</td>
+                            <td>{{ warehouse.type ?? '-' }}</td>
+                            <td>{{ warehouse.phone ?? '-' }}</td>
+                            <td>
+                                <span :class="warehouse.status ? 'badge bg-label-success' : 'badge bg-label-danger'">
+                                    {{ warehouse.status ? t('status.active') : t('inventory.inactive') }}
+                                </span>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
                 <div class="card-footer">
                     <Pagination :paginator="warehouses" list="warehouses" />
                 </div>

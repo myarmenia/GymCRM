@@ -235,18 +235,18 @@ const cancelFreeze = async freeze => {
                         <h5 class="mb-0">{{ t('sales.previous_freezes') }}</h5>
                     </div>
                     <div class="card-body">
-                        <div
+                        <TableScroll
                             v-if="freezes.data.length"
-                            class="table-responsive text-nowrap"
+                            class="text-nowrap"
                         >
                             <table class="table table-bordered">
                                 <thead>
                                     <tr>
+                                        <th>{{ t('sales.actions') }}</th>
                                         <th>{{ t('membership.start') }}</th>
                                         <th>{{ t('membership.end') }}</th>
                                         <th v-if="hasDayBudget">{{ t('sales.used_freeze_days') }}</th>
                                         <th>{{ t('people.notes') }}</th>
-                                        <th>{{ t('sales.actions') }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -254,10 +254,6 @@ const cancelFreeze = async freeze => {
                                         v-for="freeze in freezes.data"
                                         :key="freeze.id"
                                     >
-                                        <td>{{ formatDate(freeze.start_date) }}</td>
-                                        <td>{{ formatDate(freeze.end_date) }}</td>
-                                        <td v-if="hasDayBudget">{{ freeze.counted_days ?? '-' }}</td>
-                                        <td>{{ freeze.notes ?? '-' }}</td>
                                         <td>
                                             <span
                                                 v-if="freeze.cancelled_at"
@@ -279,10 +275,14 @@ const cancelFreeze = async freeze => {
                                                 {{ t('sales.cancel_freeze') }}
                                             </button>
                                         </td>
+                                        <td>{{ formatDate(freeze.start_date) }}</td>
+                                        <td>{{ formatDate(freeze.end_date) }}</td>
+                                        <td v-if="hasDayBudget">{{ freeze.counted_days ?? '-' }}</td>
+                                        <td>{{ freeze.notes ?? '-' }}</td>
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
                         <div
                             v-else
                             class="text-muted"

@@ -296,7 +296,7 @@ const salaryMembership = salary => salary?.person_membership
             </div>
 
             <div class="card-body pt-4">
-                <div v-if="activeTab === 'memberships'" class="table-responsive">
+                <TableScroll v-if="activeTab === 'memberships'">
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
@@ -333,9 +333,9 @@ const salaryMembership = salary => salary?.person_membership
                         </tbody>
                     </table>
                     <Pagination :paginator="memberships" list="memberships" />
-                </div>
+                </TableScroll>
 
-                <div v-else-if="activeTab === 'commissions'" class="table-responsive">
+                <TableScroll v-else-if="activeTab === 'commissions'">
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
@@ -367,9 +367,9 @@ const salaryMembership = salary => salary?.person_membership
                         </tbody>
                     </table>
                     <Pagination :paginator="commissions" list="commissions" />
-                </div>
+                </TableScroll>
 
-                <div v-else class="table-responsive">
+                <TableScroll v-else>
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
@@ -406,7 +406,7 @@ const salaryMembership = salary => salary?.person_membership
                         </tbody>
                     </table>
                     <Pagination :paginator="monthlySalaries" list="monthlySalaries" />
-                </div>
+                </TableScroll>
             </div>
         </div>
     </Index>

@@ -254,7 +254,7 @@ const statusClass = status => ({
                 <h5 class="mb-0">{{ t('sidebar.trainer_commissions') }}</h5>
                 <span class="badge bg-label-primary">{{ t('staff_reports.records_count', { count: commissions.total ?? commissions.data.length }) }}</span>
             </div>
-            <div class="table-responsive text-nowrap">
+            <TableScroll class="text-nowrap">
                 <table class="table table-hover">
                     <thead>
                         <tr>
@@ -323,7 +323,7 @@ const statusClass = status => ({
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
             <div
                 v-if="commissions.links?.length"
                 class="card-footer"

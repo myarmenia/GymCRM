@@ -332,11 +332,12 @@ const submitManualScan = async () => {
                 </Link>
             </div>
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('actions') }}</th>
                                 <th>{{ t('name') }}</th>
                                 <th>{{ t('surname') }}</th>
                                 <th>{{ t('email') }}</th>
@@ -349,7 +350,6 @@ const submitManualScan = async () => {
                                 <th v-if="hasRole('owner')">
                                     {{ t('gyms') }}
                                 </th>
-                                <th>{{ t('actions') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -358,63 +358,6 @@ const submitManualScan = async () => {
                                 'membership-alert-expiring': person.membership_alert === 'expiring',
                             }">
                                 <td>{{ person.id }}</td>
-                                <td>
-                                    {{ person.name || '-' }}
-                                    <span
-                                        v-if="person.is_blocked"
-                                        class="badge bg-label-danger ms-2"
-                                    >
-                                        {{ t('blocked') }}
-                                    </span>
-                                </td>
-                                <td>{{ person.surname || '-' }}</td>
-                                <td>{{ person.email || '-' }}</td>
-                                <td>{{ person.phone || '-' }}</td>
-                                <td class="text-break" style="min-width: 220px; max-width: 360px; white-space: pre-wrap">{{ person.latest_contact_note || '-' }}</td>
-                                <td>{{ person.birth_date || '-' }}</td>
-                                <td>
-                                    <span
-                                        class="badge"
-                                        :class="personTypeClass(person.type)"
-                                    >
-                                        {{ personTypeLabel(person.type) }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div
-                                        v-if="membershipItems(person).length"
-                                        class="membership-list"
-                                    >
-                                        <div
-                                            v-for="membership in membershipItems(person)"
-                                            :key="membership.id"
-                                            class="membership-list-item"
-                                        >
-                                            <span>{{ planName(membership.membership_plan) || '-' }}</span>
-                                            <span
-                                                class="badge"
-                                                :class="membershipStatusClass(membership.status)"
-                                            >
-                                                {{ membershipStatusLabel(membership.status) }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <span v-else>{{ t('no') }}</span>
-                                </td>
-                                <td v-if="section === 'clients'" style="min-width: 180px; white-space: normal">
-                                    <div v-if="person.active_visitor_services?.length" class="d-flex flex-wrap gap-1">
-                                        <span v-for="service in person.active_visitor_services" :key="service.id" class="badge bg-label-primary">
-                                            {{ service.name }}
-                                        </span>
-                                    </div>
-                                    <span v-else>-</span>
-                                </td>
-                                <td v-if="hasRole('owner')">
-                                    <span v-if="person.gyms && person.gyms.length">
-                                        {{ person.gyms.map(g => g.name).join(', ') }}
-                                    </span>
-                                    <span v-else>-</span>
-                                </td>
                                 <td>
                                     <div class="dropdown">
                                         <button
@@ -533,10 +476,67 @@ const submitManualScan = async () => {
                                         </div>
                                     </div>
                                 </td>
+                                <td>
+                                    {{ person.name || '-' }}
+                                    <span
+                                        v-if="person.is_blocked"
+                                        class="badge bg-label-danger ms-2"
+                                    >
+                                        {{ t('blocked') }}
+                                    </span>
+                                </td>
+                                <td>{{ person.surname || '-' }}</td>
+                                <td>{{ person.email || '-' }}</td>
+                                <td>{{ person.phone || '-' }}</td>
+                                <td class="text-break" style="min-width: 220px; max-width: 360px; white-space: pre-wrap">{{ person.latest_contact_note || '-' }}</td>
+                                <td>{{ person.birth_date || '-' }}</td>
+                                <td>
+                                    <span
+                                        class="badge"
+                                        :class="personTypeClass(person.type)"
+                                    >
+                                        {{ personTypeLabel(person.type) }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div
+                                        v-if="membershipItems(person).length"
+                                        class="membership-list"
+                                    >
+                                        <div
+                                            v-for="membership in membershipItems(person)"
+                                            :key="membership.id"
+                                            class="membership-list-item"
+                                        >
+                                            <span>{{ planName(membership.membership_plan) || '-' }}</span>
+                                            <span
+                                                class="badge"
+                                                :class="membershipStatusClass(membership.status)"
+                                            >
+                                                {{ membershipStatusLabel(membership.status) }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <span v-else>{{ t('no') }}</span>
+                                </td>
+                                <td v-if="section === 'clients'" style="min-width: 180px; white-space: normal">
+                                    <div v-if="person.active_visitor_services?.length" class="d-flex flex-wrap gap-1">
+                                        <span v-for="service in person.active_visitor_services" :key="service.id" class="badge bg-label-primary">
+                                            {{ service.name }}
+                                        </span>
+                                    </div>
+                                    <span v-else>-</span>
+                                </td>
+                                <td v-if="hasRole('owner')">
+                                    <span v-if="person.gyms && person.gyms.length">
+                                        {{ person.gyms.map(g => g.name).join(', ') }}
+                                    </span>
+                                    <span v-else>-</span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">

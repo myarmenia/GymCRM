@@ -114,17 +114,17 @@ const resetFilters = () => {
                 <h5 class="mb-0">{{ t('staff_reports.trainer_list') }}</h5>
             </div>
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('action.action') }}</th>
                                 <th>{{ t('auth.name') }}</th>
                                 <th>{{ t('filter.surname') }}</th>
                                 <th>{{ t('filter.phone') }}</th>
                                 <th>{{ t('staff_reports.email_address') }}</th>
                                 <th>{{ t('status.status') }}</th>
-                                <th>{{ t('action.action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -133,11 +133,6 @@ const resetFilters = () => {
                                 :key="user.id"
                             >
                                 <td>{{ user.id }}</td>
-                                <td>{{ user.name }}</td>
-                                <td>{{ user.surname }}</td>
-                                <td>{{ user.phone }}</td>
-                                <td>{{ user.email }}</td>
-                                <td>{{ user.trainer_status === 'frozen' ? t('trainer_freeze.frozen') : (user.active ? t('status.active') : t('people.inactive')) }}</td>
                                 <td>
                                     <div class="dropdown">
                                         <button
@@ -204,10 +199,15 @@ const resetFilters = () => {
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ user.name }}</td>
+                                <td>{{ user.surname }}</td>
+                                <td>{{ user.phone }}</td>
+                                <td>{{ user.email }}</td>
+                                <td>{{ user.trainer_status === 'frozen' ? t('trainer_freeze.frozen') : (user.active ? t('status.active') : t('people.inactive')) }}</td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">

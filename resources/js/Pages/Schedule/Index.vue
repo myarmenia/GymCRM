@@ -199,9 +199,15 @@ const deleteSchedule = (item) => {
                             <div class="col-8">
                                 <div class="card">
                                     <div class="card-body">
+                                        <TableScroll>
                                         <table class="table align-middle mb-0">
                                             <thead class="table-light">
                                                 <tr>
+                                                    <th
+                                                        class="py-3 text-center"
+                                                    >
+                                                        {{ t('people.action') }}
+                                                    </th>
                                                     <th class="py-3 text-start">
                                                         {{ t('membership.title') }}
                                                     </th>
@@ -215,11 +221,6 @@ const deleteSchedule = (item) => {
                                                     >
                                                         {{ t('operations.days') }}
                                                     </th>
-                                                    <th
-                                                        class="py-3 text-center"
-                                                    >
-                                                        {{ t('people.action') }}
-                                                    </th>
                                                 </tr>
                                             </thead>
 
@@ -229,6 +230,82 @@ const deleteSchedule = (item) => {
                                                     :key="item.id"
                                                     class="align-middle"
                                                 >
+                                                    <td>
+                                                        <div
+                                                            class="d-flex justify-content-center align-items-center gap-2"
+                                                        >
+                                                            <Link
+                                                                v-if="
+                                                                    isTrainer &&
+                                                                    hasScheduleCalendarRoute
+                                                                "
+                                                                class="btn btn-sm btn-outline-primary"
+                                                                :href="
+                                                                    route(
+                                                                        'schedule-calendar',
+                                                                        item.id,
+                                                                    )
+                                                                "
+                                                            >
+                                                                <i
+                                                                    class="bi bi-person-check me-1"
+                                                                ></i>
+                                                                {{ t('operations.registered_visitors') }}
+                                                            </Link>
+
+                                                            <Link
+                                                                v-if="canEdit && item.schedule_name && !item.schedule_name.is_locked"
+                                                                class="btn btn-sm btn-outline-primary"
+                                                                :href="
+                                                                    route(
+                                                                        'schedule.edit',
+                                                                        {
+                                                                            locale: currentLocale,
+                                                                            id: item
+                                                                                .schedule_name
+                                                                                .id,
+                                                                        },
+                                                                    )
+                                                                "
+                                                            >
+                                                                <i
+                                                                    class="icon-base ti tabler-pencil me-1"
+                                                                ></i>
+                                                            </Link>
+
+                                                            <button
+                                                                v-if="canEdit && item.schedule_name?.is_locked"
+                                                                type="button"
+                                                                class="btn btn-sm btn-outline-secondary"
+                                                                :title="
+                                                                    item
+                                                                        .schedule_name
+                                                                        ?.lock_reason
+                                                                "
+                                                                disabled
+                                                            >
+                                                                <i
+                                                                    class="icon-base ti tabler-lock me-1"
+                                                                ></i>
+                                                            </button>
+
+                                                            <button
+                                                                v-if="canEdit && item.schedule_name && !item.schedule_name.is_locked"
+                                                                type="button"
+                                                                class="btn btn-sm btn-outline-danger"
+                                                                @click="
+                                                                    deleteSchedule(
+                                                                        item,
+                                                                    )
+                                                                "
+                                                            >
+                                                                <i
+                                                                    class="icon-base ti tabler-trash me-1"
+                                                                ></i>
+                                                            </button>
+                                                        </div>
+                                                    </td>
+
                                                     <td class="text-start">
                                                         <div
                                                             class="d-flex align-items-center gap-2"
@@ -337,82 +414,6 @@ const deleteSchedule = (item) => {
                                                             </span>
                                                         </p>
                                                     </td>
-
-                                                    <td>
-                                                        <div
-                                                            class="d-flex justify-content-center align-items-center gap-2"
-                                                        >
-                                                            <Link
-                                                                v-if="
-                                                                    isTrainer &&
-                                                                    hasScheduleCalendarRoute
-                                                                "
-                                                                class="btn btn-sm btn-outline-primary"
-                                                                :href="
-                                                                    route(
-                                                                        'schedule-calendar',
-                                                                        item.id,
-                                                                    )
-                                                                "
-                                                            >
-                                                                <i
-                                                                    class="bi bi-person-check me-1"
-                                                                ></i>
-                                                                {{ t('operations.registered_visitors') }}
-                                                            </Link>
-
-                                                            <Link
-                                                                v-if="canEdit && item.schedule_name && !item.schedule_name.is_locked"
-                                                                class="btn btn-sm btn-outline-primary"
-                                                                :href="
-                                                                    route(
-                                                                        'schedule.edit',
-                                                                        {
-                                                                            locale: currentLocale,
-                                                                            id: item
-                                                                                .schedule_name
-                                                                                .id,
-                                                                        },
-                                                                    )
-                                                                "
-                                                            >
-                                                                <i
-                                                                    class="icon-base ti tabler-pencil me-1"
-                                                                ></i>
-                                                            </Link>
-
-                                                            <button
-                                                                v-if="canEdit && item.schedule_name?.is_locked"
-                                                                type="button"
-                                                                class="btn btn-sm btn-outline-secondary"
-                                                                :title="
-                                                                    item
-                                                                        .schedule_name
-                                                                        ?.lock_reason
-                                                                "
-                                                                disabled
-                                                            >
-                                                                <i
-                                                                    class="icon-base ti tabler-lock me-1"
-                                                                ></i>
-                                                            </button>
-
-                                                            <button
-                                                                v-if="canEdit && item.schedule_name && !item.schedule_name.is_locked"
-                                                                type="button"
-                                                                class="btn btn-sm btn-outline-danger"
-                                                                @click="
-                                                                    deleteSchedule(
-                                                                        item,
-                                                                    )
-                                                                "
-                                                            >
-                                                                <i
-                                                                    class="icon-base ti tabler-trash me-1"
-                                                                ></i>
-                                                            </button>
-                                                        </div>
-                                                    </td>
                                                 </tr>
 
                                                 <tr v-if="!visibleData.length">
@@ -428,6 +429,7 @@ const deleteSchedule = (item) => {
                                                 </tr>
                                             </tbody>
                                         </table>
+                                        </TableScroll>
                                     </div>
                                 </div>
                             </div>

@@ -93,7 +93,7 @@ const resetSearch = () => {
                     </div>
                 </div>
 
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
@@ -159,7 +159,7 @@ const resetSearch = () => {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
                 <Pagination :paginator="consumptions" list="consumptions" />
             </div>
         </div>

@@ -220,9 +220,9 @@ const submit = () => {
                         <h5 class="mb-0">{{ t('people.guests') }}</h5>
                     </div>
                     <div class="card-body">
-                        <div
+                        <TableScroll
                             v-if="guests.data.length"
-                            class="table-responsive text-nowrap"
+                            class="text-nowrap"
                         >
                             <table class="table table-bordered">
                                 <thead>
@@ -245,7 +245,7 @@ const submit = () => {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
                         <div
                             v-else
                             class="text-muted"

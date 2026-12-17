@@ -93,15 +93,15 @@ watch(() => props.categories.data, rows => { categories.value = [...rows] })
             </div>
 
             <div class="card border-0 shadow-sm">
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table align-middle mb-0">
                         <thead class="table-light">
                             <tr>
+                                <th class="text-end">{{ t('people.action') }}</th>
                                 <th width="60"></th>
                                 <th>{{ t('people.category') }}</th>
-                                <th>{{ t('inventory.subcategory') }}</th>
                                 <!-- <th>Status</th> -->
-                                <th class="text-end">{{ t('people.action') }}</th>
+                                <th>{{ t('inventory.subcategory') }}</th>
                             </tr>
                         </thead>
 
@@ -115,45 +115,6 @@ watch(() => props.categories.data, rows => { categories.value = [...rows] })
                                     style="cursor: pointer"
                                     @click="toggleCategory(category.id)"
                                 >
-                                    <td>
-                                        <button class="btn btn-sm btn-icon">
-                                            <i
-                                                class="icon-base ti tabler-chevron-down transition-icon"
-                                                :class="{
-                                                    rotated:
-                                                        openedCategory ===
-                                                        category.id,
-                                                }"
-                                            ></i>
-                                        </button>
-                                    </td>
-
-                                    <td>
-                                        <div
-                                            class="d-flex align-items-center gap-3"
-                                        >
-                                            <div>
-                                                <h6 class="mb-0 fw-semibold">
-                                                    {{ category.name }}
-                                                </h6>
-                                            </div>
-                                        </div>
-                                    </td>
-
-                                    <td>
-                                        <span class="badge bg-label-primary">
-                                            {{ t('inventory.available_units', {
-                                                count: category.subcategories?.length ?? 0,
-                                            }) }}
-                                        </span>
-                                    </td>
-
-                                    <!-- <td>
-                                        <span class="badge bg-label-success">
-                                            Active
-                                        </span>
-                                    </td> -->
-
                                     <td class="text-end">
                                         <div v-if="!isFounder" class="dropdown">
                                             <button
@@ -167,7 +128,7 @@ watch(() => props.categories.data, rows => { categories.value = [...rows] })
                                             </button>
 
                                             <div
-                                                class="dropdown-menu dropdown-menu-end"
+                                                class="dropdown-menu"
                                             >
                                                 <Link
                                                     class="product-action-item"
@@ -237,6 +198,45 @@ watch(() => props.categories.data, rows => { categories.value = [...rows] })
                                                 </Link> -->
                                             </div>
                                         </div>
+                                    </td>
+
+                                    <td>
+                                        <button class="btn btn-sm btn-icon">
+                                            <i
+                                                class="icon-base ti tabler-chevron-down transition-icon"
+                                                :class="{
+                                                    rotated:
+                                                        openedCategory ===
+                                                        category.id,
+                                                }"
+                                            ></i>
+                                        </button>
+                                    </td>
+
+                                    <td>
+                                        <div
+                                            class="d-flex align-items-center gap-3"
+                                        >
+                                            <div>
+                                                <h6 class="mb-0 fw-semibold">
+                                                    {{ category.name }}
+                                                </h6>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <!-- <td>
+                                        <span class="badge bg-label-success">
+                                            Active
+                                        </span>
+                                    </td> -->
+
+                                    <td>
+                                        <span class="badge bg-label-primary">
+                                            {{ t('inventory.available_units', {
+                                                count: category.subcategories?.length ?? 0,
+                                            }) }}
+                                        </span>
                                     </td>
                                 </tr>
 
@@ -339,7 +339,7 @@ watch(() => props.categories.data, rows => { categories.value = [...rows] })
                             </template>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
                     <div class="card-footer">
                         <Pagination :paginator="props.categories" list="categories" />
                     </div>

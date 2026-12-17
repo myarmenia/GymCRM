@@ -732,9 +732,8 @@ const secondaryInfoItems = computed(() => [
                                                 {{ t('freeze_membership') }}
                                             </Link>
                                         </div>
-                                        <div
+                                        <TableScroll
                                             v-if="membership.freezes?.length"
-                                            class="table-responsive"
                                         >
                                             <table class="table table-sm table-bordered mb-0">
                                                 <thead>
@@ -755,7 +754,7 @@ const secondaryInfoItems = computed(() => [
                                                     </tr>
                                                 </tbody>
                                             </table>
-                                        </div>
+                                        </TableScroll>
                                         <div
                                             v-else
                                             class="empty-state"
@@ -781,9 +780,8 @@ const secondaryInfoItems = computed(() => [
                                                 {{ t('add_guest') }}
                                             </Link>
                                         </div>
-                                        <div
+                                        <TableScroll
                                             v-if="membership.guests?.length"
-                                            class="table-responsive"
                                         >
                                             <table class="table table-sm table-bordered mb-0">
                                                 <thead>
@@ -804,7 +802,7 @@ const secondaryInfoItems = computed(() => [
                                                     </tr>
                                                 </tbody>
                                             </table>
-                                        </div>
+                                        </TableScroll>
                                         <div
                                             v-else
                                             class="empty-state"
@@ -859,7 +857,7 @@ const secondaryInfoItems = computed(() => [
                         </div>
                     </div>
 
-                    <div class="table-responsive">
+                    <TableScroll>
                         <table class="table table-bordered align-middle">
                             <thead>
                                 <tr>
@@ -898,12 +896,12 @@ const secondaryInfoItems = computed(() => [
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                     <Pagination :paginator="paymentHistory" list="paymentHistory" />
                 </div>
 
                 <div v-else>
-                    <div v-if="serviceHistory.data.length" class="table-responsive">
+                    <TableScroll v-if="serviceHistory.data.length">
                         <table class="table table-bordered align-middle mb-0">
                             <thead>
                                 <tr>
@@ -930,7 +928,7 @@ const secondaryInfoItems = computed(() => [
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                     <div v-else class="empty-state py-5">{{ serviceT('no_sales') }}</div>
                     <Pagination :paginator="serviceHistory" list="serviceHistory" />
                 </div>

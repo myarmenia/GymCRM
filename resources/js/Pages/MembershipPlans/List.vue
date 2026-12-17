@@ -70,62 +70,23 @@ watch(() => props.membershipPlans.data, rows => { membershipPlansList.value = [.
                 </Link>
             </div>
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('actions') }}</th>
                                 <th>{{ t('name') }}</th>
                                 <th>{{ t('category') }}</th>
                                 <th>{{ t('cost') }}</th>
                                 <th>{{ t('duration') }}</th>
                                 <th>{{ t('linked_to_client') }}</th>
                                 <th>{{ t('status') }}</th>
-                                <th>{{ t('actions') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="membershipPlan in membershipPlansList" :key="membershipPlan.id">
                                 <td>{{ membershipPlan.id }}</td>
-                                <td>{{ membershipPlan.name }}</td>
-                                <td>{{ membershipPlan.membership_category?.name }}</td>
-                                <td>{{ membershipPlan.price }}</td>
-                                <td>{{ membershipPlan.duration_value }} {{ findingDurationType(membershipPlan.duration_type) }}</td>
-                                <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="
-                                            membershipPlan.is_locked
-                                                ? 'bg-label-success'
-                                                : 'bg-label-danger'
-                                        "
-                                    >
-                                        {{
-                                            membershipPlan.is_locked
-                                                ? t('yes')
-                                                : t('no')
-                                        }}
-                                    </span>
-                                </td>
-
-                                <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="
-                                            membershipPlan.active
-                                                ? 'bg-label-success'
-                                                : 'bg-label-danger'
-                                        "
-                                    >
-                                        {{
-                                            membershipPlan.active
-                                                ? useTrans("app.status.active")
-                                                : useTrans(
-                                                      "app.status.inactive",
-                                                  )
-                                        }}
-                                    </span>
-                                </td>
                                 <td>
                                     <div v-if="!isFounder" class="dropdown">
                                         <button
@@ -194,10 +155,49 @@ watch(() => props.membershipPlans.data, rows => { membershipPlansList.value = [.
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ membershipPlan.name }}</td>
+                                <td>{{ membershipPlan.membership_category?.name }}</td>
+                                <td>{{ membershipPlan.price }}</td>
+                                <td>{{ membershipPlan.duration_value }} {{ findingDurationType(membershipPlan.duration_type) }}</td>
+
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="
+                                            membershipPlan.is_locked
+                                                ? 'bg-label-success'
+                                                : 'bg-label-danger'
+                                        "
+                                    >
+                                        {{
+                                            membershipPlan.is_locked
+                                                ? t('yes')
+                                                : t('no')
+                                        }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="
+                                            membershipPlan.active
+                                                ? 'bg-label-success'
+                                                : 'bg-label-danger'
+                                        "
+                                    >
+                                        {{
+                                            membershipPlan.active
+                                                ? useTrans("app.status.active")
+                                                : useTrans(
+                                                      "app.status.inactive",
+                                                  )
+                                        }}
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">

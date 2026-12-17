@@ -374,10 +374,11 @@ const resetFilters = () => {
             </div>
 
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
+                                <th>{{ t('membership.actions') }}</th>
                                 <th class="client-column">{{ t('sales.client') }}</th>
                                 <th>{{ t('people.membership') }}</th>
                                 <th>{{ t('people.trainer') }}</th>
@@ -387,7 +388,6 @@ const resetFilters = () => {
                                 <th>{{ t('sales.hdm_receipt_status') }}</th>
                                 <th>{{ t('sales.debt') }}</th>
                                 <th>{{ t('sales.term') }}</th>
-                                <th>{{ t('membership.actions') }}</th>
                             </tr>
                         </thead>
 
@@ -396,6 +396,71 @@ const resetFilters = () => {
                                 v-for="sale in salesList"
                                 :key="sale.id"
                             >
+                                <td>
+                                    <div v-if="canManageSales && !isFounder" class="dropdown">
+                                        <button
+                                            type="button"
+                                            class="btn p-0 dropdown-toggle hide-arrow"
+                                            data-bs-toggle="dropdown"
+                                        >
+                                            <i class="icon-base ti tabler-dots-vertical"></i>
+                                        </button>
+
+                                        <div class="dropdown-menu">
+                                            <Link
+                                                class="dropdown-item waves-effect"
+                                                :href="route('sale_contract.show', { locale: currentLocale, sale: sale.id })"
+                                            >
+                                                <i class="icon-base ti tabler-file-text me-1"></i>
+                                                Պայմանագիր
+                                            </Link>
+                                            <Link
+                                                v-if="canManageSales"
+                                                class="dropdown-item waves-effect"
+                                                :href="route('membership_sale.payments', { locale: currentLocale, id: sale.id })"
+                                            >
+                                                <i class="icon-base ti tabler-cash me-1"></i>
+                                                {{ t('people.payments') }}
+                                            </Link>
+
+                                            <Link
+                                                v-if="canManageSales && canChangeTrainer(sale)"
+                                                class="dropdown-item waves-effect"
+                                                :href="route('membership_sale.change_trainer', { locale: currentLocale, id: sale.id })"
+                                            >
+                                                <i class="icon-base ti tabler-user-cog me-1"></i>
+                                                {{ t('sales.change_trainer') }}
+                                            </Link>
+
+                                            <Link
+                                                v-if="canManageSales && isActiveGuestMembership(sale)"
+                                                class="dropdown-item waves-effect"
+                                                :href="route('membership_sale.guests', { locale: currentLocale, id: sale.id })"
+                                            >
+                                                <i class="icon-base ti tabler-user-plus me-1"></i>
+                                                {{ t('people.add_guest') }}
+                                            </Link>
+
+                                            <Link
+                                                v-if="canManageSales && isFreezableMembership(sale)"
+                                                class="dropdown-item waves-effect"
+                                                :href="route('membership_sale.freezes', { locale: currentLocale, id: sale.id })"
+                                            >
+                                                <i class="icon-base ti tabler-snowflake me-1"></i>
+                                                {{ t('people.freeze_membership') }}
+                                            </Link>
+
+                                            <Link
+                                                v-if="canManageSales"
+                                                class="dropdown-item waves-effect"
+                                                :href="route('membership_sale.edit', { locale: currentLocale, id: sale.id })"
+                                            >
+                                                <i class="icon-base ti tabler-pencil me-1"></i>
+                                                {{ t('membership.edit') }}
+                                            </Link>
+                                        </div>
+                                    </div>
+                                </td>
                                 <td class="client-column">{{ personName(sale) }}</td>
                                 <td>{{ planName(sale.membership_plan) }}</td>
                                 <td>{{ trainerName(sale) }}</td>
@@ -470,71 +535,6 @@ const resetFilters = () => {
                                         {{ formatDate(membershipEndDate(sale)) }}
                                     </div>
                                 </td>
-                                <td>
-                                    <div v-if="canManageSales && !isFounder" class="dropdown">
-                                        <button
-                                            type="button"
-                                            class="btn p-0 dropdown-toggle hide-arrow"
-                                            data-bs-toggle="dropdown"
-                                        >
-                                            <i class="icon-base ti tabler-dots-vertical"></i>
-                                        </button>
-
-                                        <div class="dropdown-menu">
-                                            <Link
-                                                class="dropdown-item waves-effect"
-                                                :href="route('sale_contract.show', { locale: currentLocale, sale: sale.id })"
-                                            >
-                                                <i class="icon-base ti tabler-file-text me-1"></i>
-                                                Պայմանագիր
-                                            </Link>
-                                            <Link
-                                                v-if="canManageSales"
-                                                class="dropdown-item waves-effect"
-                                                :href="route('membership_sale.payments', { locale: currentLocale, id: sale.id })"
-                                            >
-                                                <i class="icon-base ti tabler-cash me-1"></i>
-                                                {{ t('people.payments') }}
-                                            </Link>
-
-                                            <Link
-                                                v-if="canManageSales && canChangeTrainer(sale)"
-                                                class="dropdown-item waves-effect"
-                                                :href="route('membership_sale.change_trainer', { locale: currentLocale, id: sale.id })"
-                                            >
-                                                <i class="icon-base ti tabler-user-cog me-1"></i>
-                                                {{ t('sales.change_trainer') }}
-                                            </Link>
-
-                                            <Link
-                                                v-if="canManageSales && isActiveGuestMembership(sale)"
-                                                class="dropdown-item waves-effect"
-                                                :href="route('membership_sale.guests', { locale: currentLocale, id: sale.id })"
-                                            >
-                                                <i class="icon-base ti tabler-user-plus me-1"></i>
-                                                {{ t('people.add_guest') }}
-                                            </Link>
-
-                                            <Link
-                                                v-if="canManageSales && isFreezableMembership(sale)"
-                                                class="dropdown-item waves-effect"
-                                                :href="route('membership_sale.freezes', { locale: currentLocale, id: sale.id })"
-                                            >
-                                                <i class="icon-base ti tabler-snowflake me-1"></i>
-                                                {{ t('people.freeze_membership') }}
-                                            </Link>
-
-                                            <Link
-                                                v-if="canManageSales"
-                                                class="dropdown-item waves-effect"
-                                                :href="route('membership_sale.edit', { locale: currentLocale, id: sale.id })"
-                                            >
-                                                <i class="icon-base ti tabler-pencil me-1"></i>
-                                                {{ t('membership.edit') }}
-                                            </Link>
-                                        </div>
-                                    </div>
-                                </td>
                             </tr>
 
                             <tr v-if="!salesList.length">
@@ -547,7 +547,7 @@ const resetFilters = () => {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">
