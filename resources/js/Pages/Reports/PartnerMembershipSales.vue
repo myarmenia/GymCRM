@@ -8,6 +8,7 @@ import { translate } from '/resources/js/trans'
 
 const props = defineProps({ sales: Object, summary: Object, filters: Object, partners: Array, gyms: Array, invoiceForm: Object })
 const page = usePage()
+const canSaveInvoiceSettings = computed(() => page.props.sectionCapabilities?.partner_invoice_settings ?? true)
 const locale = computed(() => page.props.locale ?? 'hy')
 const t = key => translate(page.props.translations, 'app.partner_sales.' + key)
 const form = reactive({ ...props.filters })
@@ -77,7 +78,7 @@ const showInvoiceError = async (error, fallback) => {
     } catch { /* Keep the translated fallback message. */ }
 }
 const saveInvoiceSettings = async () => {
-    if (!invoicePartnerId.value || invoiceBusy.value) return
+    if (!canSaveInvoiceSettings.value || !invoicePartnerId.value || invoiceBusy.value) return
     invoiceSaving.value = true
     invoiceError.value = ''
     invoiceFieldErrors.value = {}
@@ -197,7 +198,7 @@ const moneyFields = ['total', 'transferred', 'other_paid', 'refunded', 'net_paid
                         <button type="submit" class="btn btn-outline-primary" :disabled="!invoicePartnerId || invoiceBusy">
                             {{ t(invoiceLoading ? 'invoice_loading' : 'invoice_export') }}
                         </button>
-                        <button type="button" class="btn btn-primary" :disabled="!invoicePartnerId || invoiceBusy" @click="saveInvoiceSettings">
+                        <button v-if="canSaveInvoiceSettings" type="button" class="btn btn-primary" :disabled="!invoicePartnerId || invoiceBusy" @click="saveInvoiceSettings">
                             {{ t(invoiceSaving ? 'invoice_saving_settings' : 'invoice_save_settings') }}
                         </button>
                     </div>
@@ -205,7 +206,7 @@ const moneyFields = ['total', 'transferred', 'other_paid', 'refunded', 'net_paid
                 <p v-for="warning in invoiceWarnings" :key="warning" class="text-warning mt-3 mb-0">{{ warning }}</p>
                 <p v-if="invoiceError" class="text-danger mt-3 mb-0" role="alert">{{ invoiceError }}</p>
                 <p v-if="invoiceNotice" class="text-success mt-3 mb-0" role="status">{{ invoiceNotice }}</p>
-                <p class="text-muted small mt-3 mb-0">{{ t('invoice_save_help') }}</p>
+                <p v-if="canSaveInvoiceSettings" class="text-muted small mt-3 mb-0">{{ t('invoice_save_help') }}</p>
                 <fieldset class="mt-3" :disabled="!invoicePartnerId || invoiceBusy">
                     <details v-for="group in invoiceForm?.groups ?? []" :key="group.key" :ref="element => { invoiceSectionRefs[group.key] = element }" class="border rounded p-3 mb-3" :open="group.key === 'document'">
                         <summary class="fw-semibold">{{ group.title }}</summary>

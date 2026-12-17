@@ -84,7 +84,7 @@ class SalaryAccessTest extends TestCase
         $before = $this->state();
         foreach (['en', 'ru', 'hy'] as $locale) {
             $this->actingAs($this->super)->get('/'.$locale.'/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $p) => $p
-                ->has('permissions', 61)->where('permissions', function ($rows) {
+                ->has('permissions', 70)->where('permissions', function ($rows) {
                     $rows = collect($rows)->where('module', 'salaries');
                     return $rows->pluck('key')->values()->all() === array_values(SalaryAccessService::PERMISSIONS)
                         && $rows->every(fn ($row) => $row['label'] !== $row['key']);

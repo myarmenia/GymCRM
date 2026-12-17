@@ -79,7 +79,7 @@ class FinanceAccessTest extends TestCase
         $before = $this->state();
         foreach (['hy', 'ru', 'en'] as $locale) {
             $this->actingAs($this->super)->get('/'.$locale.'/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $p) => $p
-                ->has('permissions', 61)->where('permissions', function ($items) {
+                ->has('permissions', 70)->where('permissions', function ($items) {
                     $rows = collect($items)->where('module', 'finance');
                     return $rows->pluck('key')->values()->all() === array_values(FinanceAccessService::PERMISSIONS)
                         && $rows->every(fn ($row) => $row['label'] !== $row['key']);

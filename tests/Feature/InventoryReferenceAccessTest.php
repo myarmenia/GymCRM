@@ -75,9 +75,9 @@ class InventoryReferenceAccessTest extends TestCase
         $before = $this->state();
         foreach (['hy', 'ru', 'en'] as $locale) {
             $this->actingAs($this->super)->get('/'.$locale.'/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $p) => $p
-                ->has('permissions', 61)->where('permissions', function ($items) {
+                ->has('permissions', 70)->where('permissions', function ($items) {
                     $rows = collect($items)->where('module', 'inventory');
-                    return $rows->pluck('key')->values()->all() === array_values(InventoryAccessService::PERMISSIONS)
+                    return $rows->pluck('key')->values()->all() === [...array_values(InventoryAccessService::PERMISSIONS), ...array_values(\App\Services\Access\PurchaseAccessService::PERMISSIONS)]
                         && $rows->every(fn ($row) => $row['label'] !== $row['key']);
                 })->where('inventoryCapabilities', array_fill_keys(array_keys(InventoryAccessService::PERMISSIONS), false))->etc());
         }

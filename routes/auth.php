@@ -158,7 +158,7 @@ Route::prefix('{locale}')
             });
 
             Route::prefix('reports')->name('reports.')->group(function () {
-                Route::middleware('role:owner|admin|founder|super_admin')->group(function () {
+                Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':partner_reports')->group(function () {
                     Route::get('/partner-membership-sales', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'index'])->name('partner-membership-sales');
                     Route::get('/partner-membership-sales/export', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'export'])->name('partner-membership-sales.export');
                     Route::post('/partner-membership-sales/invoice', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'invoice'])->name('partner-membership-sales.invoice');
@@ -373,7 +373,7 @@ Route::prefix('{locale}')
             });
 
             Route::prefix('visitor-services')->name('visitor-services.')
-                ->middleware('role:sales_manager|manager|super_admin')
+                ->middleware(\App\Http\Middleware\EnsureVisitorServiceEditor::class.':view')
                 ->group(function () {
                     Route::get('/expired-sessions', [VisitorServiceExpiryController::class, 'pending'])->name('expired-sessions.pending');
                     Route::post('/expired-sessions/{use}/acknowledge', [VisitorServiceExpiryController::class, 'acknowledge'])->name('expired-sessions.acknowledge');
@@ -524,7 +524,7 @@ Route::prefix('{locale}')
                 Route::put('/{id}', [TrainerController::class, 'update'])->name('update');
             });
 
-            Route::prefix('purchase')->name('purchase.')->group(function () {
+            Route::prefix('purchase')->name('purchase.')->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':purchases')->group(function () {
                 Route::get('/', [PurchaseController::class, 'index'])->name('index');
                 Route::get('/history', [PurchaseController::class, 'history'])->name('history');
                 Route::post('/sell', [PurchaseController::class, 'sell'])->name('sell');

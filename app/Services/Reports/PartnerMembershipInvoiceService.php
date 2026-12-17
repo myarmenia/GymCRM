@@ -63,8 +63,10 @@ class PartnerMembershipInvoiceService
 
     public function saveProfile(User $user, array $input): void
     {
+        $access = app(\App\Services\Access\SectionAccessService::class);
+        $user = $access->reportActor($user, 'partner_invoice_settings');
         $partner = Partner::withTrashed()
-            ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
+            ->when(! $access->isOwner($user), fn ($query) => $query->where('gym_id', $user->gym_id))
             ->findOrFail($input['partner_id']);
 
         DB::transaction(function () use ($partner, $input): void {
@@ -120,8 +122,10 @@ class PartnerMembershipInvoiceService
 
     public function form(User $user, array $filters): array
     {
+        $access = app(\App\Services\Access\SectionAccessService::class);
+        $user = $access->reportActor($user, 'partner_reports');
         $partners = Partner::withTrashed()->with('gym')
-            ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
+            ->when(! $access->isOwner($user), fn ($query) => $query->where('gym_id', $user->gym_id))
             ->orderBy('name')->get();
         $settings = SaleContractSetting::whereIn('gym_id', $partners->pluck('gym_id'))->get()->keyBy('gym_id');
         $supplierProfiles = GymInvoiceProfile::whereIn('gym_id', $partners->pluck('gym_id'))->get()->keyBy('gym_id');
@@ -185,8 +189,10 @@ class PartnerMembershipInvoiceService
 
     public function data(User $user, array $filters): array
     {
+        $access = app(\App\Services\Access\SectionAccessService::class);
+        $user = $access->reportActor($user, 'partner_reports');
         $partner = Partner::withTrashed()->with('gym')
-            ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
+            ->when(! $access->isOwner($user), fn ($query) => $query->where('gym_id', $user->gym_id))
             ->findOrFail($filters['partner_id']);
 
         // An invoice has its own recipient and period; report search/status filters do not apply.

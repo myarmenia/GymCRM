@@ -40,6 +40,7 @@ const props = defineProps({
 });
 
 const page = usePage();
+const canSell = computed(() => page.props.purchaseCapabilities?.sell ?? true);
 const currentLocale = page.props.locale ?? "en";
 
 const cloneProducts = (products = []) => {
@@ -195,7 +196,7 @@ const changeAmount = computed(() => {
 });
 
 const canFinishSale = computed(() => {
-    if (!cart.value.length || isSubmitting.value) {
+    if (!canSell.value || !cart.value.length || isSubmitting.value) {
         return false;
     }
 
@@ -367,6 +368,7 @@ const focusNextQr = (item, index) => {
 };
 
 const addToCart = (product) => {
+    if (!canSell.value) return;
     const availableQuantity = getAvailableQuantity(product);
 
     if (availableQuantity <= 0) {
@@ -525,6 +527,7 @@ const getFirstServerError = (serverErrors) => {
 };
 
 const finishSale = async () => {
+    if (!canSell.value) return;
     clearMessages();
 
     if (!cart.value.length) {
@@ -839,7 +842,7 @@ const finishSale = async () => {
                                             <button
                                                 type="button"
                                                 class="btn btn-primary w-100 mt-auto"
-                                                :disabled="isProductOutOfStock(product)"
+                                                :disabled="!canSell || isProductOutOfStock(product)"
                                                 @click="addToCart(product)"
                                             >
                                                 <i class="icon-base ti tabler-plus me-1"></i>

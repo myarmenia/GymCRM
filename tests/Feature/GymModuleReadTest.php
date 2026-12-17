@@ -18,7 +18,7 @@ class GymModuleReadTest extends TestCase
     {
         $gym = Gym::query()->create(['name' => 'SPITAK gym']);
         $states = app(GymModuleService::class)->statesForGym($gym->id);
-        $this->assertCount(15, $states);
+        $this->assertCount(20, $states);
         $this->assertNotContains(true, $states);
         $this->assertArrayNotHasKey('platform', $states);
         $this->assertDatabaseCount('gym_modules', 0);

@@ -97,7 +97,8 @@ class PersonController extends Controller
                 $people->getCollection()->each(fn ($person) => $person->setRelation('gyms', $person->gyms->where('id', $request->user()->gym_id)->values()));
             }
         }
-        if ($section === 'clients' && $people->getCollection()->isNotEmpty()) {
+        if ($section === 'clients' && $people->getCollection()->isNotEmpty()
+            && (! config('permission.teams') || app(\App\Services\Access\VisitorServiceAccessService::class)->capabilities($request->user())['view'])) {
             $now = Carbon::now('Asia/Yerevan');
             $today = $now->toDateString();
             $gymId = $request->user()->hasRole('owner') ? null : $request->user()->gym_id;

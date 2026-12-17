@@ -170,7 +170,7 @@ const membershipSelectionContext = computed(() => {
     return entryData.value?.membership_activation_context ?? null;
 });
 
-const availableServices = computed(() => entryData.value?.available_services ?? []);
+const availableServices = computed(() => (page.props.visitorServiceCapabilities?.entry ?? true) ? (entryData.value?.available_services ?? []) : []);
 const recordedService = computed(() => entryData.value?.selected_service ?? null);
 
 const isGuestSelection = computed(() => Boolean(membershipSelectionContext.value?.guest_entry));
@@ -416,7 +416,7 @@ const selectMembership = async () => {
 };
 
 const selectService = async (sale) => {
-    if (activatingMembershipId.value || enteringServiceId.value) return;
+    if (!(page.props.visitorServiceCapabilities?.entry ?? true) || activatingMembershipId.value || enteringServiceId.value) return;
     enteringServiceId.value = sale.id;
     try {
         const { data } = await axios.post(route('visitor-services.sales.entry', {

@@ -30,7 +30,7 @@ class GymRoleTemplateTest extends TestCase
     public function test_new_modules_are_not_implicitly_reviewed_or_granted(): void
     {
         $modules = config('access.modules');
-        $modules['partner_reports'] = ['label' => 'Partner reports', 'requires' => ['partners'],
+        $modules['future_partner_reports'] = ['label' => 'Partner reports', 'requires' => ['partners'],
             'assignment_scope' => 'gym', 'permissions' => ['partners.reports.view']];
         $this->assertSame(app(GymRoleTemplate::class)->snapshot(), (new GymRoleTemplate(new AccessCatalog($modules)))->snapshot());
     }

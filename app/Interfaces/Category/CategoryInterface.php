@@ -16,5 +16,5 @@ interface CategoryInterface extends BaseInterface
     public function getParentCategories(string $locale): Collection;
     public function createCategory(array $data): Model;
     public function findCategoryBy(string $column, mixed $value, array $relations = []): ?Model;
-    public function getParentCategoriesWithChildren(string $locale);
+    public function getParentCategoriesWithChildren(string $locale, ?int $gymId = null);
 }

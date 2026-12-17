@@ -39,7 +39,7 @@ const props = defineProps({
 const page = usePage();
 const currentLocale = page.props.locale ?? "en";
 const { hasRole } = useAuth();
-const isFounder = computed(() => hasRole("founder"));
+const canRefund = computed(() => page.props.purchaseCapabilities?.refund ?? !hasRole("founder"));
 
 const search = ref(props.filters?.search ?? "");
 const startDate = ref(props.filters?.start_date ?? "");
@@ -119,7 +119,7 @@ const togglePurchase = (purchaseId) => {
 };
 
 const openRefundModal = (purchase) => {
-    if (isFounder.value) return;
+    if (!canRefund.value) return;
 
     refundPurchase.value = purchase;
     refundForm.clearErrors();
@@ -158,6 +158,7 @@ const handleFiscalReturn = async (data) => {
 };
 
 const retryFiscalReturn = async (refund) => {
+    if (!canRefund.value) return;
     fiscalMessage.value = '';
     try {
         const response = await axios.post(route('purchase.refund.retry_hdm', { locale: currentLocale, refund: refund.id }));
@@ -168,7 +169,7 @@ const retryFiscalReturn = async (refund) => {
 };
 
 const submitRefund = async () => {
-    if (isFounder.value || !refundPurchase.value) return;
+    if (!canRefund.value || !refundPurchase.value) return;
     refundForm.clearErrors();
     for (const [index, item] of refundForm.items.entries()) {
         if (!getRefundItem(item.purchase_item_id)?.is_qr_type || Number(item.quantity) <= 0) continue;
@@ -474,7 +475,7 @@ const resetFilters = () => {
                                     </td>
                                     <td class="text-end text-nowrap">
                                         <button
-                                            v-if="purchase.can_refund && !isFounder"
+                                            v-if="purchase.can_refund && canRefund"
                                             type="button"
                                             class="btn btn-sm btn-outline-warning me-1"
                                             :title="t('inventory.record_refund')"
@@ -590,7 +591,7 @@ const resetFilters = () => {
                                                             <td>{{ refund.refunder ?? "-" }}</td>
                                                             <td>{{ refund.reason || refund.reference || "-" }}</td>
                                                             <td v-if="purchase.is_hdm">
-                                                                <button v-if="!isFounder && (!refund.hdm_status || refund.hdm_status === 'failed')" type="button" class="btn btn-sm btn-outline-warning" @click="retryFiscalReturn(refund)">{{ t('inventory.retry_hdm_return') }}</button>
+                                                                <button v-if="canRefund && (!refund.hdm_status || refund.hdm_status === 'failed')" type="button" class="btn btn-sm btn-outline-warning" @click="retryFiscalReturn(refund)">{{ t('inventory.retry_hdm_return') }}</button>
                                                                 <span v-else>{{ refund.hdm_status }}</span>
                                                             </td>
                                                         </tr>

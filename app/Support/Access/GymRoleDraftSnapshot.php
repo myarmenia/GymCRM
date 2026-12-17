@@ -97,6 +97,17 @@ class GymRoleDraftSnapshot
     {
         if (! is_array($modules) || ! is_array($scope)) return $this->catalog;
         $definitions = $this->catalog->modules();
+        // Inventory has two complete historical generations; neither includes sales viewing.
+        if (in_array('inventory', $modules, true) && isset($definitions['inventory'])) {
+            foreach ([['products.sales.view'], ['products.access', 'products.sales.view']] as $absent) {
+                if (array_intersect($absent, $scope) !== []) continue;
+                $previous = array_values(array_diff($definitions['inventory']['permissions'], $absent));
+                if (array_diff($previous, $scope) !== []) continue;
+                $definitions['inventory']['permissions'] = $previous;
+                unset($definitions['inventory']['editor_permissions']);
+                break;
+            }
+        }
         foreach (['members' => ['members.profile.view'],
             'memberships' => ['memberships.profile.view', 'memberships.payments.create'],
             'inventory' => ['products.access'],

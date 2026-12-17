@@ -15,6 +15,7 @@ class SectionAccessService
         'entry_reports' => 'reports.entry.access', 'discounts' => 'discounts.manage',
         'audit' => 'audit.view',
         'sales_reports' => 'reports.sales.view', 'salary_reports' => 'reports.salaries.view',
+        'partner_reports' => 'reports.partners.view', 'partner_invoice_settings' => 'reports.partners.settings.update',
         'synchronization' => 'sync.reconcile',
     ];
 
@@ -26,7 +27,9 @@ class SectionAccessService
         }
         $gym = $actor?->gym_id === null ? null : Gym::query()->find($actor->gym_id);
         $decisions = app(AccessService::class)->decisions($actor, array_values(self::PERMISSIONS), $gym);
-        return array_map(fn ($permission) => $decisions[$permission], self::PERMISSIONS);
+        $capabilities = array_map(fn ($permission) => $decisions[$permission], self::PERMISSIONS);
+        $capabilities['partner_invoice_settings'] = $capabilities['partner_reports'] && $capabilities['partner_invoice_settings'];
+        return $capabilities;
     }
 
     public function allows(string $section, ?User $actor = null, ?int $gymId = null): bool
@@ -35,6 +38,10 @@ class SectionAccessService
         $permission = self::PERMISSIONS[$section] ?? null;
         if ($permission === null) return false;
         if ($gymId === null) return $this->capabilities($actor)[$section];
+        if ($section === 'partner_invoice_settings') {
+            $decisions = app(AccessService::class)->decisions($actor, [$permission, 'reports.partners.view'], Gym::query()->find($gymId));
+            return $decisions[$permission] && $decisions['reports.partners.view'];
+        }
         return app(AccessService::class)->allows($actor, $permission, Gym::query()->find($gymId));
     }
 
@@ -46,7 +53,7 @@ class SectionAccessService
     /** Report queries must use persisted identity and gym, including direct service calls. */
     public function reportActor(User $actor, string $section): User
     {
-        abort_unless(in_array($section, ['sales_reports', 'salary_reports'], true), 403);
+        abort_unless(in_array($section, ['sales_reports', 'salary_reports', 'partner_reports', 'partner_invoice_settings'], true), 403);
         if (! config('permission.teams')) return $actor;
 
         return app(GymPermissionContext::class)->forUser($actor, function (User $current) use ($section): User {

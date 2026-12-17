@@ -254,12 +254,12 @@ class AccessServiceTest extends TestCase
         $gym = Gym::query()->create(['name' => 'Gym']);
         $user = $this->staff($gym);
         $this->grant($user, 'partners.reports.view');
-        $this->module($gym, 'partner_reports', true);
+        $this->module($gym, 'future_partner_reports', true);
         $finance = $this->module($gym, 'finance', false);
         $this->assertFalse(app(AccessService::class)->allows($user, 'partners.reports.view', $gym));
 
         $definitions = config('access.modules');
-        $definitions['partner_reports'] = ['label' => 'Partner reports', 'assignment_scope' => 'gym',
+        $definitions['future_partner_reports'] = ['label' => 'Partner reports', 'assignment_scope' => 'gym',
             'requires' => ['partners'], 'permissions' => ['partners.reports.view']];
         $this->app->instance(AccessCatalog::class, new AccessCatalog($definitions));
         $service = app(AccessService::class);

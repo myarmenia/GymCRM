@@ -9,7 +9,7 @@ const page = usePage();
 const locale = computed(() => page.props.locale ?? page.props.lang ?? 'hy');
 const t = key => useTrans('app.visitor_services.' + key);
 const { hasAnyRole } = useAuth();
-const canEditCatalog = computed(() => hasAnyRole(['super_admin', 'sales_manager']));
+const canEditCatalog = computed(() => page.props.visitorServiceCapabilities?.manage ?? hasAnyRole(['super_admin', 'sales_manager']));
 </script>
 
 <template>

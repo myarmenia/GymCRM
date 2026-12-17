@@ -20,7 +20,7 @@ use LogicException;
 /** Legacy saves remain inactive; reviewed scoped saves publish in the same transaction. */
 class GymRoleDraftService
 {
-    public const EDITOR_MODULES = ['staff', 'partners', 'members', 'memberships', 'trainers', 'schedules', 'entry_reports', 'contact_notes', 'trainer_occupancy', 'discounts', 'entry_control', 'audit', 'inventory', 'finance', 'salaries', 'sales_reports', 'salary_reports', 'synchronization'];
+    public const EDITOR_MODULES = ['staff', 'partners', 'members', 'memberships', 'visitor_services', 'trainers', 'schedules', 'entry_reports', 'contact_notes', 'trainer_occupancy', 'discounts', 'entry_control', 'audit', 'inventory', 'finance', 'salaries', 'sales_reports', 'salary_reports', 'partner_reports', 'synchronization'];
 
     public function __construct(
         private readonly GymRoleTemplate $template,

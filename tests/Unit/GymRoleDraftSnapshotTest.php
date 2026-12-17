@@ -114,6 +114,33 @@ class GymRoleDraftSnapshotTest extends TestCase
         $this->assertSame($service->fingerprint($snapshot), $service->fingerprint($service->decode((object) $service->payload($snapshot))));
     }
 
+    public function test_inventory_snapshots_before_sales_view_keep_grants_history_and_fingerprint(): void
+    {
+        foreach ([['products.sales.view'], ['products.access', 'products.sales.view']] as $absent) {
+            $definitions = config('access.modules');
+            $definitions['inventory']['permissions'] = array_values(array_diff($definitions['inventory']['permissions'], $absent));
+            unset($definitions['inventory']['editor_permissions']);
+            $oldReader = new GymRoleDraftSnapshot(new \App\Support\Access\AccessCatalog($definitions));
+            $row = $this->row(); $row['modules'][] = 'inventory';
+            $row['permission_scope'] = [...$row['permission_scope'], ...$definitions['inventory']['permissions']];
+            $row['roles']['admin']['permissions'] = ['products.sell', 'products.refund'];
+            $old = $oldReader->decode((object) $row); $payload = $oldReader->payload($old);
+            $reader = app(GymRoleDraftSnapshot::class); $current = $reader->decode((object) $payload);
+            $this->assertSame($old, $current);
+            $this->assertSame($oldReader->fingerprint($old), $reader->fingerprint($current));
+            $this->assertNotContains('products.sales.view', $current['permission_scope']);
+            $this->assertSame(['products.refund', 'products.sell'], $current['roles']['admin']['permissions']);
+        }
+    }
+
+    public function test_pre_sales_inventory_snapshot_with_missing_base_permission_is_still_rejected(): void
+    {
+        $row = $this->row(); $row['modules'][] = 'inventory';
+        $row['permission_scope'] = [...$row['permission_scope'], ...array_diff(config('access.modules.inventory.permissions'), ['products.sales.view', 'stock.adjust'])];
+        $this->expectException(InvalidArgumentException::class);
+        app(GymRoleDraftSnapshot::class)->decode((object) $row);
+    }
+
     private function row(): array
     {
         $template = app(GymRoleTemplate::class)->snapshot();

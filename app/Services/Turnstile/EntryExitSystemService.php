@@ -491,6 +491,10 @@ class EntryExitSystemService
         $serviceOnly = $ownerType === 'person' && $action === 'entry'
             && $owner->type !== 'guest'
             && ! $this->hasActiveSubscription($owner, (int) $clientId, $detectedAt);
+        $canRecordService = ! config('permission.teams')
+            || app(\App\Services\Access\VisitorServiceAccessService::class)->capabilities($operator)['entry'];
+        if ($serviceOnly) abort_unless($canRecordService, 403);
+
         if ($serviceOnly
             && app(VisitorServiceAccess::class)->activeUse($owner, (int) $clientId, $detectedAt)
             && ! app(VisitorServiceAccess::class)->availableSale($owner, (int) $clientId, $detectedAt)) {
@@ -499,14 +503,14 @@ class EntryExitSystemService
                 'message' => 'Service session is already active.',
             ]);
         }
-        if ($ownerType === 'person' && $action === 'entry' && $owner->type !== 'guest'
+        if ($canRecordService && $ownerType === 'person' && $action === 'entry' && $owner->type !== 'guest'
             && ($availableServices = app(VisitorServiceAccess::class)->selectableSales($owner, (int) $clientId, $detectedAt))
                 ->isNotEmpty()
             && (! $serviceOnly || $availableServices->count() > 1)) {
             return $this->pendingServiceChoiceResponse($owner, (int) $clientId, $entryCode, $detectedAt, [
                 'scan_type' => 'rfId',
                 'manual_scan' => true,
-            ]);
+            ], $canRecordService);
         }
 
         if ($ownerType === 'person' && $action === 'entry' && $owner->type !== 'guest'
@@ -515,7 +519,7 @@ class EntryExitSystemService
             return $this->pendingServiceChoiceResponse($owner, (int) $clientId, $entryCode, $detectedAt, [
                 'scan_type' => 'rfId',
                 'manual_scan' => true,
-            ]);
+            ], $canRecordService);
         }
 
         if (! $serviceOnly && $this->isDuplicatePersonEntryOnDetectedDate($owner, $action, $detectedAt)) {
@@ -835,6 +839,7 @@ class EntryExitSystemService
         ?string $entryCode,
         Carbon $detectedAt,
         array $details,
+        bool $includeServices = true,
     ): object {
         $payload = $this->makeSocketPayload(array_merge([
             'status' => 'success',
@@ -844,7 +849,7 @@ class EntryExitSystemService
             'message' => 'Select a membership or service for this entry.',
             'person' => $this->personPayload($person),
             'membership_activation_context' => $this->membershipSelectionContext($person, $clientId, $detectedAt),
-            'available_services' => app(VisitorServiceAccess::class)->selectableSales($person, $clientId, $detectedAt)->all(),
+            'available_services' => $includeServices ? app(VisitorServiceAccess::class)->selectableSales($person, $clientId, $detectedAt)->all() : [],
             'pending_attendance_selection' => true,
             'entry_code' => $entryCode,
             'client_id' => $clientId,

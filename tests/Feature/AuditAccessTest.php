@@ -72,7 +72,7 @@ class AuditAccessTest extends TestCase
         $before = $this->state();
         foreach (['hy', 'ru', 'en'] as $locale) {
             $this->actingAs($this->super)->get('/'.$locale.'/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $p) => $p
-                ->has('permissions', 61)->where('permissions', function ($items) {
+                ->has('permissions', 70)->where('permissions', function ($items) {
                     $audit = collect($items)->where('module', 'audit')->values();
                     return $audit->count() === 1 && $audit[0]['key'] === 'audit.view' && $audit[0]['label'] !== 'audit.view';
                 })->where('moduleAvailability.audit.enabled', true)->where('sectionCapabilities.audit', false)->etc());

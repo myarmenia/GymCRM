@@ -85,7 +85,7 @@ class ReportAccessTest extends TestCase
         $before = $this->state();
         foreach (['en', 'hy', 'ru'] as $locale) {
             $this->actingAs($this->super)->get('/'.$locale.'/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $p) => $p
-                ->has('permissions', 61)->where('permissions', function ($rows) {
+                ->has('permissions', 70)->where('permissions', function ($rows) {
                     foreach (['sales_reports' => 'reports.sales.view', 'salary_reports' => 'reports.salaries.view'] as $module => $key) {
                         $items = collect($rows)->where('module', $module);
                         if ($items->count() !== 1 || $items->first()['key'] !== $key || $items->first()['label'] === $key) return false;

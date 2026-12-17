@@ -23,15 +23,15 @@ class AccessCatalogTest extends TestCase
         $this->assertSame('platform', $catalog->module('platform')['assignment_scope']);
     }
 
-    public function test_new_partner_reports_can_be_added_without_replacing_existing_module_definitions(): void
+    public function test_new_future_partner_reports_can_be_added_without_replacing_existing_module_definitions(): void
     {
         $modules = $this->definitions();
         $existing = new AccessCatalog($modules);
-        $modules['partner_reports'] = $this->definition('partners.reports.view', ['partners']);
+        $modules['future_partner_reports'] = $this->definition('partners.reports.view', ['partners']);
         $extended = new AccessCatalog($modules);
 
-        $this->assertSame(['partners'], $extended->dependenciesFor('partner_reports'));
-        $this->assertSame('partner_reports', $extended->moduleForPermission('partners.reports.view'));
+        $this->assertSame(['partners'], $extended->dependenciesFor('future_partner_reports'));
+        $this->assertSame('future_partner_reports', $extended->moduleForPermission('partners.reports.view'));
         $this->assertSame($existing->module('partners'), $extended->module('partners'));
         $this->assertSame($existing->module('inventory'), $extended->module('inventory'));
         $this->assertSame([...$existing->permissions(), 'partners.reports.view'], $extended->permissions());

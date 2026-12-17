@@ -39,6 +39,7 @@ class PurchaseService
 
     public function getIndexData(Request $request, string $locale, int $gymId): array
     {
+        app(\App\Services\Access\PurchaseAccessService::class)->authorizeGym('sell', $gymId);
         $search = $request->get('search');
         $categoryId = $request->get('category_id');
         $subCategoryId = $request->get('sub_category_id');
@@ -61,8 +62,13 @@ class PurchaseService
             perPage: 10
         );
 
+        if (config('permission.teams')) $products->getCollection()->each(fn ($product) =>
+            app(\App\Services\Access\InventoryAccessService::class)->scopedProduct($product));
+
         $products->getCollection()->transform(function ($product) use ($cashierWarehouse) {
-            $product->quantity = $this->warehouseStockRepository->sumQuantityByProductAndWarehouse(
+            $product->quantity = config('permission.teams')
+                ? $product->warehouseStocks->where('warehouse_id', $cashierWarehouse->id)->sum('quantity')
+                : $this->warehouseStockRepository->sumQuantityByProductAndWarehouse(
                 productId: $product->id,
                 warehouseId: $cashierWarehouse->id
             );
@@ -74,7 +80,9 @@ class PurchaseService
             return $product;
         });
 
-        $categories = $this->categoryRepository->getParentCategoriesWithChildren($locale);
+        $categories = config('permission.teams')
+            ? $this->categoryRepository->getParentCategoriesWithChildren($locale, $gymId)
+            : $this->categoryRepository->getParentCategoriesWithChildren($locale);
 
         $peoples = $this->personRepository->getPeopleByGymId($gymId);
         $paymentMethods = $this->availablePaymentMethods();
@@ -99,6 +107,8 @@ class PurchaseService
         int $gymId,
         array $filters = []
     ): array {
+        app(\App\Services\Access\PurchaseAccessService::class)->authorizeGym('view', $gymId);
+        $canRefund = ! config('permission.teams') || app(\App\Services\Access\PurchaseAccessService::class)->capabilities(auth()->user())['refund'];
         $purchases = $this->purchaseRepository->paginateHistory(
             gymId: $gymId,
             locale: $locale,
@@ -113,7 +123,7 @@ class PurchaseService
             perPage: 10
         );
 
-        $purchases->getCollection()->transform(function ($purchase) {
+        $purchases->getCollection()->transform(function ($purchase) use ($canRefund) {
             return [
                 'id' => $purchase->id,
                 'token' => $purchase->token,
@@ -147,7 +157,7 @@ class PurchaseService
                 'sync_origin' => $purchase->sync_origin,
                 'refunded_amount' => round((float) $purchase->refunds->sum('amount'), 2),
                 'refundable_amount' => max(round((float) $purchase->total - (float) $purchase->refunds->sum('amount'), 2), 0),
-                'can_refund' => $purchase->sync_origin === null
+                'can_refund' => $canRefund && $purchase->sync_origin === null
                     && $purchase->status === 'completed'
                     && $purchase->items->contains(fn ($item) => (int) $item->quantity > (int) $item->refundItems->sum('quantity')),
 
@@ -233,6 +243,13 @@ class PurchaseService
 
     public function sell(array $validated, int $gymId, int $userId): \App\Models\Purchase
     {
+        app(\App\Services\Access\PurchaseAccessService::class)->authorizeGym('sell', $gymId, $userId);
+        if (config('permission.teams') && ! empty($validated['person_id'])) {
+            if (! \App\Models\Person::whereKey($validated['person_id'])
+                ->whereHas('gyms', fn ($query) => $query->where('gyms.id', $gymId))->exists()) {
+                throw ValidationException::withMessages(['person_id' => __('validation.exists', ['attribute' => 'person_id'])]);
+            }
+        }
         $cashierWarehouse = $this->warehouseRepository->getCashierWarehouseByGymId($gymId);
 
         if (! $cashierWarehouse) {
@@ -299,7 +316,7 @@ class PurchaseService
                     warehouseId: $cashierWarehouse->id
                 );
 
-                if (! $warehouseStock) {
+                if (! $warehouseStock || (config('permission.teams') && (int) $warehouseStock->gym_id !== $gymId)) {
                     throw ValidationException::withMessages([
                         'quantity' => __('backend_messages.this_product_not_available_cash_register_warehouse'),
                     ]);
@@ -415,6 +432,8 @@ class PurchaseService
 
     public function refund(Purchase $purchase, array $validated, int $gymId, int $userId): PurchaseRefund
     {
+        app(\App\Services\Access\PurchaseAccessService::class)->authorizeGym('refund', $gymId, $userId);
+        if (config('permission.teams')) $purchase = Purchase::where('gym_id', $gymId)->findOrFail($purchase->id);
         return DB::transaction(function () use ($purchase, $validated, $gymId, $userId): PurchaseRefund {
             $purchase = Purchase::query()
                 ->whereKey($purchase->id)
@@ -439,6 +458,8 @@ class PurchaseService
             if ($purchase->warehouse_id === null) {
                 throw ValidationException::withMessages(['refund' => __('backend_messages.sales_warehouse_not_set')]);
             }
+
+            if (config('permission.teams')) abort_unless(\App\Models\Warehouse::whereKey($purchase->warehouse_id)->where('gym_id', $gymId)->exists(), 422);
 
             $paymentMethod = PaymentMethod::query()
                 ->with('cardTypes')
@@ -471,6 +492,8 @@ class PurchaseService
                 if ($purchaseItem === null) {
                     throw ValidationException::withMessages(['items' => __('backend_messages.returned_product_does_not_belong_this_sale')]);
                 }
+
+                if (config('permission.teams')) abort_unless(InventoryProduct::whereKey($purchaseItem->product_id)->where('gym_id', $gymId)->exists(), 422);
 
                 $quantity = (int) $input['quantity'];
                 $alreadyRefundedQuantity = (int) $purchaseItem->refundItems->sum('quantity');
@@ -532,7 +555,7 @@ class PurchaseService
                     productId: $purchaseItem->product_id,
                     warehouseId: $purchase->warehouse_id,
                 );
-                if ($stock === null) {
+                if ($stock === null || (config('permission.teams') && (int) $stock->gym_id !== $gymId)) {
                     throw ValidationException::withMessages(['refund' => __('backend_messages.no_inventory_balance_found_refund')]);
                 }
 

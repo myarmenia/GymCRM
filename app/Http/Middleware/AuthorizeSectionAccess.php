@@ -11,7 +11,15 @@ class AuthorizeSectionAccess
 {
     public function handle(Request $request, Closure $next, string $section): mixed
     {
-        if (! config('permission.teams')) return $next($request);
+        if (! config('permission.teams')) {
+            if ($section === 'partner_reports') abort_unless($request->user()?->hasAnyRole(['owner', 'admin', 'founder', 'super_admin']), 403);
+            return $next($request);
+        }
+        if ($section === 'purchases') {
+            $access = app(\App\Services\Access\PurchaseAccessService::class);
+            $access->gymId($request->user(), $access->action($request->route()->getActionMethod()));
+            return $next($request);
+        }
         if ($section === 'salaries' || ($section === 'trainers' && $request->routeIs('trainer.my-salaries', 'trainer.salary', 'trainer.salary.status', 'trainer.salary.transfer'))) {
             $salary = app(\App\Services\Access\SalaryAccessService::class);
             $action = match ($request->route()->getActionMethod()) {
@@ -56,6 +64,10 @@ class AuthorizeSectionAccess
             return $next($request);
         }
         $access = app(SectionAccessService::class);
+        if ($section === 'partner_reports' && $request->route()->getActionMethod() === 'saveInvoiceSettings') {
+            $access->reportActor($request->user(), 'partner_invoice_settings');
+            return $next($request);
+        }
         if ($section === 'schedules' && $request->routeIs('schedule.trainer_occupancy')) $section = 'trainer_occupancy';
         $access->authorize($section);
         if ($section === 'schedules') {

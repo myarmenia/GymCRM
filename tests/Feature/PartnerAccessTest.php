@@ -74,7 +74,7 @@ class PartnerAccessTest extends TestCase
     {
         $before = $this->definitions();
         $this->actingAs($this->super)->get('/en/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $p) => $p
-            ->has('permissions', 61)->where('permissions', fn ($permissions) => collect($permissions)->contains('key', 'partners.view'))->etc());
+            ->has('permissions', 70)->where('permissions', fn ($permissions) => collect($permissions)->contains('key', 'partners.view'))->etc());
         $this->assertSame($before, $this->definitions());
         $this->assertNotContains('partners', json_decode(DB::table('gym_role_drafts')->where('gym_id', $this->gym->id)->value('modules'), true));
     }

@@ -366,7 +366,11 @@ class MemberAccessTest extends TestCase
                 'name' => 'Service '.$gym->id, 'price' => 1000, 'payment_method' => 'cash',
                 'starts_on' => today()->subDay(), 'ends_on' => today()->addDay(), 'status' => 'active']);
         }
+        GymModule::query()->create(['gym_id' => $this->gym->id, 'module_key' => 'visitor_services', 'enabled' => true]);
         $this->grant(['members.view']);
+        $this->get('/en/person/list')->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->missing('people.data.0.active_visitor_services')->etc());
+        $this->grant(['members.view', 'visitor_services.view']);
         $this->get('/en/person/list?gym_id='.$this->other->id)->assertOk()->assertInertia(fn (Assert $p) => $p
             ->has('people.data', 1)->has('people.data.0.active_visitor_services', 1)
             ->where('people.data.0.active_visitor_services.0.name', 'Service '.$this->gym->id)

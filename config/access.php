@@ -22,6 +22,12 @@ return [
             'requires' => ['members'],
             'permissions' => ['memberships.view', 'memberships.profile.view', 'memberships.sell', 'memberships.payments.create', 'memberships.update', 'memberships.delete', 'memberships.freeze', 'memberships.cancel', 'memberships.refund', 'membership_plans.manage', 'membership_categories.manage', 'discounts.apply'],
         ],
+        'visitor_services' => [
+            'label' => 'Visitor services',
+            'assignment_scope' => 'gym',
+            'requires' => ['members'],
+            'permissions' => ['visitor_services.view', 'visitor_services.manage', 'visitor_services.sell', 'visitor_services.cancel'],
+        ],
         'trainers' => [
             'label' => 'Trainers',
             'assignment_scope' => 'gym',
@@ -48,8 +54,8 @@ return [
             'label' => 'Inventory',
             'assignment_scope' => 'gym',
             'requires' => [],
-            'permissions' => ['products.view', 'products.create', 'products.update', 'products.delete', 'warehouses.manage', 'inventory_categories.manage', 'products.access', 'stock.view', 'stock.adjust', 'products.sell', 'products.refund'],
-            'editor_permissions' => ['warehouses.manage', 'inventory_categories.manage', 'products.access', 'stock.adjust'],
+            'permissions' => ['products.view', 'products.create', 'products.update', 'products.delete', 'warehouses.manage', 'inventory_categories.manage', 'products.access', 'stock.view', 'stock.adjust', 'products.sales.view', 'products.sell', 'products.refund'],
+            'editor_permissions' => ['warehouses.manage', 'inventory_categories.manage', 'products.access', 'stock.adjust', 'products.sales.view', 'products.sell', 'products.refund'],
         ],
         'partners' => [
             'label' => 'Partners',
@@ -90,6 +96,12 @@ return [
             'requires' => ['salaries'],
             'permissions' => ['reports.salaries.view', 'reports.salaries.export'],
             'editor_permissions' => ['reports.salaries.view'],
+        ],
+        'partner_reports' => [
+            'label' => 'Partner reports',
+            'assignment_scope' => 'gym',
+            'requires' => ['partners', 'memberships'],
+            'permissions' => ['reports.partners.view', 'reports.partners.settings.update'],
         ],
         'audit' => [
             'label' => 'Activity logs',

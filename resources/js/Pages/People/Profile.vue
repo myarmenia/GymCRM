@@ -11,6 +11,7 @@ import { formatDateTimeInYerevan, todayInYerevan } from '@/utils/yerevanDate'
 const page = usePage()
 const membershipCan = useMembershipAccess()
 const t = (key, replacements = {}) => translate(page.props.translations, `app.people.${key}`, replacements)
+const canViewServices = computed(() => page.props.visitorServiceCapabilities?.view ?? true)
 const serviceT = key => translate(page.props.translations, `app.visitor_services.${key}`)
 const serviceUsageLabel = sale => {
     if (sale.pricing_type === 'minute' || (sale.pricing_type == null && sale.duration_minutes != null && sale.visits_limit == null)) {
@@ -531,7 +532,7 @@ const secondaryInfoItems = computed(() => [
                             {{ t('financial') }}
                         </button>
                     </li>
-                    <li class="nav-item">
+                    <li v-if="canViewServices" class="nav-item">
                         <button
                             type="button"
                             class="nav-link"
@@ -891,7 +892,7 @@ const secondaryInfoItems = computed(() => [
                     </div>
                 </div>
 
-                <div v-else>
+                <div v-else-if="canViewServices && activeTab === 'services'">
                     <div v-if="visitorServiceSales.length" class="table-responsive">
                         <table class="table table-bordered align-middle mb-0">
                             <thead>

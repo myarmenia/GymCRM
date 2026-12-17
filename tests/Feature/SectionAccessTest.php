@@ -79,8 +79,10 @@ class SectionAccessTest extends TestCase
     {
         $before = $this->definitions();
         $this->actingAs($this->super)->get('/en/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $p) => $p
-            ->has('permissions', 61)->where('permissions', function ($items) {
+            ->has('permissions', 70)->where('permissions', function ($items) {
                 foreach (\App\Services\Access\SectionAccessService::PERMISSIONS as $module => $key) {
+                // The two coupled partner-report grants are covered by PartnerReportAccessTest.
+                if (in_array($module, ['partner_reports', 'partner_invoice_settings'], true)) continue;
                     $rows = collect($items)->where('module', $module);
                     if ($rows->count() !== 1 || $rows->first()['key'] !== $key) return false;
                 }
@@ -177,6 +179,8 @@ class SectionAccessTest extends TestCase
     public function test_each_section_is_independent_and_disabling_its_module_revokes_the_grant(): void
     {
         foreach (\App\Services\Access\SectionAccessService::PERMISSIONS as $module => $key) {
+                // The two coupled partner-report grants are covered by PartnerReportAccessTest.
+                if (in_array($module, ['partner_reports', 'partner_invoice_settings'], true)) continue;
             $this->grant([$key]);
             $caps = app(\App\Services\Access\SectionAccessService::class)->capabilities($this->actor);
             $this->assertSame([$module], array_keys(array_filter($caps)));

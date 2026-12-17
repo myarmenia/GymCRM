@@ -11,12 +11,14 @@ const currentLocale = computed(
 const { hasRole, hasAnyRole: hasAnyRoleBase } = useAuth();
 const hasAnyRole = (roles) => hasAnyRoleBase(roles);
 const legacyCashierAccess = computed(() => hasAnyRole(['admin', 'founder', 'super_admin', 'owner', 'sales_manager', 'manager', 'accountant']));
+const canViewPurchases = computed(() => page.props.purchaseCapabilities?.view ?? legacyCashierAccess.value);
+const canSellProducts = computed(() => page.props.purchaseCapabilities?.sell ?? (legacyCashierAccess.value && !hasRole('founder')));
 const canReadSalary = computed(() => page.props.salaryCapabilities?.read ?? hasAnyRole(['owner', 'admin', 'founder', 'super_admin', 'accountant']));
 const canViewFinance = computed(() => page.props.financeCapabilities?.view ?? hasAnyRole(['owner', 'admin', 'founder', 'super_admin', 'accountant']));
 const canViewOwnCashbox = computed(() => page.props.financeCapabilities?.ownCashbox ?? (hasAnyRole(['sales_manager', 'manager']) && page.props.auth?.user?.gym_id != null));
 const canViewSalesReports = computed(() => page.props.sectionCapabilities?.sales_reports ?? hasAnyRole(['admin', 'founder', 'super_admin', 'owner']));
 const canViewSalaryReports = computed(() => page.props.sectionCapabilities?.salary_reports ?? hasAnyRole(['admin', 'founder', 'super_admin', 'owner']));
-const canViewPartnerReports = computed(() => hasAnyRole(['owner', 'admin', 'founder', 'super_admin']));
+const canViewPartnerReports = computed(() => page.props.sectionCapabilities?.partner_reports ?? hasAnyRole(['owner', 'admin', 'founder', 'super_admin']));
 </script>
 
 <template>
@@ -639,7 +641,7 @@ const canViewPartnerReports = computed(() => hasAnyRole(['owner', 'admin', 'foun
             </li>
 
             <li
-                v-if="legacyCashierAccess || canViewFinance || canReadSalary"
+                v-if="canViewPurchases || canSellProducts || canViewFinance || canReadSalary"
                 :class="[
                     'menu-item',
                     route().current('purchase.*') ||
@@ -695,10 +697,10 @@ const canViewPartnerReports = computed(() => hasAnyRole(['owner', 'admin', 'foun
                         </Link>
                     </li>
 
-                    <template v-if="legacyCashierAccess">
+                    <template v-if="canViewPurchases || canSellProducts">
 
                         <li
-                            v-if="!hasRole('founder')"
+                            v-if="canSellProducts"
                             :class="[
                                 'menu-item',
                                 route().current('purchase.index') ? 'active' : '',
@@ -717,6 +719,7 @@ const canViewPartnerReports = computed(() => hasAnyRole(['owner', 'admin', 'foun
                         </li>
 
                         <li
+                            v-if="canViewPurchases"
                             :class="[
                                 'menu-item',
                                 route().current('purchase.history') ? 'active' : '',
@@ -846,7 +849,7 @@ const canViewPartnerReports = computed(() => hasAnyRole(['owner', 'admin', 'foun
             </li>
             <li
                 v-if="
-                    hasAnyRole(['sales_manager', 'manager', 'super_admin']) &&
+                    (page.props.visitorServiceCapabilities?.view ?? hasAnyRole(['sales_manager', 'manager', 'super_admin'])) &&
                     page.props.auth?.user?.gym_id != null
                 "
                 :class="[
@@ -872,7 +875,7 @@ const canViewPartnerReports = computed(() => hasAnyRole(['owner', 'admin', 'foun
             </li>
             <li
                 v-if="
-                    hasAnyRole(['sales_manager', 'manager', 'super_admin']) &&
+                    (page.props.visitorServiceCapabilities?.view ?? hasAnyRole(['sales_manager', 'manager', 'super_admin'])) &&
                     page.props.auth?.user?.gym_id != null
                 "
                 :class="[
@@ -897,7 +900,7 @@ const canViewPartnerReports = computed(() => hasAnyRole(['owner', 'admin', 'foun
             </li>
             <li
                 v-if="
-                    hasAnyRole(['sales_manager', 'manager', 'super_admin']) &&
+                    (page.props.visitorServiceCapabilities?.view ?? hasAnyRole(['sales_manager', 'manager', 'super_admin'])) &&
                     page.props.auth?.user?.gym_id != null
                 "
                 :class="[

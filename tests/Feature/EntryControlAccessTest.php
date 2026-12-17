@@ -77,7 +77,7 @@ class EntryControlAccessTest extends TestCase
     {
         $before = $this->state();
         $this->actingAs($this->super)->get('/hy/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->has('permissions', 61)->where('permissions', fn ($items) => collect($items)->where('module', 'entry_control')->pluck('key')->all()
+            ->has('permissions', 70)->where('permissions', fn ($items) => collect($items)->where('module', 'entry_control')->pluck('key')->all()
                 === [...array_values(EntryControlAccessService::CODE_PERMISSIONS), 'entry.scan.manual'])
             ->where('moduleAvailability.entry_control.enabled', true)->etc());
         $this->assertSame($before, $this->state());

@@ -63,7 +63,7 @@ class CategoryRepository extends BaseRepository implements CategoryInterface
             ->first();
     }
 
-    public function getParentCategoriesWithChildren(string $locale)
+    public function getParentCategoriesWithChildren(string $locale, ?int $gymId = null)
     {
         return $this->model->query()
             ->with([
@@ -75,6 +75,9 @@ class CategoryRepository extends BaseRepository implements CategoryInterface
                 },
             ])
             ->whereNull('parent_id')
+            ->when($gymId !== null, fn ($query) => $query->where('gym_id', $gymId)->with([
+                'children' => fn ($children) => $children->where('gym_id', $gymId),
+            ]))
             ->get()
             ->map(function ($category) {
                 return [

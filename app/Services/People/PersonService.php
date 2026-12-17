@@ -101,6 +101,7 @@ class PersonService
         return [
             'person' => $person,
             'visitorServiceSales' => VisitorServiceSale::query()
+                ->when(config('permission.teams') && ! app(\App\Services\Access\VisitorServiceAccessService::class)->capabilities($user)['view'], fn ($q) => $q->whereRaw('1 = 0'))
                 ->where('person_id', $person->id)
                 ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
                 ->latest('id')

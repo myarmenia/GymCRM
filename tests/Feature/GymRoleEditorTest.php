@@ -49,7 +49,7 @@ class GymRoleEditorTest extends TestCase
             ->component('Gyms/Roles')->where('gym', ['id' => $gym->id, 'name' => 'Selected gym'])
             ->where('gyms', [])->where('isOwner', false)->where('text.title', $title)->where('roleEditorLink.label', $title)
             ->where('configured', false)->where('draft', null)->where('restrictionsActive', false)->where('storageReady', true)
-            ->where('canInitialize', Route::has('gym.roles.initialize'))->has('roles', 8)->has('permissions', 61)
+            ->where('canInitialize', Route::has('gym.roles.initialize'))->has('roles', 8)->has('permissions', 70)
             ->where('roles', fn ($roles) => ! collect($roles)->pluck('key')->contains('owner'))
             ->where('permissions', fn ($rows) => collect($rows)->firstWhere('key', 'staff.view')['label'] === $permission)->etc());
         $this->assertSame($before, $this->snapshot());

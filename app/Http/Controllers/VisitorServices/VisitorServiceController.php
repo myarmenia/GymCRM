@@ -22,10 +22,9 @@ class VisitorServiceController extends Controller
 {
     private function gymId(Request $request): int
     {
-        $gymId = (int) $request->user()?->gym_id;
-        abort_unless($gymId > 0, 403);
-
-        return $gymId;
+        $access = app(\App\Services\Access\VisitorServiceAccessService::class);
+        if (config('permission.teams')) $access->authorize($request->user(), $access->action($request->route()?->getActionMethod() ?? ''));
+        return $access->gymId($request->user());
     }
 
     private function assertPersonInGym(Person $person, int $gymId): void
@@ -36,10 +35,11 @@ class VisitorServiceController extends Controller
 
     public function categoriesIndex(Request $request)
     {
+        $gymId = $this->gymId($request);
         return Inertia::render('VisitorServices/Categories/Index', [
             'categories' => VisitorServiceCategory::query()
-                ->where('gym_id', $this->gymId($request))
-                ->withCount('services')->orderBy('name')->get(),
+                ->where('gym_id', $gymId)
+                ->withCount(['services' => fn ($q) => $q->where('gym_id', $gymId)])->orderBy('name')->get(),
         ]);
     }
 
@@ -89,10 +89,11 @@ class VisitorServiceController extends Controller
 
     public function index(Request $request)
     {
+        $gymId = $this->gymId($request);
         return Inertia::render('VisitorServices/Services/Index', [
             'services' => VisitorService::query()
-                ->where('gym_id', $this->gymId($request))
-                ->with('category:id,name')->orderBy('name')->get(),
+                ->where('gym_id', $gymId)
+                ->with(['category' => fn ($q) => $q->where('gym_id', $gymId)->select(['id', 'name'])])->orderBy('name')->get(),
         ]);
     }
 
@@ -163,15 +164,16 @@ class VisitorServiceController extends Controller
 
     public function salesIndex(Request $request)
     {
+        $canCancel = ! config('permission.teams') || app(\App\Services\Access\VisitorServiceAccessService::class)->capabilities($request->user())['cancel'];
         return Inertia::render('VisitorServices/Sales/Index', [
             'sales' => VisitorServiceSale::query()
                 ->where('gym_id', $this->gymId($request))
                 ->with('person:id,name,surname')
                 ->latest('id')->paginate(20),
-            'gateway' => [
+            'gateway' => $canCancel ? [
                 'url' => config('hdm.gateway.url'),
                 'token' => config('hdm.gateway.token'),
-            ],
+            ] : [],
         ]);
     }
 
@@ -184,7 +186,7 @@ class VisitorServiceController extends Controller
             'person' => $person->only(['id', 'name', 'surname', 'phone']),
             'services' => VisitorService::query()
                 ->where('gym_id', $gymId)->where('active', true)
-                ->whereHas('category', fn ($query) => $query->where('active', true))
+                ->whereHas('category', fn ($query) => $query->where('gym_id', $gymId)->where('active', true))
                 ->with('category:id,name')->orderBy('name')->get(),
             'gateway' => [
                 'url' => config('hdm.gateway.url'),
@@ -235,7 +237,7 @@ class VisitorServiceController extends Controller
 
         $result = DB::transaction(function () use ($data, $gymId, $request) {
             $service = VisitorService::query()->where('gym_id', $gymId)->where('active', true)
-                ->whereHas('category', fn ($query) => $query->where('active', true))
+                ->whereHas('category', fn ($query) => $query->where('gym_id', $gymId)->where('active', true))
                 ->lockForUpdate()->findOrFail($data['visitor_service_id']);
             $pricingType = $service->pricing_type;
             if ($pricingType !== null && ! isset($data['quantity'])) {
@@ -298,8 +300,8 @@ class VisitorServiceController extends Controller
 
     public function recordEntry(Request $request, string $locale, VisitorServiceSale $sale, VisitorServiceAccess $access)
     {
-        $gymId = (int) $request->user()->gym_id;
-        abort_unless($gymId > 0 && $sale->gym_id === $gymId, 404);
+        $gymId = $this->gymId($request);
+        abort_unless($sale->gym_id === $gymId, 404);
         $data = $request->validate([
             'action' => ['required', Rule::in(['entry'])],
             'detected_at' => ['nullable', 'date'],
@@ -346,7 +348,7 @@ class VisitorServiceController extends Controller
 
     public function cancelSale(Request $request, string $locale, VisitorServiceSale $sale)
     {
-        abort_unless($sale->gym_id === (int) $request->user()->gym_id, 404);
+        abort_unless($sale->gym_id === $this->gymId($request), 404);
         $print = DB::transaction(function () use ($sale, $request) {
             $sale = VisitorServiceSale::query()->lockForUpdate()->findOrFail($sale->id);
             if ($sale->status !== 'active') {

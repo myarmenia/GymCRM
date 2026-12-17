@@ -72,7 +72,7 @@ class ManualSyncEditorTest extends TestCase
         $before = $this->state();
         foreach (['en', 'hy', 'ru'] as $locale) {
             $this->actingAs($this->super)->get('/'.$locale.'/gym/'.$this->gym->id.'/roles')->assertOk()->assertInertia(fn (Assert $p) => $p
-                ->has('permissions', 61)->where('permissions', function ($rows) {
+                ->has('permissions', 70)->where('permissions', function ($rows) {
                     $rows = collect($rows)->where('module', 'synchronization');
                     return $rows->count() === 1 && $rows->first()['key'] === 'sync.reconcile'
                         && $rows->first()['label'] !== 'sync.reconcile';
