@@ -11,7 +11,9 @@ class MobilePersonAuthRepository implements MobilePersonAuthInterface
     {
         return Person::query()
             ->where('email', $email)
-            ->where('type', 'visitor')
+            ->where(fn ($query) => $query
+                ->whereHas('gyms', fn ($gyms) => $gyms->where('gym_person.type', 'visitor'))
+                ->orWhere(fn ($legacy) => $legacy->doesntHave('gyms')->where('type', 'visitor')))
             ->where('mobile_deleted', false)
             ->first();
     }

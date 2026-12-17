@@ -232,11 +232,13 @@ class GenericTableAuthorizationTest extends TestCase
         $schedule->gymSchedules()->createMany([['gym_id' => $gym->id], ['gym_id' => $otherGym->id]]);
         $this->actingAs($actor);
 
-        $this->deleteJson('/tables/people/'.$person->id)->assertForbidden();
+        $this->deleteJson('/tables/people/'.$person->id)->assertOk();
         $this->deleteJson('/tables/schedule-names/'.$schedule->id)->assertForbidden();
         $this->patchJson('/tables/schedule-names/'.$schedule->id.'/toggle-active', ['column' => 'status'])->assertForbidden();
 
         $this->assertNotSoftDeleted($person);
+        $this->assertSoftDeleted('gym_person', ['person_id' => $person->id, 'gym_id' => $gym->id]);
+        $this->assertSame([$otherGym->id], $person->fresh()->gyms->modelKeys());
         $this->assertNotSoftDeleted($schedule);
         $this->assertTrue($schedule->fresh()->status);
     }

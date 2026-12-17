@@ -4,6 +4,7 @@ namespace App\Http\Controllers\VisitorServices;
 
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceSheet;
+use App\Models\GymPerson;
 use App\Models\Person;
 use App\Models\PaymentMethod;
 use App\Services\Hdm\HdmPrintService;
@@ -29,8 +30,8 @@ class VisitorServiceController extends Controller
 
     private function assertPersonInGym(Person $person, int $gymId): void
     {
-        abort_unless($person->type !== 'guest'
-            && $person->gyms()->where('gyms.id', $gymId)->exists(), 404);
+        abort_unless($person->gyms()->where('gyms.id', $gymId)
+            ->wherePivot('type', '!=', 'guest')->exists(), 404);
     }
 
     public function categoriesIndex(Request $request)
@@ -209,8 +210,8 @@ class VisitorServiceController extends Controller
         $query = trim((string) $request->query('q', ''));
 
         return response()->json(Person::query()
-            ->whereHas('gyms', fn ($gyms) => $gyms->where('gyms.id', $gymId))
-            ->where('type', '!=', 'guest')
+            ->whereHas('gyms', fn ($gyms) => $gyms->where('gyms.id', $gymId)
+                ->where('gym_person.type', '!=', 'guest'))
             ->when($query !== '', fn ($people) => $people->where(function ($people) use ($query) {
                 $people->where('name', 'like', "%{$query}%")
                     ->orWhere('surname', 'like', "%{$query}%")
@@ -225,8 +226,12 @@ class VisitorServiceController extends Controller
         $gymId = $this->gymId($request);
         $data = $request->validate([
             'visitor_service_id' => ['required', Rule::exists('visitor_services', 'id')->where('gym_id', $gymId)->where('active', true)],
-            'person_id' => ['required', Rule::exists('gym_person', 'person_id')->where('gym_id', $gymId),
-                Rule::exists('people', 'id')->where('type', '!=', 'guest')],
+            'person_id' => [
+                'required', 'integer',
+                Rule::exists('gym_person', 'person_id')->where('gym_id', $gymId)
+                    ->whereNot('type', 'guest')->withoutTrashed(),
+                Rule::exists('people', 'id')->withoutTrashed(),
+            ],
             'starts_on' => ['required', 'date'],
             'ends_on' => ['required', 'date', 'after_or_equal:starts_on'],
             'payment_method' => ['required', Rule::in(['cash', 'card', 'transfer'])],
@@ -316,8 +321,10 @@ class VisitorServiceController extends Controller
             : now('Asia/Yerevan');
 
         return DB::transaction(function () use ($sale, $gymId, $data, $at, $access) {
-            $person = Person::query()->lockForUpdate()->findOrFail($sale->person_id);
-            if ($person->is_blocked || $person->type === 'guest') {
+            $person = Person::query()->lockForUpdate()->findOrFail($sale->person_id)->forGym($gymId);
+            $link = GymPerson::query()->where('person_id', $person->id)->where('gym_id', $gymId)
+                ->lockForUpdate()->first();
+            if (! $link || $link->is_blocked || $link->type === 'guest') {
                 throw ValidationException::withMessages(['service' => 'This visitor cannot enter.']);
             }
             if (! $access->availableSale($person, $gymId, $at)) {

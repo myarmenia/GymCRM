@@ -125,6 +125,82 @@ class VisitorServiceEntryTest extends TestCase
                 ->etc());
     }
 
+    public function test_owner_only_sees_services_for_the_selected_profile_gym(): void
+    {
+        [$gym, $owner, $person, $sale] = $this->fixture();
+        Role::firstOrCreate(['name' => 'sales_manager', 'guard_name' => 'web'], ['g_name' => 'sales_manager']);
+        $owner->assignRole(Role::create(['name' => 'owner', 'guard_name' => 'web', 'g_name' => 'owner']));
+        $other = Gym::create(['name' => 'Other gym']);
+        $person->gyms()->attach($other->id);
+        $profile = ['locale' => 'en', 'id' => $person->id];
+
+        $this->actingAs($owner)->get(route('person.profile', $profile + ['gym_id' => $other->id]))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->where('selectedGymId', $other->id)->has('profileGyms', 2)->has('visitorServiceSales', 0));
+        $this->get(route('person.profile', $profile + ['gym_id' => $gym->id]))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->has('visitorServiceSales', 1)->where('visitorServiceSales.0.id', $sale->id));
+    }
+
+    public function test_service_search_and_sale_use_the_live_gym_link_instead_of_the_shared_type(): void
+    {
+        [$gym, $manager, $person, $sale] = $this->fixture();
+        $person->gyms()->attach(Gym::create(['name' => 'Other gym'])->id);
+        $link = $person->gymLink($gym->id);
+        $search = route('visitor-services.people', ['locale' => 'en', 'q' => 'Ani']);
+        $store = route('visitor-services.sales.store', ['locale' => 'en']);
+        $payload = [
+            'person_id' => $person->id, 'visitor_service_id' => $sale->visitor_service_id,
+            'starts_on' => '2026-12-03', 'ends_on' => '2026-12-04', 'payment_method' => 'cash',
+        ];
+
+        $link->update(['type' => 'guest']);
+        $this->actingAs($manager)->getJson($search)->assertOk()->assertJsonCount(0);
+        $this->get(route('visitor-services.sales.create', ['locale' => 'en', 'person' => $person->id]))
+            ->assertNotFound();
+        $this->postJson($store, $payload)->assertUnprocessable()->assertJsonValidationErrors('person_id');
+
+        $person->update(['type' => 'guest']);
+        $link->update(['type' => 'visitor']);
+        $this->getJson($search)->assertOk()->assertJsonPath('0.id', $person->id);
+        $this->postJson($store, $payload)->assertOk();
+
+        $link->delete();
+        $this->getJson($search)->assertOk()->assertJsonCount(0);
+        $this->postJson($store, $payload)->assertUnprocessable()->assertJsonValidationErrors('person_id');
+        $this->assertDatabaseCount('visitor_service_sales', 2);
+    }
+
+    public function test_service_entry_rechecks_the_gym_link_and_manual_scan_respects_other_gyms(): void
+    {
+        [$gym, $manager, $person, $sale, $ees] = $this->fixture();
+        $other = Gym::create(['name' => 'Other gym']);
+        $person->gyms()->attach($other->id, ['is_blocked' => true, 'type' => 'guest']);
+        $at = Carbon::parse('2026-12-03 10:00:00', 'Asia/Yerevan');
+        $entry = route('visitor-services.sales.entry', ['locale' => 'en', 'sale' => $sale->id]);
+        $data = ['action' => 'entry', 'detected_at' => $at->toDateTimeString()];
+        $link = $person->gymLink($gym->id);
+        $link->update(['is_blocked' => true]);
+        $this->actingAs($manager)->postJson($entry, $data)->assertJsonValidationErrors('service');
+        $this->assertSame('person_blocked', $this->scan($ees, $at)->result['reason']);
+
+        $link->update(['is_blocked' => false]);
+        $result = $ees->manualScan($manager, 'SERVICE-CARD#'.$at->timestamp, 'enter');
+        $this->assertTrue($result->result['access_allowed']);
+        $this->assertSame(1, $sale->fresh()->visits_used);
+        $this->assertSame($gym->id, AttendanceSheet::sole()->gym_id);
+        $this->get(route('person.visits', ['locale' => 'en', 'id' => $person->id]))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->has('person.gyms', 1)->where('person.gyms.0.id', $gym->id)
+                ->where('recentAttendances.0.visitor_service_uses.0.sale.name', 'Massage'));
+
+        $sale->update(['visits_limit' => 2]);
+        $link->delete();
+        $this->postJson($entry, $data)->assertUnprocessable()->assertJsonValidationErrors('service');
+        $this->assertSame(1, $sale->fresh()->visits_used);
+        $this->assertDatabaseCount('attendance_sheets', 1);
+    }
+
     public function test_service_only_visitor_enters_once_until_session_expires(): void
     {
         [$gym, $manager, $person, $sale, $ees] = $this->fixture();

@@ -67,6 +67,11 @@ class TrainerTodayCustomersTest extends TestCase
         };
 
         $eligible = $addMembership('Alice');
+        $otherGym = Gym::create(['name' => 'Other gym']);
+        $eligible->person->gyms()->attach($otherGym->id, ['is_blocked' => true]);
+        $addMembership('Blocked')->person->gymLink($gym->id)->update(['is_blocked' => true]);
+        $addMembership('Detached')->person->gymLink($gym->id)->delete();
+        $addMembership('OtherGym', ['gym_id' => $otherGym->id]);
         $otherTrainersCustomer = $addMembership('OtherTrainer', ['trainer_id' => $otherTrainer->id]);
         $waiting = $addMembership('Waiting', ['status' => 'waiting']);
         $waitingFirstEntry = $addMembership('WaitingFirstEntry', [

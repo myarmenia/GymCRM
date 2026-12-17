@@ -3,6 +3,7 @@
 namespace App\Services\People;
 
 use App\Models\AttendanceSheet;
+use App\Models\GymPerson;
 use App\Models\Person;
 use App\Models\PersonMembership;
 use App\Models\TrainerCommission;
@@ -30,7 +31,8 @@ class PersonVisitService
                 'people.id', 'people.name', 'people.surname', 'people.image', 'people.phone',
                 'people.email', 'people.birth_date', 'people.type', 'people.is_blocked',
             ]))
-            ->with(['gyms'])
+            ->with(['gyms' => fn ($gyms) => $gyms->when(! $user->hasRole('owner'),
+                fn ($query) => $query->where('gyms.id', $user->gym_id))])
             ->findOrFail($personId);
 
         app(MemberAccessService::class)->authorize($user, 'members.visits.record', $person);
@@ -131,6 +133,11 @@ class PersonVisitService
                 }
 
                 $membership = $this->entryMembership($person, $user, $membershipId, $now);
+                $gymLink = GymPerson::where('person_id', $person->id)->where('gym_id', $membership->gym_id)->lockForUpdate()->first();
+                if (! $gymLink || $gymLink->is_blocked) {
+                    throw ValidationException::withMessages(['membership_id' => 'This customer cannot enter this gym.']);
+                }
+                $person->forGym((int) $membership->gym_id);
 
                 if ($this->personAlreadyEnteredOnSelectedDate($person, $membership, $now)) {
                     throw ValidationException::withMessages([
@@ -314,6 +321,7 @@ class PersonVisitService
         return AttendanceSheet::query()
             ->where('relation_type', Person::class)
             ->where('relation_id', $membership->person_id)
+            ->where('gym_id', $membership->gym_id)
             ->where('direction', 'entry')
             ->where('date', '>=', $dayStart)
             ->where('date', '<', $dayEnd)
@@ -333,6 +341,7 @@ class PersonVisitService
         return AttendanceSheet::query()
             ->where('relation_type', Person::class)
             ->where('relation_id', $person->id)
+            ->where('gym_id', $membership->gym_id)
             ->where('direction', 'entry')
             ->where('date', '>=', $dayStart)
             ->where('date', '<', $dayEnd)

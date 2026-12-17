@@ -3,20 +3,26 @@
 namespace App\Services;
 
 use App\Models\Discount;
-use App\Models\EntryCode;
 use App\Models\Gym;
 use App\Models\InventoryCategory;
+use App\Models\Document;
+use App\Models\EntryCode;
+use App\Models\EntryPermission;
+use App\Models\GymPerson;
 use App\Models\InventoryProduct;
 use App\Models\MembershipCategory;
 use App\Models\MembershipPlan;
 use App\Models\Partner;
-use App\Models\Person;
 use App\Models\ScheduleName;
 use App\Models\User;
-use App\Models\Warehouse;
 use App\Services\Access\AccessService;
 use App\Services\Users\ScopedStaffRoleService;
 use App\Services\Users\StaffAccessService;
+use App\Models\Person;
+use App\Models\Warehouse;
+use App\Services\Audit\PersonAuditService;
+use App\Services\Documents\DocumentGymAccess;
+use App\Services\Documents\DocumentService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -30,6 +36,7 @@ class TableService
         return match (Str::lower(Str::studly(Str::singular($model)))) {
             'user' => User::class,
             'person' => Person::class,
+            'document' => Document::class,
             'gym' => Gym::class,
             'entrycode' => EntryCode::class,
             'partner' => Partner::class,
@@ -94,8 +101,33 @@ class TableService
 
                 return;
             }
-            if (config('permission.teams') && $item instanceof Person) {
+            if ($item instanceof Document) {
+                app(DocumentService::class)->deleteDocument($item);
+                return;
+            }
+            if ($item instanceof Person) {
                 $item = Person::query()->lockForUpdate()->findOrFail($item->id);
+                $user = auth()->user();
+                abort_unless($user?->gym_id && ! $user->hasRole('owner'), 403);
+                if (config('permission.teams')) {
+                    app(\App\Services\People\MemberAccessService::class)->authorize($user, 'members.delete', $item);
+                } else {
+                    abort_unless($user->hasAnyRole(['admin', 'super_admin', 'sales_manager']), 403);
+                }
+                $link = GymPerson::where('person_id', $item->id)->where('gym_id', $user->gym_id)->lockForUpdate()->firstOrFail();
+                $audit = app(PersonAuditService::class);
+                $snapshot = $audit->snapshot($item->forGym((int) $user->gym_id));
+                $permissions = $item->entryPermissions()->whereHas('entryCode', fn ($query) => $query->where('gym_id', $user->gym_id));
+                $codeIds = (clone $permissions)->pluck('entry_code_id');
+                $permissions->delete();
+                foreach ($codeIds as $codeId) {
+                    if (! EntryPermission::where('entry_code_id', $codeId)->where('status', true)->whereNull('deleted_at')->exists()) {
+                        EntryCode::whereKey($codeId)->update(['activation' => false]);
+                    }
+                }
+                $link->delete();
+                $audit->afterDeleted($item, $snapshot);
+                return;
             }
             $this->ensureCanUseGenericMutation($item, 'delete');
             if (config('permission.teams') && $item instanceof InventoryCategory) {
@@ -109,6 +141,7 @@ class TableService
     private function ensureCanUseGenericMutation(Model $item, ?string $mutation = null): void
     {
         $user = auth()->user();
+        if ($item instanceof Person && $mutation !== 'delete') abort(403, 'Use the customer block endpoint.');
         if (config('permission.teams') && ($item instanceof Warehouse || $item instanceof InventoryCategory || $item instanceof InventoryProduct)) {
             app(\App\Services\Access\InventoryAccessService::class)->authorize(
                 $item instanceof Warehouse ? 'warehouses' : ($item instanceof InventoryCategory ? 'categories' : 'products'), (int) $item->gym_id,

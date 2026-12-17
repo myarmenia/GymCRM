@@ -400,6 +400,7 @@ class MembershipSaleController extends Controller
             'online' => ['nullable'],
             'local_ip' => ['nullable', 'string'],
             'mac' => ['nullable', 'string'],
+            'guest_id' => ['nullable', 'integer', 'min:1'],
             'membership_ids' => ['nullable', 'array', 'min:1'],
             'membership_ids.*' => ['integer', 'distinct'],
         ]);

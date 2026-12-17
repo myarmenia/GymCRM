@@ -59,6 +59,7 @@ class ManagerMembershipSaleTest extends TestCase
         ]);
         $paymentMethod = PaymentMethod::query()->create(['slug' => 'cash']);
         $payload = [
+            'is_hdm' => true,
             'membership_plan_id' => $plan->id,
             'start_date' => now()->toDateString(),
             'is_full_payment' => true,

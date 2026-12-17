@@ -108,6 +108,9 @@ class MemberAccessTest extends TestCase
     {
         $this->grant(['members.create']);
         $this->get('/en/person/create')->assertOk();
+        GymModule::where('gym_id', $this->gym->id)->where('module_key', 'contact_notes')->update(['enabled' => false]);
+        $this->getJson('/en/contact-notes/lookup?phone=077123456')->assertOk();
+        $this->get('/en/contact-notes')->assertForbidden();
         $this->post('/en/person/store', [...$this->payload(), 'gym_id' => $this->other->id, 'gym_ids' => [$this->other->id],
             'entry_code_mode' => 'new', 'entry_code_token' => 'NEW-CARD'])->assertRedirect('/en/dashboard');
         $created = Person::query()->latest('id')->first();
@@ -121,7 +124,7 @@ class MemberAccessTest extends TestCase
         $this->get('/en/person/edit/'.$this->person->id)->assertOk();
         $this->patch('/en/person/update/'.$this->person->id, [...$this->payload(), 'name' => 'Edited',
             'gym_ids' => [$this->other->id]])->assertRedirect('/en/dashboard');
-        $this->assertSame('Edited', $this->person->fresh()->name);
+        $this->assertSame('Client', $this->person->fresh()->name);
         $this->assertEquals([$this->gym->id], $this->person->fresh()->gyms->modelKeys());
         $code = EntryCode::query()->create(['gym_id' => $this->other->id, 'token' => 'OTHER', 'type' => 'rfId', 'status' => true, 'activation' => false]);
         $this->patchJson('/en/person/update/'.$this->person->id, ['entry_code_id' => $code->id])->assertUnprocessable();
@@ -129,7 +132,7 @@ class MemberAccessTest extends TestCase
         $this->deleteJson('/tables/people/'.$this->person->id)->assertForbidden();
     }
 
-    public function test_block_and_delete_are_independent_permissions(): void
+    public function test_block_and_unlink_are_independent_permissions_and_mobile_identity_survives(): void
     {
         $this->grant(['members.block']);
         $this->patch('/en/person/'.$this->person->id.'/block')->assertRedirect();
@@ -137,7 +140,8 @@ class MemberAccessTest extends TestCase
         $this->deleteJson('/tables/people/'.$this->person->id)->assertForbidden();
         $this->grant(['members.delete']);
         $this->deleteJson('/tables/people/'.$this->person->id)->assertOk();
-        $this->assertSoftDeleted($this->person);
+        $this->assertNotSoftDeleted($this->person);
+        $this->assertSoftDeleted('gym_person', ['person_id' => $this->person->id, 'gym_id' => $this->gym->id]);
     }
 
     public function test_all_grants_cannot_mutate_foreign_clients_or_delete_shared_clients(): void
@@ -271,14 +275,14 @@ class MemberAccessTest extends TestCase
         $this->foreign->delete();
     }
 
-    public function test_shared_client_keeps_existing_edit_and_block_rules_but_other_gyms_cards_survive_edit(): void
+    public function test_shared_client_identity_is_read_only_and_other_gyms_cards_survive_edit(): void
     {
         $this->grant(['members.view', 'members.update', 'members.block', 'members.delete']);
         $this->person->gyms()->attach($this->other->id);
         $foreignCard = EntryCode::query()->create(['gym_id' => $this->other->id, 'token' => 'FOREIGN-CARD', 'type' => 'rfId', 'status' => true, 'activation' => true]);
         EntryPermission::query()->create(['entry_code_id' => $foreignCard->id, 'relation_type' => Person::class, 'relation_id' => $this->person->id, 'status' => true]);
         $this->patch('/en/person/update/'.$this->person->id, [...$this->payload(), 'name' => 'Shared updated'])->assertRedirect('/en/person/list');
-        $this->assertSame('Shared updated', $this->person->fresh()->name);
+        $this->assertSame('Client', $this->person->fresh()->name);
         $this->assertDatabaseHas('entry_permissions', ['entry_code_id' => $foreignCard->id, 'relation_id' => $this->person->id, 'deleted_at' => null]);
         $this->assertTrue($foreignCard->fresh()->activation);
         $this->assertCount(2, $this->person->fresh()->gyms);
@@ -402,6 +406,64 @@ class MemberAccessTest extends TestCase
         $id = DB::table('roles')->where('name', $role)->where('team_id', $this->gym->id)->where('guard_name', 'web')->value('id');
         DB::table('model_has_roles')->insert(['role_id' => $id, 'model_type' => $u->getMorphClass(), 'model_id' => $u->id, 'team_id' => $this->gym->id]);
         return $u;
+    }
+
+    public function test_mobile_customer_token_keeps_own_profile_access_with_scoped_staff_roles(): void
+    {
+        $this->person->update(['phone' => '077123456']);
+        $this->foreign->update(['phone' => '091111111']);
+        $before = $this->foreign->fresh()->getAttributes();
+        $this->grant([]);
+        $this->withToken($this->person->createToken('mobile', ['mobile'])->plainTextToken);
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/mobile/v1/me')->assertOk()->assertJsonPath('data.id', $this->person->id);
+        $this->putJson('/api/mobile/v1/me', ['name' => 'Mobile update', 'phone' => '+37477123456', 'id' => $this->foreign->id])->assertOk();
+        $this->assertSame('Mobile update', $this->person->fresh()->name);
+        $this->assertSame('37477123456', $this->person->fresh()->phone);
+        $this->assertSame($before, $this->foreign->fresh()->getAttributes());
+        $this->putJson('/api/mobile/v1/me', ['phone' => '+37491111111'])->assertUnprocessable()->assertJsonValidationErrors('phone');
+        $this->putJson('/api/mobile/v1/me', ['phone' => 'abc'])->assertUnprocessable()->assertJsonValidationErrors('phone');
+        $this->putJson('/api/mobile/v1/me', ['phone' => ['077123456']])->assertUnprocessable()->assertJsonValidationErrors('phone');
+    }
+
+    public function test_employee_session_cannot_act_as_a_mobile_customer(): void
+    {
+        $this->getJson('/api/mobile/v1/me')->assertForbidden();
+    }
+
+    public function test_direct_crm_service_preserves_identity_and_keeps_native_photo_upload(): void
+    {
+        Storage::fake('public');
+        $this->grant(['members.update']);
+        $before = $this->person->fresh()->getAttributes();
+        $dto = \App\DTO\People\PersonDTO::fromArray([
+            ...$this->payload(), 'name' => 'Forged', 'phone' => '077777777', 'password' => 'new-password',
+            'image' => UploadedFile::fake()->createWithContent('local.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9WQAAAAASUVORK5CYII=')),
+        ]);
+        app(\App\Services\People\PersonService::class)->update($this->person->id, $dto);
+        $current = $this->person->fresh();
+        foreach (['name', 'phone', 'password', 'birth_date', 'uuid', 'version'] as $field) $this->assertSame($before[$field], $current->getRawOriginal($field));
+        $this->assertNotNull($current->image);
+        Storage::disk('public')->assertExists($current->image);
+    }
+
+    public function test_native_staff_document_mutations_require_staff_update(): void
+    {
+        Storage::fake('public');
+        GymModule::updateOrCreate(['gym_id' => $this->gym->id, 'module_key' => 'staff'], ['enabled' => true]);
+        $save = function (array $permissions): void {
+            $draft = $this->draft();
+            app(GymRoleDraftService::class)->updatePermissions($this->super, $this->gym->id, $draft['version'], ['admin' => $permissions], $draft['uuid']);
+        };
+        $save(['staff.profile.view']);
+        $url = '/documents/user/'.$this->actor->id;
+        $this->getJson($url)->assertOk();
+        $this->post($url, ['type' => 'contract', 'documents' => [UploadedFile::fake()->create('contract.pdf', 1, 'application/pdf')]])->assertForbidden();
+        $save(['staff.update']);
+        $this->post($url, ['type' => 'contract', 'documents' => [UploadedFile::fake()->create('contract.pdf', 1, 'application/pdf')]])->assertOk();
+        $document = $this->actor->documents()->firstOrFail();
+        $this->assertSame($this->gym->id, $document->gym_id);
+        $this->deleteJson('/documents/'.$document->id)->assertOk();
     }
 
     private function grant(array $permissions): void

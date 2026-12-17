@@ -63,6 +63,12 @@ class AuthorizeSectionAccess
             }
             return $next($request);
         }
+        if ($section === 'contact_notes' && $request->routeIs('contact-notes.lookup')) {
+            abort_unless(app(SectionAccessService::class)->allows('contact_notes', $request->user())
+                || app(\App\Services\People\MemberAccessService::class)->capabilities($request->user())['create'], 403);
+
+            return $next($request);
+        }
         $access = app(SectionAccessService::class);
         if ($section === 'partner_reports' && $request->route()->getActionMethod() === 'saveInvoiceSettings') {
             $access->reportActor($request->user(), 'partner_invoice_settings');

@@ -63,7 +63,8 @@ class TrainerPortalController extends Controller
         $today = today();
         $dayStart = $today->copy()->startOfDay();
         $dayEnd = $dayStart->copy()->addDay();
-        $validMemberships = $this->todayMembershipsForTrainer($trainer->id);
+        $gymId = (int) $trainer->gym_id;
+        $validMemberships = $this->todayMembershipsForTrainer($trainer->id, $gymId);
         $entriesToday = static function ($query) use ($dayStart, $dayEnd): void {
             $query->where('direction', 'entry')
                 ->where('relation_type', Person::class)
@@ -93,6 +94,8 @@ class TrainerPortalController extends Controller
         };
 
         $canVisit = Person::query()
+            ->whereHas('gyms', fn ($gyms) => $gyms->where('gyms.id', $gymId)
+                ->where('gym_person.is_blocked', false))
             ->whereHas('memberships', $canVisitMemberships)
             ->whereDoesntHave('memberships', $enteredMemberships)
             ->with(['memberships' => $withMembershipDetails($canVisitMemberships)])
@@ -100,6 +103,7 @@ class TrainerPortalController extends Controller
             ->paginate(20, ['*'], 'can_page')
             ->withQueryString();
         $alreadyVisited = Person::query()
+            ->whereHas('gyms', fn ($gyms) => $gyms->where('gyms.id', $gymId))
             ->whereHas('memberships', $enteredMemberships)
             ->with(['memberships' => $withMembershipDetails($enteredMemberships, $entriesToday)])
             ->orderBy('name')->orderBy('surname')->orderBy('id')
@@ -320,14 +324,15 @@ class TrainerPortalController extends Controller
         };
     }
 
-    private function todayMembershipsForTrainer(int $trainerId): \Closure
+    private function todayMembershipsForTrainer(int $trainerId, int $gymId): \Closure
     {
         $currentMemberships = $this->currentMembershipsForTrainer($trainerId);
         $today = today()->toDateString();
 
-        return function ($query) use ($currentMemberships, $today): void {
+        return function ($query) use ($currentMemberships, $today, $gymId): void {
             $currentMemberships($query);
             $query
+                ->where('gym_id', $gymId)
                 ->whereIn('status', ['active', 'waiting'])
                 ->where(function ($query) use ($today): void {
                     $query->whereDate('start_date', '<=', $today)

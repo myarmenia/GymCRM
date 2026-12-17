@@ -169,7 +169,7 @@ class PersonController extends Controller
         $this->authorizePersonCreation();
 
         $this->personService->store(PersonDTO::fromArray([
-            ...$request->all(),
+            ...$request->validated(),
             'image' => $request->file('image'),
         ]));
 
@@ -242,13 +242,11 @@ class PersonController extends Controller
         if (config('permission.teams') || $authUser->hasAnyRole(['sales_manager', 'super_admin','admin'])) {
             $gymId = $authUser->gym_id;
         } else {
-            $gymId = $person->gyms->first()?->id;
+            $gymId = $authUser->gym_id;
         }
 
-        $selectedEntryCodeId = $person->entryPermissions()
-            ->when(config('permission.teams') && ! $authUser->hasRole('owner'),
-                fn ($q) => $q->whereHas('entryCode', fn ($code) => $code->where('gym_id', $authUser->gym_id)))
-            ->first()?->entry_code_id ?? null;
+        $person->forGym((int) $gymId);
+        $selectedEntryCodeId = $person->entryPermissions()->whereHas('entryCode', fn ($query) => $query->where('gym_id', $gymId))->first()?->entry_code_id;
         if (config('permission.teams') && ! $authUser->hasRole('owner')) {
             $person->setRelation('gyms', $person->gyms->where('id', $authUser->gym_id)->values());
         }
@@ -316,7 +314,15 @@ class PersonController extends Controller
         }
 
         $person = $this->personService->update($id, PersonDTO::fromArray([
-            ...$request->all(),
+            ...$person->only([
+                'name', 'surname', 'email', 'phone', 'birth_date', 'gender',
+                'passport_series', 'passport_issued_by', 'passport_issued_at', 'address',
+            ]),
+            'type' => $person->type,
+            'entry_code_id' => $person->entryPermissions()
+                ->whereHas('entryCode', fn ($query) => $query->where('gym_id', $authUser->gym_id))
+                ->orderByDesc('status')->latest('id')->value('entry_code_id'),
+            ...$request->validated(),
             'image' => $request->file('image') ?? $person->image,
         ]));
         return redirect()->route($this->memberReturnRoute(), ['locale' => app()->getLocale()])
@@ -339,13 +345,7 @@ class PersonController extends Controller
             }
         }
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($person, $authUser): void {
-            $current = \App\Models\Person::query()->lockForUpdate()->findOrFail($person->id);
-            app(MemberAccessService::class)->authorize($authUser, 'members.block', $current);
-            if (! $current->is_blocked) {
-                $current->update(['is_blocked' => true]);
-            }
-        });
+        $this->personService->block((int) $id);
 
         return back();
     }

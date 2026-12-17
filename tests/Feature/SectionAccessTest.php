@@ -242,7 +242,8 @@ class SectionAccessTest extends TestCase
         $this->postJson('/en/person/profile/'.$this->person->id.'/notes',['note'=>'Hidden'])->assertForbidden();
         $this->grant(['contact_notes.access']);
         $this->get('/en/contact-notes')->assertOk();
-        $this->getJson('/en/contact-notes/lookup?phone=123456')->assertOk();
+        $this->getJson('/en/contact-notes/lookup?phone=123456')->assertUnprocessable();
+        $this->getJson('/en/contact-notes/lookup?phone=077123456')->assertOk();
         $this->postJson('/en/person/profile/'.$this->foreign->id.'/notes',['note'=>'Foreign'])->assertForbidden();
     }
 
