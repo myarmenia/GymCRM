@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Support\ListPagination;
 use App\Models\Gym;
 use App\Models\MembershipSale;
 use App\Models\Partner;
@@ -35,7 +36,7 @@ class PartnerMembershipSalesReportService
         $filters = $this->filters($filters);
         $query = $this->repository->query($user, $filters);
         $allRows = (clone $query)->get()->map(fn ($sale) => $this->row($sale));
-        $sales = $query->orderByDesc('sold_at')->orderByDesc('id')->paginate(20)->withQueryString();
+        $sales = $query->orderByDesc('sold_at')->orderByDesc('id')->paginate(ListPagination::size())->withQueryString();
         $sales->getCollection()->transform(fn ($sale) => $this->row($sale));
 
         return [

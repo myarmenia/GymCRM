@@ -139,7 +139,7 @@ const submit = () => {
                     <div v-if="lookupError" class="text-danger" role="alert">{{ lookupError }}</div>
                 </div>
                 <form @submit.prevent="submit">
-                    <div class="table-responsive">
+                    <TableScroll>
                         <table class="table table-bordered align-middle">
                             <thead class="table-light">
                                 <tr>
@@ -260,7 +260,7 @@ const submit = () => {
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
 
                     <div v-if="form.errors.products" class="text-danger mt-2">
                         {{ form.errors.products }}

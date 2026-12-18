@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Warehouses; 
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Warehouses\StoreWarehouseRequest;
 use App\Services\Warehouses\WarehouseService;
@@ -29,11 +30,11 @@ class WarehouseController extends Controller
 
     public function list()
     {
-        $warehouses = $this->warehouseService->all();
+        $warehouses = $this->warehouseService->all(ListPagination::size());
         
-        return Inertia::render('Warehouses/List', [
+        return ListPagination::render('Warehouses/List', [
             'warehouses' => $warehouses
-        ]);
+        ], 'warehouses');
     }
 
     public function create()

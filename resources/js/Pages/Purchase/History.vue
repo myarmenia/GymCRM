@@ -1,4 +1,5 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { Head, router, useForm, usePage } from "@inertiajs/vue3";
@@ -233,7 +234,7 @@ const buildParams = () => {
 };
 
 const applyFilters = () => {
-    router.get(
+    visitList(
         route("purchase.history", { locale: currentLocale }),
         buildParams(),
         {
@@ -252,7 +253,7 @@ const resetFilters = () => {
     personId.value = "";
     warehouseId.value = "";
 
-    router.get(
+    visitList(
         route("purchase.history", { locale: currentLocale }),
         {},
         {
@@ -377,11 +378,12 @@ const resetFilters = () => {
                     </div>
                 </div>
 
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table table-bordered table-hover align-middle">
                         <thead class="table-light">
                             <tr>
                                 <th width="70">#</th>
+                                <th width="90"></th>
                                 <th>{{ t('filter.date') }}</th>
                                 <th>{{ t('sales.client') }}</th>
                                 <th>{{ t('inventory.sold_by') }}</th>
@@ -392,7 +394,6 @@ const resetFilters = () => {
                                 <th>{{ t('inventory.total') }}</th>
                                 <th>{{ t('inventory.received') }}</th>
                                 <th>{{ t('inventory.retail') }}</th>
-                                <th width="90"></th>
                             </tr>
                         </thead>
 
@@ -403,6 +404,31 @@ const resetFilters = () => {
                             >
                                 <tr>
                                     <td>#{{ purchase.id }}</td>
+                                    <td class="text-end text-nowrap">
+                                        <button
+                                            v-if="purchase.can_refund && canRefund"
+                                            type="button"
+                                            class="btn btn-sm btn-outline-warning me-1"
+                                            :title="t('inventory.record_refund')"
+                                            @click="openRefundModal(purchase)"
+                                        >
+                                            <i class="icon-base ti tabler-arrow-back-up"></i>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-outline-primary"
+                                            @click="togglePurchase(purchase.id)"
+                                        >
+                                            <i
+                                                class="icon-base ti"
+                                                :class="
+                                                    isExpanded(purchase.id)
+                                                        ? 'tabler-chevron-up'
+                                                        : 'tabler-chevron-down'
+                                                "
+                                            ></i>
+                                        </button>
+                                    </td>
                                     <td>{{ purchase.date ?? "-" }}</td>
                                     <td>{{ getPersonName(purchase.person) }}</td>
                                     <td>{{ purchase.seller ?? '-' }}</td>
@@ -473,36 +499,11 @@ const resetFilters = () => {
                                             )
                                         }}
                                     </td>
-                                    <td class="text-end text-nowrap">
-                                        <button
-                                            v-if="purchase.can_refund && canRefund"
-                                            type="button"
-                                            class="btn btn-sm btn-outline-warning me-1"
-                                            :title="t('inventory.record_refund')"
-                                            @click="openRefundModal(purchase)"
-                                        >
-                                            <i class="icon-base ti tabler-arrow-back-up"></i>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="btn btn-sm btn-outline-primary"
-                                            @click="togglePurchase(purchase.id)"
-                                        >
-                                            <i
-                                                class="icon-base ti"
-                                                :class="
-                                                    isExpanded(purchase.id)
-                                                        ? 'tabler-chevron-up'
-                                                        : 'tabler-chevron-down'
-                                                "
-                                            ></i>
-                                        </button>
-                                    </td>
                                 </tr>
 
                                 <tr v-if="isExpanded(purchase.id)">
                                     <td colspan="12" class="bg-light">
-                                        <div class="table-responsive">
+                                        <TableScroll>
                                             <table class="table table-sm mb-0">
                                                 <thead>
                                                     <tr>
@@ -565,39 +566,39 @@ const resetFilters = () => {
                                                     </tr>
                                                 </tbody>
                                             </table>
-                                        </div>
+                                        </TableScroll>
 
                                         <div v-if="purchase.refunds.length" class="mt-3">
                                             <h6 class="mb-2">{{ t('inventory.refund_history') }}</h6>
-                                            <div class="table-responsive">
+                                            <TableScroll>
                                                 <table class="table table-sm table-bordered mb-0">
                                                     <thead>
                                                         <tr>
                                                             <th>#</th>
+                                                            <th v-if="purchase.is_hdm">{{ t('inventory.hdm_return') }}</th>
                                                             <th>{{ t('filter.date') }}</th>
                                                             <th>{{ t('people.amount') }}</th>
                                                             <th>{{ t('people.payment') }}</th>
                                                             <th>{{ t('inventory.recorded_by') }}</th>
                                                             <th>{{ t('inventory.reason_reference') }}</th>
-                                                            <th v-if="purchase.is_hdm">{{ t('inventory.hdm_return') }}</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
                                                         <tr v-for="refund in purchase.refunds" :key="refund.id">
                                                             <td>#{{ refund.id }}</td>
+                                                            <td v-if="purchase.is_hdm">
+                                                                <button v-if="canRefund && (!refund.hdm_status || refund.hdm_status === 'failed')" type="button" class="btn btn-sm btn-outline-warning" @click="retryFiscalReturn(refund)">{{ t('inventory.retry_hdm_return') }}</button>
+                                                                <span v-else>{{ refund.hdm_status }}</span>
+                                                            </td>
                                                             <td>{{ refund.date }}</td>
                                                             <td class="text-danger fw-semibold">{{ formatMoney(refund.amount) }}</td>
                                                             <td>{{ getPaymentMethodLabel(refund.payment_method) }}</td>
                                                             <td>{{ refund.refunder ?? "-" }}</td>
                                                             <td>{{ refund.reason || refund.reference || "-" }}</td>
-                                                            <td v-if="purchase.is_hdm">
-                                                                <button v-if="canRefund && (!refund.hdm_status || refund.hdm_status === 'failed')" type="button" class="btn btn-sm btn-outline-warning" @click="retryFiscalReturn(refund)">{{ t('inventory.retry_hdm_return') }}</button>
-                                                                <span v-else>{{ refund.hdm_status }}</span>
-                                                            </td>
                                                         </tr>
                                                     </tbody>
                                                 </table>
-                                            </div>
+                                            </TableScroll>
                                         </div>
                                     </td>
                                 </tr>
@@ -613,12 +614,9 @@ const resetFilters = () => {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
 
-                <Pagination
-                    v-if="purchases.links?.length"
-                    :links="purchases.links"
-                />
+                <Pagination :paginator="purchases" list="purchases" />
             </div>
         </div>
 
@@ -659,7 +657,7 @@ const resetFilters = () => {
                                 {{ refundForm.errors.items }}
                             </div>
 
-                            <div class="table-responsive mb-4">
+                            <TableScroll class="mb-4">
                                 <table class="table table-sm table-bordered align-middle mb-0">
                                     <thead>
                                         <tr>
@@ -702,7 +700,7 @@ const resetFilters = () => {
                                         </tr>
                                     </tbody>
                                 </table>
-                            </div>
+                            </TableScroll>
 
                             <div class="row g-3">
                                 <div class="col-md-6">

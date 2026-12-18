@@ -20,14 +20,14 @@ class CategoryRepository extends BaseRepository implements CategoryInterface
         parent::__construct($model);
     }
 
-    public function wherePaginateCategory(array $conditions, array $with = [], int $perPage = 10): LengthAwarePaginator
+    public function wherePaginateCategory(array $conditions, array $with = [], int $perPage = 10, string $pageName = 'page'): LengthAwarePaginator
     {
         return $this->query()
             ->with($with)
             ->where($conditions)
             ->whereNull('parent_id')
             ->orderBy('id', 'asc')
-            ->paginate($perPage);
+            ->paginate($perPage, pageName: $pageName);
     }
 
     public function getParentCategories(string $locale, ?int $gymId = null): Collection

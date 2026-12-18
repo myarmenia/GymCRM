@@ -23,13 +23,13 @@ class ScheduleService
 
     ) {}
 
-    public function getAll()
+    public function getAll(?int $perPage = null)
     {
         app(\App\Services\Access\SectionAccessService::class)->authorize('schedules');
 
         $gymId = MyHelper::find_auth_user_client();
         //dd($gymId);
-        $schedules = $this->scheduleRepository->index($gymId);
+        $schedules = $this->scheduleRepository->index($gymId, $perPage);
         //dd($schedules);
         return $schedules;
     }

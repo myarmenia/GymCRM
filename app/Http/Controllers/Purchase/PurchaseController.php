@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Purchase;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryCategory;
 use App\Models\InventoryProduct;
@@ -171,11 +172,11 @@ class PurchaseController extends Controller
             ]);
         }
 
-        return Inertia::render('Purchase/Index', [
+        return ListPagination::render('Purchase/Index', [
             ...$data,
             'gateway' => ! config('permission.teams') || $access->capabilities(auth()->user())['sell']
                 ? ['url' => config('hdm.gateway.url'), 'token' => config('hdm.gateway.token')] : [],
-        ]);
+        ], 'products');
     }
 
     // public function history(Request $request, string $locale)
@@ -317,7 +318,7 @@ class PurchaseController extends Controller
             ]
         );
 
-        return Inertia::render('Purchase/History', [
+        return ListPagination::render('Purchase/History', [
             ...$data,
             'gateway' => ! config('permission.teams') || $access->capabilities(auth()->user())['refund']
                 ? ['url' => config('hdm.gateway.url'), 'token' => config('hdm.gateway.token')] : [],
@@ -329,7 +330,7 @@ class PurchaseController extends Controller
                 'person_id',
                 'warehouse_id',
             ]),
-        ]);
+        ], 'purchases');
     }
 
     public function refund(Request $request, string $locale, Purchase $purchase)

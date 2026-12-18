@@ -508,13 +508,16 @@ onBeforeUnmount(() => {
     <div
         v-if="isManager && showEntryModal"
         class="modal fade show d-block"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="turnstile-entry-title"
         tabindex="-1"
         style="background: rgba(0, 0, 0, 0.5)"
     >
         <div class="modal-dialog modal-dialog-centered modal-xl">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">
+                    <h5 id="turnstile-entry-title" class="modal-title">
                         {{ modalTitle }}
                     </h5>
 
@@ -850,6 +853,15 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div class="modal-footer">
+                    <a
+                        v-if="currentOwner?.id && ['person', 'guest'].includes(entryData?.owner_type)"
+                        :href="route('person.profile', { locale: currentLocale, id: currentOwner.id })"
+                        class="btn btn-outline-primary me-auto"
+                        target="_blank"
+                        rel="noopener"
+                    >
+                        {{ t('people.view_profile') }}
+                    </a>
                     <button v-if="requiresManagerSelection && groupAutomaticMemberships" class="btn btn-primary"
                         :disabled="(!selectedMembershipIds.length && !selectedServiceId) || Boolean(activatingMembershipId || enteringServiceId)"
                         @click="recordGroupedEntry">

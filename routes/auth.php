@@ -204,6 +204,7 @@ Route::prefix('{locale}')
 
             Route::prefix('finance')->name('finance.')->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':finance')->group(function () {
                 Route::get('/', [FinancialTransactionController::class, 'index'])->name('index');
+                Route::get('/customers', [FinancialTransactionController::class, 'customers'])->name('customers');
                 Route::get('/export', [FinancialTransactionController::class, 'export'])->name('export');
                 Route::get('/print', [FinancialTransactionController::class, 'print'])->name('print');
                 Route::post('/transactions', [FinancialTransactionController::class, 'store'])->name('store');

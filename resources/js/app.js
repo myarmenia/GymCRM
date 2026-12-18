@@ -23,6 +23,7 @@ import '../assets/vendor/js/menu.js';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
+import TableScroll from '@/Components/TableScroll.vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 import Toast from 'vue-toastification';
 import 'vue-toastification/dist/index.css';
@@ -65,6 +66,7 @@ createInertiaApp({
 
         app.use(plugin);
         app.use(ZiggyVue);
+        app.component('TableScroll', TableScroll);
         app.use(Toast, {
             timeout: 3000,
             position: 'top-right',

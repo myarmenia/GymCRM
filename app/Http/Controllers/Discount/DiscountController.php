@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Discount;
 
+use App\Support\ListPagination;
 use App\DTO\Discounts\DiscountDTO;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Discounts\StoreDiscountRequest;
@@ -20,12 +21,12 @@ class DiscountController extends Controller
 
     public function list(Request $request)
     {
-        $discounts = $this->service->getAllPaginated(filters: $request->query());
+        $discounts = $this->service->getAllPaginated(perPage: ListPagination::size(), filters: $request->query());
 
-        return Inertia::render('Discount/List', [
+        return ListPagination::render('Discount/List', [
             'discounts' => $discounts,
             'membershipPlans' => $this->membershipPlans(),
-        ]);
+        ], 'discounts');
     }
 
     public function create()

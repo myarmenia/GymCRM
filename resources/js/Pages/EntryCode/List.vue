@@ -1,10 +1,11 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
-import { Link, router, usePage } from "@inertiajs/vue3";
+import { Link, usePage } from "@inertiajs/vue3";
 import { useTrans } from "/resources/js/trans";
 import ToggleStatus from "@/Components/ToggleStatus.vue";
 import DeleteButton from "@/Components/DeleteButton.vue";
@@ -79,7 +80,7 @@ watch(
 );
 
 const applyFilters = (payload) => {
-    router.get(
+    visitList(
         route("entry-code.list", { locale: currentLocale.value }),
         payload,
         {
@@ -93,7 +94,7 @@ const applyFilters = (payload) => {
 const resetFilters = () => {
     filters.value = {};
 
-    router.get(
+    visitList(
         route("entry-code.list", { locale: currentLocale.value }),
         {},
         {
@@ -148,56 +149,22 @@ const resetFilters = () => {
                 </Link>
             </div>
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('action.action') }}</th>
                                 <th>{{ t('operations.token') }}</th>
                                 <th>{{ t('people.type') }}</th>
                                 <th>{{ t('people.gym') }}</th>
                                 <th>{{ t('status.status') }}</th>
                                 <th>{{ t('operations.activation') }}</th>
-                                <th>{{ t('action.action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="code in entryCodesList" :key="code.id">
                                 <td>{{ code.id }}</td>
-                                <td>{{ code.token }}</td>
-                                <td>{{ code.type }}</td>
-                                <td>{{ code.gym?.name ?? '-' }}</td>
-                                <!-- Status (active/inactive) -->
-                                <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="
-                                            code.status
-                                                ? 'bg-label-success'
-                                                : 'bg-label-danger'
-                                        "
-                                    >
-                                        {{
-                                            code.status
-                                                ? useTrans("app.status.active")
-                                                : useTrans("app.status.inactive")
-                                        }}
-                                    </span>
-                                </td>
-                                <!-- Activation (additional flag) -->
-                                <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="
-                                            code.activation
-                                                ? 'bg-label-info'
-                                                : 'bg-label-secondary'
-                                        "
-                                    >
-                                        {{ code.activation ? t('operations.activated') : t('operations.not_activated') }}
-                                    </span>
-                                </td>
-                                <!-- Actions -->
                                 <td>
                                     <div v-if="codeCapabilities.update || codeCapabilities.delete" class="dropdown">
                                         <button
@@ -248,14 +215,48 @@ const resetFilters = () => {
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ code.token }}</td>
+                                <td>{{ code.type }}</td>
+                                <!-- Status (active/inactive) -->
+                                <td>{{ code.gym?.name ?? '-' }}</td>
+                                <!-- Activation (additional flag) -->
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="
+                                            code.status
+                                                ? 'bg-label-success'
+                                                : 'bg-label-danger'
+                                        "
+                                    >
+                                        {{
+                                            code.status
+                                                ? useTrans("app.status.active")
+                                                : useTrans("app.status.inactive")
+                                        }}
+                                    </span>
+                                </td>
+                                <!-- Actions -->
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="
+                                            code.activation
+                                                ? 'bg-label-info'
+                                                : 'bg-label-secondary'
+                                        "
+                                    >
+                                        {{ code.activation ? t('operations.activated') : t('operations.not_activated') }}
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="entryCodes" />
             </div>
         </div>
     </Index>

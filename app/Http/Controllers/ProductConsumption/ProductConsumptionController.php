@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\ProductConsumption;
 
+use App\Support\ListPagination;
 use App\Helpers\MyHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ProductConsumption\ProductConsumptionStoreRequest;
@@ -79,16 +80,16 @@ class ProductConsumptionController extends Controller
                 });
             })
             ->latest()
-            ->paginate(10)
+            ->paginate(ListPagination::size())
             ->withQueryString();
 
-        return Inertia::render('ProductConsumption/Index', [
+        return ListPagination::render('ProductConsumption/Index', [
             'consumptions' => $consumptions,
             'paginationLinks' => $consumptions->links(),
             'filters' => [
                 'search' => $search,
             ],
-        ]);
+        ], 'consumptions');
     }
     public function create(Request $request)
     {

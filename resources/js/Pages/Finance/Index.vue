@@ -1,16 +1,19 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from "vue";
 import { Head, router, useForm, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/Index.vue";
 import Pagination from "@/Components/Pagination.vue";
+import MembershipSaleDetails from "./MembershipSaleDetails.vue";
 
 const translationPage = useTranslationPage()
 const t = (key, replacements = {}) => translate(translationPage.props.translations, `app.${key}`, replacements)
 
 const props = defineProps({
     transactions: Object,
+    selectedCustomer: { type: Object, default: null },
     filters: { type: Object, default: () => ({}) },
     summary: { type: Object, default: () => ({}) },
     categories: { type: Array, default: () => [] },
@@ -25,6 +28,20 @@ const page = usePage();
 const canCreate = computed(() => page.props.financeCapabilities?.create ?? props.canManage);
 const canReverse = computed(() => page.props.financeCapabilities?.reverse ?? props.canManage);
 const canManageCategories = computed(() => page.props.financeCapabilities?.categories ?? props.canManage);
+const openSaleTransactions = ref(new Set());
+const saleDetailsId = id => 'finance-sale-details-' + id;
+const saleDetailsButtonId = id => 'finance-sale-toggle-' + id;
+const isSaleDetailsOpen = id => openSaleTransactions.value.has(id);
+const toggleSaleDetails = id => {
+    if (isSaleDetailsOpen(id)) openSaleTransactions.value.delete(id);
+    else openSaleTransactions.value.add(id);
+};
+const closeSaleDetails = id => {
+    openSaleTransactions.value.delete(id);
+    document.getElementById(saleDetailsButtonId(id))?.focus();
+};
+watch(() => page.url, () => openSaleTransactions.value.clear());
+
 const showManualForm = ref(false);
 const showCategoryForm = ref(false);
 const reversalTransaction = ref(null);
@@ -40,6 +57,24 @@ const filters = ref({
     start_date: props.filters.start_date ?? "",
     end_date: props.filters.end_date ?? "",
     search: props.filters.search ?? "",
+    customer_search: props.filters.customer_search ?? props.selectedCustomer?.name ?? "",
+});
+
+const selectedCustomer = ref(props.selectedCustomer);
+const supportsCustomerFilter = computed(() => {
+    const category = props.categories.find(item => String(item.id) === String(filters.value.category_id));
+    return ['membership_payment', 'membership_refund'].includes(category?.code);
+});
+watch(supportsCustomerFilter, enabled => {
+    if (!enabled) {
+        filters.value.customer_search = "";
+        selectedCustomer.value = null;
+    }
+});
+watch(() => props.filters, values => {
+    for (const key of Object.keys(filters.value)) filters.value[key] = values[key] ?? "";
+    selectedCustomer.value = props.selectedCustomer;
+    filters.value.customer_search = values.customer_search ?? selectedCustomer.value?.name ?? "";
 });
 
 const form = useForm({
@@ -113,13 +148,22 @@ const money = (value) =>
         maximumFractionDigits: 2,
     })} ֏`;
 
-const activeFilterParams = computed(() =>
-    Object.fromEntries(
-        Object.entries(filters.value).filter(
-            ([, value]) => value !== "" && value !== null,
-        ),
-    ),
-);
+const activeFilterParams = computed(() => {
+    const { customer_search, ...otherFilters } = filters.value;
+    const params = Object.fromEntries(
+        Object.entries(otherFilters).filter(([, value]) => value !== "" && value !== null),
+    );
+
+    if (supportsCustomerFilter.value) {
+        if (selectedCustomer.value) {
+            params.person_id = selectedCustomer.value.id;
+        } else if (customer_search.trim()) {
+            params.customer_search = customer_search.trim();
+        }
+    }
+
+    return params;
+});
 
 const exportHref = computed(() =>
     route("finance.export", {
@@ -136,18 +180,15 @@ const printHref = computed(() =>
 );
 
 const applyFilters = () => {
-    router.get(
+    visitList(
         route("finance.index", { locale: currentLocale }),
-        Object.fromEntries(
-            Object.entries(filters.value).filter(
-                ([, value]) => value !== "" && value !== null,
-            ),
-        ),
+        activeFilterParams.value,
         { preserveState: true, preserveScroll: true, replace: true },
     );
 };
 
 const resetFilters = () => {
+    selectedCustomer.value = null;
     Object.keys(filters.value).forEach((key) => {
         filters.value[key] = "";
     });
@@ -246,7 +287,7 @@ const creatorName = (creator) =>
         : t('operations.system');
 
 const rowNumber = (index) =>
-    (Number(props.transactions.current_page ?? 1) - 1) *
+    (props.transactions.selected_size === "all" ? 0 : Number(props.transactions.current_page ?? 1) - 1) *
         Number(props.transactions.per_page ?? 25) +
     index +
     1;
@@ -445,8 +486,8 @@ const rowNumber = (index) =>
 
             <div class="card border-0 shadow-sm">
                  <div class="card-body border-bottom"> 
-                    <div class="row g-2">
-                        <div class="col-lg-2 col-md-4"><input v-model="filters.search" class="form-control" :placeholder="t('inventory.search_2')" @keyup.enter="applyFilters" /></div>
+                    <form class="row g-2" @submit.prevent="applyFilters">
+                        <div class="col-lg-2 col-md-4"><input v-model="filters.search" class="form-control" :placeholder="t('inventory.search_2')" /></div>
                         <div v-if="gyms.length" class="col-lg-2 col-md-4">
                             <select v-model="filters.gym_id" class="form-select"><option value="">{{ t('operations.all_gyms') }}</option><option v-for="gym in gyms" :key="gym.id" :value="gym.id">{{ gym.name }}</option></select>
                         </div>
@@ -459,6 +500,18 @@ const rowNumber = (index) =>
                         <div class="col-lg-2 col-md-4">
                             <select v-model="filters.category_id" class="form-select"><option value="">{{ t('inventory.all_categories') }}</option><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select>
                         </div>
+                        <div class="col-lg-2 col-md-4" :title="supportsCustomerFilter ? undefined : t('finance_sale.customer_filter')">
+                            <input
+                                v-model.trim="filters.customer_search"
+                                type="search"
+                                class="form-control"
+                                maxlength="100"
+                                :placeholder="t('finance_sale.customer_name')"
+                                :aria-label="t('finance_sale.customer_name')"
+                                :disabled="!supportsCustomerFilter"
+                                @input="selectedCustomer = null"
+                            />
+                        </div>
                         <div class="col-lg-2 col-md-4">
                             <select v-model="filters.creator_id" class="form-select">
                                 <option value="">{{ t('operations.all_creators') }}</option>
@@ -470,46 +523,70 @@ const rowNumber = (index) =>
                         <div class="col-lg-2 col-md-4"><input v-model="filters.start_date" type="date" class="form-control" /></div>
                         <div class="col-lg-2 col-md-4"><input v-model="filters.end_date" type="date" class="form-control" /></div>
                         <div class="col-lg-2 col-md-4 d-flex gap-2">
-                            <button class="btn btn-primary flex-grow-1" @click="applyFilters">{{ t('filter.submit') }}</button>
-                            <button class="btn btn-outline-secondary" @click="resetFilters">×</button>
+                            <button type="submit" class="btn btn-primary flex-grow-1">{{ t('filter.submit') }}</button>
+                            <button type="button" class="btn btn-outline-secondary" @click="resetFilters">×</button>
                         </div>
-                    </div>
+                    </form>
                 </div> 
 
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table table-hover align-middle mb-0">
-                        <thead><tr><th>#</th><th>{{ t('filter.date') }}</th><th>{{ t('people.category') }}</th><th>{{ t('people.payment') }}</th><th>{{ t('people.description') }}</th><th>{{ t('auth.login') }}</th><th>{{ t('people.exit') }}</th><th>{{ t('inventory.recorded_by') }}</th><th></th></tr></thead>
+                        <thead><tr><th>#</th><th>{{ t('finance_sale.operation') }}</th><th>{{ t('filter.date') }}</th><th>{{ t('people.category') }}</th><th>{{ t('people.payment') }}</th><th>{{ t('people.description') }}</th><th>{{ t('auth.login') }}</th><th>{{ t('people.exit') }}</th><th>{{ t('inventory.recorded_by') }}</th></tr></thead>
                         <tbody>
-                            <tr v-for="(transaction, index) in transactions.data" :key="transaction.id">
-                                <td>{{ rowNumber(index) }}/#{{ transaction.id }}</td>
-                                <td class="text-nowrap">{{ new Date(transaction.occurred_at).toLocaleString("hy-AM") }}</td>
-                                <td><span class="badge bg-label-secondary">{{ transaction.category?.name }}</span></td>
-                                <td>
-                                    {{ translatedName(transaction.payment_method) }}
-                                    <small v-if="transaction.card_type" class="d-block text-muted">{{ transaction.card_type.name }}</small>
-                                </td>
-                                <td>
-                                    <div>{{ transaction.description ?? "-" }}</div>
-                                    <small v-if="transaction.reference" class="text-muted">{{ transaction.reference }}</small>
-                                    <small v-if="transaction.status === 'reversed'" class="d-block text-warning">{{ t('staff_reports.refund') }}</small>
-                                </td>
-                                <td class="fw-semibold text-success">{{ transaction.direction === "income" ? money(transaction.amount) : "—" }}</td>
-                                <td class="fw-semibold text-danger">{{ transaction.direction === "expense" ? money(transaction.amount) : "—" }}</td>
-                                <td>{{ creatorName(transaction.creator) }}</td>
-                                <td>
-                                    <button
-                                        v-if="canReverse && transaction.source_type === 'manual' && transaction.status !== 'reversed' && !transaction.reversal_of_id"
-                                        type="button"
-                                        class="btn btn-sm btn-outline-danger"
-                                        @click="reverseTransaction(transaction)"
-                                    >{{ t('staff_reports.refund') }}</button>
-                                </td>
-                            </tr>
+                            <template v-for="(transaction, index) in transactions.data" :key="transaction.id">
+                                <tr>
+                                    <td>{{ rowNumber(index) }}/#{{ transaction.id }}</td>
+                                    <td>
+                                        <button
+                                            v-if="transaction.membership_sale_details"
+                                            :id="saleDetailsButtonId(transaction.id)"
+                                            :aria-expanded="isSaleDetailsOpen(transaction.id)"
+                                            :aria-controls="isSaleDetailsOpen(transaction.id) ? saleDetailsId(transaction.id) : undefined"
+                                            type="button"
+                                            class="btn btn-sm btn-outline-primary text-nowrap"
+                                            @click="toggleSaleDetails(transaction.id)"
+                                        >
+                                            {{ t(isSaleDetailsOpen(transaction.id) ? 'finance_sale.close_details' : 'finance_sale.details') }}
+                                            <i class="ti" :class="isSaleDetailsOpen(transaction.id) ? 'tabler-chevron-up' : 'tabler-chevron-down'" aria-hidden="true"></i>
+                                        </button>
+                                        <button
+                                            v-else-if="canReverse && transaction.source_type === 'manual' && transaction.status !== 'reversed' && !transaction.reversal_of_id"
+                                            type="button"
+                                            class="btn btn-sm btn-outline-danger"
+                                            @click="reverseTransaction(transaction)"
+                                        >{{ t('staff_reports.refund') }}</button>
+                                    </td>
+                                    <td class="text-nowrap">{{ new Date(transaction.occurred_at).toLocaleString("hy-AM") }}</td>
+                                    <td><span class="badge bg-label-secondary">{{ transaction.category?.name }}</span></td>
+                                    <td>
+                                        {{ translatedName(transaction.payment_method) }}
+                                        <small v-if="transaction.card_type" class="d-block text-muted">{{ transaction.card_type.name }}</small>
+                                    </td>
+                                    <td>
+                                        <div>{{ transaction.description ?? "-" }}</div>
+                                        <small v-if="transaction.reference" class="text-muted">{{ transaction.reference }}</small>
+                                        <small v-if="transaction.status === 'reversed'" class="d-block text-warning">{{ t('staff_reports.refund') }}</small>
+                                    </td>
+                                    <td class="fw-semibold text-success">{{ transaction.direction === "income" ? money(transaction.amount) : "—" }}</td>
+                                    <td class="fw-semibold text-danger">{{ transaction.direction === "expense" ? money(transaction.amount) : "—" }}</td>
+                                    <td>{{ creatorName(transaction.creator) }}</td>
+                                </tr>
+                                <tr v-if="transaction.membership_sale_details && isSaleDetailsOpen(transaction.id)" class="table-light">
+                                    <td colspan="9" class="p-3">
+                                        <MembershipSaleDetails
+                                            :id="saleDetailsId(transaction.id)"
+                                            :sale="transaction.membership_sale_details"
+                                            :transaction="transaction"
+                                            @close="closeSaleDetails(transaction.id)"
+                                        />
+                                    </td>
+                                </tr>
+                            </template>
                             <tr v-if="!transactions.data?.length"><td colspan="9" class="text-center text-muted py-5">{{ t('people.no_transactions') }}</td></tr>
                         </tbody>
                     </table>
-                </div>
-                <div class="card-footer"><Pagination :links="transactions.links" /></div>
+                </TableScroll>
+                <div class="card-footer"><Pagination :paginator="transactions" list="transactions" /></div>
             </div>
         </div>
 

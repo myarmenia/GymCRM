@@ -385,6 +385,26 @@ class MemberAccessTest extends TestCase
         $this->get('/en/person/list')->assertForbidden();
     }
 
+    public function test_pagination_and_append_keep_customers_scoped_and_recheck_module_access(): void
+    {
+        $this->grant(['members.view']);
+        for ($i = 0; $i < 120; $i++) {
+            $client = Person::query()->create([...$this->payload(), 'name' => 'Paged '.$i]);
+            $client->gyms()->attach($this->gym->id);
+        }
+        foreach ([['10', 10], ['999999', 20], ['all', 100]] as [$size, $count]) {
+            $this->get('/en/person/list?per_page='.$size.'&gym_id='.$this->other->id)->assertOk()->assertInertia(fn (Assert $p) => $p
+                ->has('people.data', $count)->where('people.total', 121)
+                ->where('people.data', fn ($rows) => ! collect($rows)->contains('id', $this->foreign->id))->etc());
+        }
+        $headers = ['X-List-Append' => 'people'];
+        $this->get('/en/person/list?per_page=all&page=2&gym_id='.$this->other->id, $headers)->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->has('people.data', 21)->where('people.total', 121)->where('people.current_page', 2)
+            ->where('people.data', fn ($rows) => ! collect($rows)->contains('id', $this->foreign->id))->etc());
+        GymModule::where('gym_id', $this->gym->id)->where('module_key', 'members')->update(['enabled' => false]);
+        $this->get('/en/person/list?per_page=all&page=2', $headers)->assertForbidden();
+    }
+
     private function legacyCombinedView(): void
     {
         $permissions = config('access.modules.members.permissions');

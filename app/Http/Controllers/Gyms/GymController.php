@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Gyms;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Models\Gym;
 use App\Services\Gyms\GymService;
@@ -33,13 +34,13 @@ class GymController extends Controller
         }
 
         $gyms = $isOwner
-            ? $this->gymService->getAll()
-            : Gym::query()->whereKey($user->gym_id)->get();
-        $gyms->load('setting');
-        return Inertia::render('Gyms/List', [
+            ? $this->gymService->getAllPaginated(ListPagination::size())
+            : Gym::query()->whereKey($user->gym_id)->paginate(ListPagination::size());
+        $gyms->getCollection()->load('setting');
+        return ListPagination::render('Gyms/List', [
             'gyms' => $gyms,
             'canManageSettings' => $isOwner,
-        ]);
+        ], 'gyms');
     }
 
     public function create()

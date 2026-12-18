@@ -63,6 +63,7 @@ class TrainerRepository extends BaseRepository implements TrainerInterface
             ->when(!empty($filters['email']), function ($q) use ($filters) {
                 $q->where('email', 'like', '%' . $filters['email'] . '%');
             })
+            ->orderBy('id')
             ->paginate($perPage)
             ->withQueryString();
     }

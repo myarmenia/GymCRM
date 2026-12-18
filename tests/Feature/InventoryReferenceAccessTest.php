@@ -371,6 +371,16 @@ class InventoryReferenceAccessTest extends TestCase
         $this->assertSame(2, $own->batches()->count());
     }
 
+    public function test_catalog_selection_options_use_separate_page_numbers(): void
+    {
+        $this->grant(['products.access']);
+        $warehouse = $this->warehouse($this->gym);
+        $category = $this->category($this->gym);
+        $this->get('/en/products?page=2&per_page=10')->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->has('warehouses.data', 1)->where('warehouses.data.0.id', $warehouse->id)
+            ->has('categories.data', 1)->where('categories.data.0.id', $category->id)->etc());
+    }
+
     private function product(?Gym $gym = null): InventoryProduct
     {
         $gym ??= $this->gym;

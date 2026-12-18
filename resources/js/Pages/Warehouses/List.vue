@@ -1,9 +1,10 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue';
 import { Head, router, usePage, Link } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import DeleteButton from '@/Components/DeleteButton.vue';
 import ToggleStatus from '@/Components/ToggleStatus.vue';
 import { useAuth } from '@/composables/useAuth';
@@ -24,6 +25,7 @@ const props = defineProps({
 const warehousesList = ref(props.warehouses.data);
 
 
+watch(() => props.warehouses.data, rows => { warehousesList.value = [...rows] })
 </script>
 
 <template>
@@ -40,31 +42,22 @@ const warehousesList = ref(props.warehouses.data);
                     {{ t('inventory.add_new_warehouse') }}
                 </button>
             </div>
-            <div class="table-responsive text-nowrap">
+            <TableScroll class="text-nowrap">
                 <table class="table">
                     <thead>
                         <tr>
                             <th>ID</th>
+                            <th>{{ t('action.action') }}</th>
                             <th>{{ t('auth.name') }}</th>
                             <th>{{ t('people.gym') }}</th>
                             <th>{{ t('inventory.type') }}</th>
                             <th>{{ t('filter.phone') }}</th>
                             <th>{{ t('status.status') }}</th>
-                            <th>{{ t('action.action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr v-for="warehouse in warehousesList" :key="warehouse.id">
                             <td>{{ warehouse.id }}</td>
-                            <td><strong>{{ warehouse.name }}</strong></td>
-                            <td>{{ warehouse.gym?.name }}</td>
-                            <td>{{ warehouse.type ?? '-' }}</td>
-                            <td>{{ warehouse.phone ?? '-' }}</td>
-                            <td>
-                                <span :class="warehouse.status ? 'badge bg-label-success' : 'badge bg-label-danger'">
-                                    {{ warehouse.status ? t('status.active') : t('inventory.inactive') }}
-                                </span>
-                            </td>
                             <td>
                                 <div v-if="canManageWarehouses" class="dropdown">
                                     <button
@@ -115,10 +108,22 @@ const warehousesList = ref(props.warehouses.data);
                                     </div>
                                 </div>
                             </td>
+                            <td><strong>{{ warehouse.name }}</strong></td>
+                            <td>{{ warehouse.gym?.name }}</td>
+                            <td>{{ warehouse.type ?? '-' }}</td>
+                            <td>{{ warehouse.phone ?? '-' }}</td>
+                            <td>
+                                <span :class="warehouse.status ? 'badge bg-label-success' : 'badge bg-label-danger'">
+                                    {{ warehouse.status ? t('status.active') : t('inventory.inactive') }}
+                                </span>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
+                <div class="card-footer">
+                    <Pagination :paginator="warehouses" list="warehouses" />
+                </div>
         </div>
     </Index>
 </template>

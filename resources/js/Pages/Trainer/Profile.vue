@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
@@ -13,13 +14,14 @@ const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy
 
 const props = defineProps({
     trainer: Object,
+    memberships: Object,
+    commissions: Object,
+    monthlySalaries: Object,
+    profileTotals: Object,
 })
 
 const activeTab = ref('memberships')
 
-const memberships = computed(() => props.trainer?.trained_person_memberships ?? [])
-const commissions = computed(() => props.trainer?.trainer_commissions ?? [])
-const monthlySalaries = computed(() => props.trainer?.trainer_monthly_salaries ?? [])
 
 const translatedName = item => item?.translations?.find(translation => translation.locale === currentLocale.value)?.name
     ?? item?.name
@@ -77,22 +79,14 @@ const salaryStatusClass = status => ({
     reject: 'bg-label-danger',
 }[status] ?? 'bg-label-secondary')
 
-const totalCommissions = computed(() => commissions.value.reduce((total, item) => total + Number(item.salary_amount || 0), 0))
-const totalMonthlySalaries = computed(() => monthlySalaries.value.reduce((total, item) => total + Number(item.price || 0), 0))
-const paidSalaries = computed(() => monthlySalaries.value
-    .filter(item => item.status === 'paid')
-    .reduce((total, item) => total + Number(item.price || 0), 0))
-const pendingSalaries = computed(() => monthlySalaries.value
-    .filter(item => item.status === 'pending')
-    .reduce((total, item) => total + Number(item.price || 0), 0))
 const stats = computed(() => [
-    { label: t('staff_reports.total_memberships'), value: memberships.value.length, icon: 'tabler-id-badge-2', className: 'bg-label-primary' },
-    { label: t('people.active_memberships'), value: memberships.value.filter(item => item.status === 'active').length, icon: 'tabler-circle-check', className: 'bg-label-success' },
-    { label: t('staff_reports.completed_memberships'), value: memberships.value.filter(item => ['expired', 'cancelled', 'deleted'].includes(item.status)).length, icon: 'tabler-circle-x', className: 'bg-label-secondary' },
-    { label: t('staff_reports.total_commissions'), value: formatAmount(totalCommissions.value), icon: 'tabler-cash', className: 'bg-label-info' },
-    { label: t('staff_reports.monthly_salaries'), value: formatAmount(totalMonthlySalaries.value), icon: 'tabler-calendar-dollar', className: 'bg-label-primary' },
-    { label: t('staff_reports.paid_salaries'), value: formatAmount(paidSalaries.value), icon: 'tabler-check', className: 'bg-label-success' },
-    { label: t('staff_reports.pending_salaries'), value: formatAmount(pendingSalaries.value), icon: 'tabler-clock', className: 'bg-label-warning' },
+    { label: t('staff_reports.total_memberships'), value: props.profileTotals.memberships, icon: 'tabler-id-badge-2', className: 'bg-label-primary' },
+    { label: t('people.active_memberships'), value: props.profileTotals.activeMemberships, icon: 'tabler-circle-check', className: 'bg-label-success' },
+    { label: t('staff_reports.completed_memberships'), value: props.profileTotals.completedMemberships, icon: 'tabler-circle-x', className: 'bg-label-secondary' },
+    { label: t('staff_reports.total_commissions'), value: formatAmount(props.profileTotals.commissions), icon: 'tabler-cash', className: 'bg-label-info' },
+    { label: t('staff_reports.monthly_salaries'), value: formatAmount(props.profileTotals.salaries), icon: 'tabler-calendar-dollar', className: 'bg-label-primary' },
+    { label: t('staff_reports.paid_salaries'), value: formatAmount(props.profileTotals.paidSalaries), icon: 'tabler-check', className: 'bg-label-success' },
+    { label: t('staff_reports.pending_salaries'), value: formatAmount(props.profileTotals.pendingSalaries), icon: 'tabler-clock', className: 'bg-label-warning' },
 ].filter((_, index) => index < 3 || (page.props.canViewTrainerSalary ?? true)))
 
 const customerName = membership => fullName(membership?.person)
@@ -302,7 +296,7 @@ const salaryMembership = salary => salary?.person_membership
             </div>
 
             <div class="card-body pt-4">
-                <div v-if="activeTab === 'memberships'" class="table-responsive">
+                <TableScroll v-if="activeTab === 'memberships'">
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
@@ -315,7 +309,7 @@ const salaryMembership = salary => salary?.person_membership
                         </thead>
                         <tbody>
                             <tr
-                                v-for="membership in memberships"
+                                v-for="membership in memberships.data"
                                 :key="membership.id"
                             >
                                 <td>{{ customerName(membership) }}</td>
@@ -331,16 +325,17 @@ const salaryMembership = salary => salary?.person_membership
                                 <td>{{ formatDate(membership.start_date) }}</td>
                                 <td>{{ formatDate(membership.valid_at || membership.end_date) }}</td>
                             </tr>
-                            <tr v-if="!memberships.length">
+                            <tr v-if="!memberships.data.length">
                                 <td colspan="5" class="text-center text-muted">
                                     {{ t('people.no_memberships') }}
                                 </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                    <Pagination :paginator="memberships" list="memberships" />
+                </TableScroll>
 
-                <div v-else-if="activeTab === 'commissions'" class="table-responsive">
+                <TableScroll v-else-if="activeTab === 'commissions'">
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
@@ -354,7 +349,7 @@ const salaryMembership = salary => salary?.person_membership
                         </thead>
                         <tbody>
                             <tr
-                                v-for="commission in commissions"
+                                v-for="commission in commissions.data"
                                 :key="commission.id"
                             >
                                 <td>{{ commission.id }}</td>
@@ -364,16 +359,17 @@ const salaryMembership = salary => salary?.person_membership
                                 <td>{{ salaryStatusLabel(commission.status) }}</td>
                                 <td>{{ membershipPlanName(commissionMembership(commission)) }}</td>
                             </tr>
-                            <tr v-if="!commissions.length">
+                            <tr v-if="!commissions.data.length">
                                 <td colspan="6" class="text-center text-muted">
                                     {{ t('staff_reports.no_commissions') }}
                                 </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                    <Pagination :paginator="commissions" list="commissions" />
+                </TableScroll>
 
-                <div v-else class="table-responsive">
+                <TableScroll v-else>
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
@@ -386,7 +382,7 @@ const salaryMembership = salary => salary?.person_membership
                         </thead>
                         <tbody>
                             <tr
-                                v-for="salary in monthlySalaries"
+                                v-for="salary in monthlySalaries.data"
                                 :key="salary.id"
                             >
                                 <td>{{ salary.id }}</td>
@@ -402,14 +398,15 @@ const salaryMembership = salary => salary?.person_membership
                                 </td>
                                 <td>{{ membershipPlanName(salaryMembership(salary)) }}</td>
                             </tr>
-                            <tr v-if="!monthlySalaries.length">
+                            <tr v-if="!monthlySalaries.data.length">
                                 <td colspan="5" class="text-center text-muted">
                                     {{ t('staff_reports.no_monthly_salaries') }}
                                 </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                    <Pagination :paginator="monthlySalaries" list="monthlySalaries" />
+                </TableScroll>
             </div>
         </div>
     </Index>

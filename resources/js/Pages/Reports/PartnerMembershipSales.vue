@@ -1,7 +1,8 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import axios from 'axios'
-import { Head, Link, router, usePage } from '@inertiajs/vue3'
+import { Head, Link, usePage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue'
 import Pagination from '@/Components/Pagination.vue'
 import { translate } from '/resources/js/trans'
@@ -13,7 +14,7 @@ const locale = computed(() => page.props.locale ?? 'hy')
 const t = key => translate(page.props.translations, 'app.partner_sales.' + key)
 const form = reactive({ ...props.filters })
 const query = () => Object.fromEntries(Object.entries(form).filter(([, value]) => value !== '' && value !== null))
-const apply = () => router.get(route('reports.partner-membership-sales', { locale: locale.value }), query(), { preserveState: true, replace: true })
+const apply = () => visitList(route('reports.partner-membership-sales', { locale: locale.value }), query(), { preserveState: true, replace: true })
 const exportUrl = computed(() => route('reports.partner-membership-sales.export', { locale: locale.value, ...query() }))
 const partners = computed(() => form.gym_id ? props.partners.filter(partner => Number(partner.gym_id) === Number(form.gym_id)) : props.partners)
 const savedInvoicePartners = ref(props.invoiceForm?.partners ?? [])
@@ -243,26 +244,26 @@ const moneyFields = ['total', 'transferred', 'other_paid', 'refunded', 'net_paid
         </div>
 
         <div class="card">
-            <div class="table-responsive">
+            <TableScroll>
                 <table class="table table-bordered align-middle text-nowrap">
                     <thead><tr>
                         <th>ID</th>
-                        <th v-for="field in ['sold_at', 'partner', 'customer', 'membership', 'gym', ...moneyFields, 'status']" :key="field">{{ t(field) }}</th>
                         <th>{{ t('details') }}</th>
+                        <th v-for="field in ['sold_at', 'partner', 'customer', 'membership', 'gym', ...moneyFields, 'status']" :key="field">{{ t(field) }}</th>
                     </tr></thead>
                     <tbody>
                         <tr v-for="sale in sales.data" :key="sale.id">
                             <td>{{ sale.id }}</td>
+                            <td><Link :href="route('membership_sale.payments', { locale, id: sale.id })" class="btn btn-sm btn-label-primary">{{ t('details') }}</Link></td>
                             <td v-for="field in ['sold_at', 'partner', 'customer', 'membership', 'gym']" :key="field">{{ sale[field] }}</td>
                             <td v-for="field in moneyFields" :key="field">{{ money(sale[field]) }}</td>
                             <td>{{ sale.status }}</td>
-                            <td><Link :href="route('membership_sale.payments', { locale, id: sale.id })" class="btn btn-sm btn-label-primary">{{ t('details') }}</Link></td>
                         </tr>
                         <tr v-if="!sales.data.length"><td colspan="14" class="text-center text-muted py-4">{{ t('no_sales') }}</td></tr>
                     </tbody>
                 </table>
-            </div>
-            <div class="card-footer"><Pagination :links="sales.links" /></div>
+            </TableScroll>
+            <div class="card-footer"><Pagination :paginator="sales" list="sales" /></div>
         </div>
     </Index>
 </template>

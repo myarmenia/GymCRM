@@ -23,7 +23,7 @@ class PersonVisitService
     ) {
     }
 
-    public function pageData(int $personId): array
+    public function pageData(int $personId, ?int $perPage = null): array
     {
         $user = Auth::user();
         $person = $this->personQueryForUser($user)
@@ -58,7 +58,7 @@ class PersonVisitService
             );
         }
 
-        $recentAttendances = AttendanceSheet::query()
+        $attendanceQuery = AttendanceSheet::query()
             ->with(['personMemberships.membershipPlan.translations', 'visitorServiceUses.sale:id,name'])
             ->where('relation_type', Person::class)
             ->where('relation_id', $person->id)
@@ -66,9 +66,8 @@ class PersonVisitService
                 $query->where('gym_id', $user->gym_id);
             })
             ->latest('date')
-            ->latest('id')
-            ->limit(10)
-            ->get();
+            ->latest('id');
+        $recentAttendances = $perPage === null ? $attendanceQuery->limit(10)->get() : $attendanceQuery->paginate($perPage);
 
         $lastAttendance = AttendanceSheet::query()
             ->with('personMemberships.membershipPlan.translations')

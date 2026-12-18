@@ -1,5 +1,6 @@
 <script setup>
 import { useMembershipAccess } from '@/composables/useMembershipAccess'
+import Pagination from '@/Components/Pagination.vue';
 import { computed, nextTick, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
 import InputError from '@/Components/InputError.vue'
@@ -20,6 +21,7 @@ const { confirm } = useConfirm()
 const alert = useAlert()
 
 const props = defineProps({
+    paymentHistory: { type: Object, required: true },
     membershipSale: Object,
     paymentMethods: {
         type: Array,
@@ -85,6 +87,10 @@ const terminationForm = useForm({
 const membership = computed(() => props.membershipSale.person_memberships?.[0] ?? null)
 const saleDiscounts = computed(() => props.membershipSale.discounts ?? [])
 const transactions = computed(() => props.membershipSale.payments ?? [])
+const visibleTransactions = computed(() => {
+    const byId = new Map(transactions.value.map(payment => [payment.id, payment]));
+    return props.paymentHistory.data.map(({ id }) => byId.get(id)).filter(Boolean);
+})
 const debt = computed(() => Number(props.debtAmount || 0))
 const paid = computed(() => Number(props.paidAmount || 0))
 const refunded = computed(() => Number(props.refundedAmount || 0))
@@ -818,7 +824,7 @@ const cancelMembership = async () => {
                         </div>
                     </div>
 
-                    <div v-if="terminationRefundBreakdown.length" class="table-responsive mb-3">
+                    <TableScroll v-if="terminationRefundBreakdown.length" class="mb-3">
                         <table class="table table-sm table-bordered mb-0">
                             <thead>
                                 <tr>
@@ -838,7 +844,7 @@ const cancelMembership = async () => {
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
 
                     <div class="mb-3">
                         <InputLabel :value="t('people.notes')" />
@@ -912,13 +918,14 @@ const cancelMembership = async () => {
                 <h5 class="mb-0">{{ t('sales.transaction_history') }}</h5>
             </div>
             <div class="card-body">
-                <div
-                    v-if="transactions.length"
-                    class="table-responsive text-nowrap"
+                <TableScroll
+                    v-if="visibleTransactions.length"
+                    class="text-nowrap"
                 >
                     <table class="table table-bordered">
                         <thead>
                             <tr>
+                                <th>{{ t('people.action') }}</th>
                                 <th>{{ t('people.amount') }}</th>
                                 <th>{{ t('sales.method') }}</th>
                                 <th>{{ t('sales.card') }}</th>
@@ -926,42 +933,14 @@ const cancelMembership = async () => {
                                 <th>{{ t('membership.status') }}</th>
                                 <th>{{ t('sales.fiscal_receipt_2') }}</th>
                                 <th>{{ t('people.date') }}</th>
-                                <th>{{ t('people.action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr
-                                v-for="transaction in transactions"
+                                v-for="transaction in visibleTransactions"
                                 :key="transaction.id"
                                 :class="{ 'table-danger': transaction.type === 'refund' }"
                             >
-                                <td>{{ formatAmount(transaction.amount) }}</td>
-                                <td>{{ translatedName(transaction.payment_method) }}</td>
-                                <td>{{ transaction.card_type?.name ?? transaction.card_type?.slug ?? '-' }}</td>
-                                <td>{{ transactionTypeLabel(transaction.type) }}</td>
-                                <td>
-                                    <span :class="{ 'badge bg-label-danger': transaction.awaiting_card_confirmation }">
-                                        {{ transaction.awaiting_card_confirmation ? t('sales.card_payment_awaiting_bank') : paymentStatusLabel(transaction.status) }}
-                                    </span>
-                                    <div v-if="transaction.hdm_response_code === 164" class="text-danger text-wrap mt-2" style="min-width: 180px; max-width: 320px">
-                                        {{ t('sales.card_payment_hdm_164') }}
-                                    </div>
-                                    <div v-if="transaction.card_decline_reason" class="text-danger text-wrap">{{ transaction.card_decline_reason }}</div>
-                                    <details v-if="transaction.card_resolution" class="text-wrap mt-2" style="min-width: 180px; max-width: 320px">
-                                        <summary>{{ t('sales.card_resolution_recorded') }}</summary>
-                                        <div v-for="(resolution, index) in transaction.card_resolution_history" :key="index" class="mt-2">
-                                            <div>{{ t(`sales.card_resolution_${resolution.outcome}`) }}</div>
-                                            <div>{{ resolution.actor_name }} · {{ resolutionTime(resolution.resolved_at) }}</div>
-                                            <div v-if="resolution.evidence_source">{{ t(`sales.card_resolution_${resolution.evidence_source}`) }}</div>
-                                            <div v-if="resolution.reason" class="text-break" style="white-space: pre-wrap">{{ resolution.reason }}</div>
-                                        </div>
-                                    </details>
-                                    <span v-if="transaction.card_refund_processed_externally" class="badge bg-label-info text-wrap mt-1">{{ t('sales.card_payment_refunded_externally') }}</span>
-                                </td>
-                                <td>
-                                    <div>{{ transaction.is_hdm ? t('membership.yes') : t('membership.no') }}</div>
-                                </td>
-                                <td>{{ formatDate(transaction.created_at) }}</td>
                                 <td>
                                     <span
                                         v-if="transaction.type === 'payment' && transaction.hdm_payment_closed_by_return"
@@ -1003,16 +982,44 @@ const cancelMembership = async () => {
                                     </button>
                                     <span v-else>-</span>
                                 </td>
+                                <td>{{ formatAmount(transaction.amount) }}</td>
+                                <td>{{ translatedName(transaction.payment_method) }}</td>
+                                <td>{{ transaction.card_type?.name ?? transaction.card_type?.slug ?? '-' }}</td>
+                                <td>{{ transactionTypeLabel(transaction.type) }}</td>
+                                <td>
+                                    <span :class="{ 'badge bg-label-danger': transaction.awaiting_card_confirmation }">
+                                        {{ transaction.awaiting_card_confirmation ? t('sales.card_payment_awaiting_bank') : paymentStatusLabel(transaction.status) }}
+                                    </span>
+                                    <div v-if="transaction.hdm_response_code === 164" class="text-danger text-wrap mt-2" style="min-width: 180px; max-width: 320px">
+                                        {{ t('sales.card_payment_hdm_164') }}
+                                    </div>
+                                    <div v-if="transaction.card_decline_reason" class="text-danger text-wrap">{{ transaction.card_decline_reason }}</div>
+                                    <details v-if="transaction.card_resolution" class="text-wrap mt-2" style="min-width: 180px; max-width: 320px">
+                                        <summary>{{ t('sales.card_resolution_recorded') }}</summary>
+                                        <div v-for="(resolution, index) in transaction.card_resolution_history" :key="index" class="mt-2">
+                                            <div>{{ t(`sales.card_resolution_${resolution.outcome}`) }}</div>
+                                            <div>{{ resolution.actor_name }} · {{ resolutionTime(resolution.resolved_at) }}</div>
+                                            <div v-if="resolution.evidence_source">{{ t(`sales.card_resolution_${resolution.evidence_source}`) }}</div>
+                                            <div v-if="resolution.reason" class="text-break" style="white-space: pre-wrap">{{ resolution.reason }}</div>
+                                        </div>
+                                    </details>
+                                    <span v-if="transaction.card_refund_processed_externally" class="badge bg-label-info text-wrap mt-1">{{ t('sales.card_payment_refunded_externally') }}</span>
+                                </td>
+                                <td>
+                                    <div>{{ transaction.is_hdm ? t('membership.yes') : t('membership.no') }}</div>
+                                </td>
+                                <td>{{ formatDate(transaction.created_at) }}</td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
                 <div
                     v-else
                     class="text-muted"
                 >
                     {{ t('people.no_transactions') }}
                 </div>
+                <Pagination :paginator="paymentHistory" list="paymentHistory" />
             </div>
         </div>
 
@@ -1023,9 +1030,9 @@ const cancelMembership = async () => {
                         <h5 class="mb-0">{{ t('sales.applied_membership_discounts') }}</h5>
                     </div>
                     <div class="card-body">
-                        <div
+                        <TableScroll
                             v-if="saleDiscounts.length"
-                            class="table-responsive text-nowrap"
+                            class="text-nowrap"
                         >
                             <table class="table table-bordered">
                                 <thead>
@@ -1048,7 +1055,7 @@ const cancelMembership = async () => {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
                         <div
                             v-else
                             class="text-muted"

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Partners;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Partners\StorePartnerRequest;
 use App\Http\Requests\Partners\UpdatePartnerRequest;
@@ -16,12 +17,12 @@ class PartnerController extends Controller
 
     public function list()
     {
-        $partners = $this->partnerService->all();
+        $partners = $this->partnerService->all(ListPagination::size());
         
-        return Inertia::render('Partners/List', [
+        return ListPagination::render('Partners/List', [
             'partners' => $partners,
             'partnerCapabilities' => $this->partnerService->capabilities()
-        ]);
+        ], 'partners');
     }
 
     public function create()

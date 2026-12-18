@@ -289,6 +289,18 @@ class FinanceAccessTest extends TestCase
         $this->get('/en/finance')->assertForbidden();
     }
 
+    public function test_customer_lookup_requires_finance_view_and_rechecks_module(): void
+    {
+        $url = '/en/finance/customers?category_id=999999&gym_id='.$this->other->id.'&q=Client';
+        $this->getJson($url)->assertForbidden();
+        $this->grant(['finance.cashbox.view_own']);
+        $this->getJson($url)->assertForbidden();
+        $this->grant(['finance.view']);
+        $this->getJson($url)->assertOk()->assertExactJson([]);
+        GymModule::where('gym_id', $this->gym->id)->where('module_key', 'finance')->update(['enabled' => false]);
+        $this->getJson($url)->assertForbidden();
+    }
+
     private function capabilities(array $allowed = []): array
     {
         return array_map(fn ($key) => in_array($key, $allowed, true), array_combine(array_keys(FinanceAccessService::PERMISSIONS), array_keys(FinanceAccessService::PERMISSIONS)));

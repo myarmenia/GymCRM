@@ -32,11 +32,11 @@ class PersonService
         protected EntryCodeService $entryCodeService,
     ) {}
 
-    public function getAllPaginated(array $filters = [])
+    public function getAllPaginated(array $filters = [], int $perPage = 10)
     {
         app(MemberAccessService::class)->authorize(auth()->user(), 'members.view');
 
-        return $this->personRepository->paginateForUser(auth()->user(), 10, $filters);
+        return $this->personRepository->paginateForUser(auth()->user(), $perPage, $filters);
     }
 
     public function getById($id)
@@ -52,7 +52,7 @@ class PersonService
         return $person;
     }
 
-    public function profileData(int $id): array
+    public function profileData(int $id, ?int $servicePageSize = null): array
     {
         $user = Auth::user();
         $this->authorizeMember('members.profile.view', $id);
@@ -115,6 +115,13 @@ class PersonService
         $monthStart = now('Asia/Yerevan')->startOfMonth();
         $lastEntry = (clone $entries)->orderByDesc('date')->orderByDesc('id')->first(['date']);
 
+        $visitorServiceSales = VisitorServiceSale::query()
+            ->when(config('permission.teams') && ! app(\App\Services\Access\VisitorServiceAccessService::class)->capabilities($user)['view'], fn ($q) => $q->whereRaw('1 = 0'))
+            ->where('person_id', $person->id)
+            ->where('gym_id', $gymId)
+            ->latest('id')
+            ->select(['id', 'name', 'price', 'starts_on', 'ends_on', 'pricing_type', 'duration_minutes', 'visits_used', 'visits_limit', 'status']);
+
         return [
             'person' => $person,
             'profileGyms' => $user->hasRole('owner') ? $profilePerson->gyms->map->only(['id', 'name'])->values() : [],
@@ -125,12 +132,9 @@ class PersonService
                 'blocked_at' => $person->gymLink($gymId)?->blocked_at?->toIso8601String(),
                 'blocked_by' => $person->gymLink($gymId)?->blockedBy?->only(['id', 'name', 'surname']),
             ],
-            'visitorServiceSales' => VisitorServiceSale::query()
-                ->when(config('permission.teams') && ! app(\App\Services\Access\VisitorServiceAccessService::class)->capabilities($user)['view'], fn ($q) => $q->whereRaw('1 = 0'))
-                ->where('person_id', $person->id)
-                ->where('gym_id', $gymId)
-                ->latest('id')
-                ->get(['id', 'name', 'price', 'starts_on', 'ends_on', 'pricing_type', 'duration_minutes', 'visits_used', 'visits_limit', 'status']),
+            'visitorServiceSales' => $servicePageSize === null
+                ? $visitorServiceSales->get()
+                : $visitorServiceSales->paginate($servicePageSize, pageName: 'services_page'),
             'entryCode' => $entryPermission?->entryCode,
             'visitStats' => [
                 'total' => (clone $entries)->count(),

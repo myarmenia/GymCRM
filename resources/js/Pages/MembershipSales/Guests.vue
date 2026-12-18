@@ -1,4 +1,5 @@
 ﻿<script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { computed, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
@@ -17,8 +18,8 @@ const props = defineProps({
     membershipSale: Object,
     personMembership: Object,
     guests: {
-        type: Array,
-        default: () => [],
+        type: Object,
+        required: true,
     },
     allowedGuestCount: {
         type: [Number, String],
@@ -219,9 +220,9 @@ const submit = () => {
                         <h5 class="mb-0">{{ t('people.guests') }}</h5>
                     </div>
                     <div class="card-body">
-                        <div
-                            v-if="guests.length"
-                            class="table-responsive text-nowrap"
+                        <TableScroll
+                            v-if="guests.data.length"
+                            class="text-nowrap"
                         >
                             <table class="table table-bordered">
                                 <thead>
@@ -234,7 +235,7 @@ const submit = () => {
                                 </thead>
                                 <tbody>
                                     <tr
-                                        v-for="guestRecord in guests"
+                                        v-for="guestRecord in guests.data"
                                         :key="guestRecord.id"
                                     >
                                         <td>{{ personName(guestRecord.guest) }}</td>
@@ -244,13 +245,14 @@ const submit = () => {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
                         <div
                             v-else
                             class="text-muted"
                         >
                             {{ t('sales.no_guests_yet') }}
                         </div>
+                        <Pagination :paginator="guests" list="guests" />
                     </div>
                 </div>
             </div>

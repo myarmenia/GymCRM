@@ -238,7 +238,7 @@ class SectionAccessTest extends TestCase
         $this->person->update(['phone'=>'+37499123456']);
         $this->grant(['members.profile.view','members.notes.create']);
         $this->get('/en/person/profile/'.$this->person->id)->assertOk()->assertInertia(fn (Assert $p)=>$p
-            ->has('contactNotes',0)->where('canAddContactNote',false)->etc());
+            ->has('contactNotes.data',0)->where('canAddContactNote',false)->etc());
         $this->postJson('/en/person/profile/'.$this->person->id.'/notes',['note'=>'Hidden'])->assertForbidden();
         $this->grant(['contact_notes.access']);
         $this->get('/en/contact-notes')->assertOk();
@@ -309,6 +309,18 @@ class SectionAccessTest extends TestCase
         $this->grant([]);
         $this->get('/en/schedule')->assertForbidden();
         $this->get('/en/discount')->assertForbidden();
+    }
+
+    public function test_trainer_pagination_does_not_reload_hidden_salary_relations(): void
+    {
+        $this->grant(['trainers.access']);
+        $trainer = $this->employee('trainer');
+        $trainer->setRelation('trainedPersonMemberships', collect());
+        $trainer->preventsLazyLoading = true;
+        $this->partialMock(\App\Services\Trainer\TrainerService::class, fn ($mock) => $mock->shouldReceive('profileData')->once()->with($trainer->id)->andReturn(['trainer' => $trainer]));
+        $this->get('/en/trainer/'.$trainer->id.'/profile?per_page=all')->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->has('commissions.data', 0)->has('monthlySalaries.data', 0)
+            ->where('profileTotals.commissions', 0)->where('profileTotals.salaries', 0)->etc());
     }
 
     private function employee(string $role): User

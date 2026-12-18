@@ -1,4 +1,5 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { Head, Link, router, usePage } from "@inertiajs/vue3";
@@ -141,13 +142,15 @@ const removeProduct = (id) => {
 };
 watch(
     () => props.products?.data,
-    (newProducts) => {
+    (newProducts, previousProducts) => {
         productsData.value = [...(newProducts ?? [])];
-        selectedProductIds.value = [];
+        const appended = props.products.selected_size === 'all'
+            && props.products.current_page > 1
+            && newProducts.length > (previousProducts?.length ?? 0);
+        if (!appended) selectedProductIds.value = [];
     },
     { deep: true },
 );
-const paginationLinks = computed(() => props.products?.links ?? []);
 
 const localCategories = computed(() => {
     return props.categories?.data ?? props.categories ?? [];
@@ -194,7 +197,7 @@ const search = () => {
         params.warehouse_id = warehouseId.value;
     }
 
-    router.get(route("products.index", { locale: currentLocale }), params, {
+    visitList(route("products.index", { locale: currentLocale }), params, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -207,7 +210,7 @@ const resetFilters = () => {
     subCategoryId.value = "";
     warehouseId.value = "";
 
-    router.get(
+    visitList(
         route("products.index", { locale: currentLocale }),
         {},
         {
@@ -342,7 +345,7 @@ console.log(props.products.data);
     </div>
 </div>
 
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table table-bordered table-hover">
                         <thead class="table-light">
                             <tr>
@@ -356,16 +359,16 @@ console.log(props.products.data);
                                     />
                                 </th>
                                 <th>ID</th>
-                                <th>{{ t('auth.name') }}</th>
+                                <th width="140">{{ t('people.action') }}</th>
                                 <!-- <th>Measurement</th> -->
                                 <!-- <th>SKU</th>
                                 <th>Barcode</th> -->
+                                <th>{{ t('auth.name') }}</th>
                                 <th>{{ t('inventory.quantity') }}</th>
                                 <th>{{ t('inventory.reserved_quantity') }}</th>
                                 <th>{{ t('inventory.low_stock_warning') }}</th>
                                 <th>{{ t('inventory.purchase_price') }}</th>
                                 <th>{{ t('inventory.sale_price') }}</th>
-                                <th width="140">{{ t('people.action') }}</th>
                             </tr>
                         </thead>
 
@@ -395,37 +398,6 @@ console.log(props.products.data);
                                 </td>
 
                                 <td>{{ product.id }}</td>
-
-                                <td>
-                                    {{ product.translations?.[0]?.name ?? "-" }}
-                                </td>
-
-                                <!-- <td>
-                                    {{ product.measurement_unit?.name ?? "-" }}
-                                </td> -->
-
-                                <!-- <td>{{ product.sku ?? "-" }}</td>
-                                <td>{{ product.barcode ?? "-" }}</td> -->
-
-                                <td>
-                                    {{ getAvailableQuantity(product) }}
-                                </td>
-
-                                <td>
-                                    {{ getProductReservedQuantity(product) }}
-                                </td>
-
-                                <td>
-                                    {{ product.min_stock_alert ?? 0 }}
-                                </td>
-
-                                <td>
-                                    {{ product.default_purchase_price ?? 0 }}
-                                </td>
-
-                                <td>
-                                    {{ product.default_sale_price ?? 0 }}
-                                </td>
 
                                 <td class="text-end">
                                     <div class="dropdown">
@@ -480,6 +452,37 @@ console.log(props.products.data);
                                         </div>
                                     </div>
                                 </td>
+
+                                <!-- <td>
+                                    {{ product.measurement_unit?.name ?? "-" }}
+                                </td> -->
+
+                                <!-- <td>{{ product.sku ?? "-" }}</td>
+                                <td>{{ product.barcode ?? "-" }}</td> -->
+
+                                <td>
+                                    {{ product.translations?.[0]?.name ?? "-" }}
+                                </td>
+
+                                <td>
+                                    {{ getAvailableQuantity(product) }}
+                                </td>
+
+                                <td>
+                                    {{ getProductReservedQuantity(product) }}
+                                </td>
+
+                                <td>
+                                    {{ product.min_stock_alert ?? 0 }}
+                                </td>
+
+                                <td>
+                                    {{ product.default_purchase_price ?? 0 }}
+                                </td>
+
+                                <td>
+                                    {{ product.default_sale_price ?? 0 }}
+                                </td>
                             </tr>
 
                             <tr v-if="!productsData.length">
@@ -489,9 +492,9 @@ console.log(props.products.data);
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
 
-                <Pagination :links="paginationLinks" />
+                <Pagination :paginator="products" list="products" />
             </div>
         </div>
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Membership;
 
+use App\Support\ListPagination;
 use App\DTO\Memberships\MembershipCategoryDTO;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Memberships\StoreMembershipCategoryRequest;
@@ -20,8 +21,8 @@ class MembershipCategoryController extends Controller
 
     public function list()
     {
-        $categories = $this->service->getAllPaginated();
-        return Inertia::render('MembershipCategory/List', ['categories' => $categories]);
+        $categories = $this->service->getAllPaginated(ListPagination::size());
+        return ListPagination::render('MembershipCategory/List', ['categories' => $categories], 'categories');
     }
 
     public function create()

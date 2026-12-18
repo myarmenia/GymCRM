@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\People;
 
+use App\Support\ListPagination;
 use App\DTO\People\PersonDTO;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\People\StorePersonVisitRequest;
@@ -88,7 +89,7 @@ class PersonController extends Controller
 
     public function list(Request $request)
     {
-        $people = $this->personService->getAllPaginated($request->query());
+        $people = $this->personService->getAllPaginated($request->query(), ListPagination::size());
         $section = $request->query('section') === 'newcomers' ? 'newcomers' : 'clients';
         $this->personContactNoteService->loadLatestForPeople($people->getCollection(), $request->user());
         if (config('permission.teams')) {
@@ -127,14 +128,14 @@ class PersonController extends Controller
             });
         }
 
-        return Inertia::render('People/List', [
+        return ListPagination::render('People/List', [
             'people' => $people,
             'memberCapabilities' => config('permission.teams') ? app(MemberAccessService::class)->capabilities($request->user()) : null,
             'section' => $section,
             'entryCodeType' => Gym::query()
                 ->whereKey($request->user()?->gym_id)
                 ->value('entry_code_type'),
-        ]);
+        ], 'people');
     }
 
 
@@ -264,12 +265,20 @@ class PersonController extends Controller
     // Ավելացրու $locale պարամետրը առաջին տեղում
     public function profile($locale, $id)
     {
-        $data = $this->personService->profileData((int) $id);
+        $data = $this->personService->profileData((int) $id, ListPagination::size('services_page'));
 
-        return Inertia::render('People/Profile', [
+        $person = $data['person'];
+        $payments = $person->membershipSales->flatMap->payments;
+        $serviceSales = $data['visitorServiceSales'];
+        unset($data['visitorServiceSales']);
+
+        return ListPagination::render('People/Profile', [
             ...$data,
-            ...$this->personContactNoteService->pageData($data['person'], Auth::user()),
-        ]);
+            ...$this->personContactNoteService->pageData($person, Auth::user(), ListPagination::size('notes_page')),
+            'membershipHistory' => ListPagination::collection($person->memberships->map->only(['id']), 'memberships_page'),
+            'paymentHistory' => ListPagination::collection($payments->map->only(['id']), 'payments_page'),
+            'serviceHistory' => $serviceSales,
+        ], 'membershipHistory', 'paymentHistory', 'serviceHistory', 'contactNotes');
     }
 
     public function storeProfileNote(Request $request, $locale, $id)
@@ -294,7 +303,11 @@ class PersonController extends Controller
     {
         $this->authorizePersonVisitManagement();
 
-        return Inertia::render('People/VisitManagement', $this->personVisitService->pageData((int) $id));
+        return ListPagination::render(
+            'People/VisitManagement',
+            $this->personVisitService->pageData((int) $id, ListPagination::size()),
+            'recentAttendances',
+        );
     }
 
     public function update(UpdatePersonRequest $request, $locale, $id)

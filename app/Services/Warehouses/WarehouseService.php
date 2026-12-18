@@ -19,12 +19,13 @@ class WarehouseService
         $this->warehouseRepository = $warehouseRepository;
     }
 
-    public function all()
+    public function all(int $perPage = 100, string $pageName = 'page')
     {
 
         return Warehouse::query()->where(app(InventoryAccessService::class)->catalogConditions('warehouses'))
             ->with('gym')
-            ->paginate(100);
+            ->orderBy('id')
+            ->paginate($perPage, pageName: $pageName);
     }
 
     public function find(int $id): Warehouse
@@ -33,10 +34,10 @@ class WarehouseService
         return $this->warehouseRepository->find($id);
     }
 
-    public function forProductSelection()
+    public function forProductSelection(int $perPage = 100, string $pageName = 'page')
     {
         return Warehouse::query()->where('gym_id', app(InventoryAccessService::class)->selectionGymId())
-            ->select(['id', 'name', 'gym_id', 'type', 'status'])->paginate(100);
+            ->select(['id', 'name', 'gym_id', 'type', 'status'])->orderBy('id')->paginate($perPage, pageName: $pageName);
     }
 
     public function create(array $data): Warehouse

@@ -52,7 +52,7 @@ const blockPerson = async () => {
         <button type="button" class="btn p-0 dropdown-toggle hide-arrow" data-bs-toggle="dropdown" :aria-label="contactText('actions')" aria-expanded="false">
             <i class="icon-base ti tabler-dots-vertical" aria-hidden="true"></i>
         </button>
-        <div class="dropdown-menu dropdown-menu-end">
+        <div class="dropdown-menu">
             <template v-if="!contact.existing_person_id">
                 <Link class="dropdown-item waves-effect" :href="route('person.create', { locale, phone: contact.phone_number })">
                     <i class="icon-base ti tabler-user-plus me-1"></i>{{ contactText('create_visitor') }}

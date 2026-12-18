@@ -2,6 +2,7 @@
 
 namespace App\Services\SalaryPayouts;
 
+use App\Support\ListPagination;
 use App\Models\Gym;
 use App\Models\PaymentMethod;
 use App\Models\SalaryPayableAssignment;
@@ -49,7 +50,7 @@ class SalaryPayoutService
         $payables = $filteredPayables
             ->with($this->assignmentRelations())
             ->oldest('id')
-            ->paginate(20, ['*'], 'payables_page')
+            ->paginate(ListPagination::size('payables_page'), ['*'], 'payables_page')
             ->withQueryString();
         $payables->getCollection()->transform(
             fn (SalaryPayableAssignment $assignment) => $this->mapAssignmentPayable($assignment)
@@ -60,7 +61,7 @@ class SalaryPayoutService
         $history = $filteredHistory
             ->latest('paid_at')
             ->latest('id')
-            ->paginate(20, ['*'], 'history_page')
+            ->paginate(ListPagination::size('history_page'), ['*'], 'history_page')
             ->withQueryString();
 
         $history->getCollection()->transform(fn (SalaryPayout $payout) => $this->mapPayout($payout));

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Trainer;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceSheet;
 use App\Models\Person;
@@ -24,11 +25,11 @@ class TrainerPortalController extends Controller
             ])
             ->where('user_id', $trainer->id)
             ->when(config('permission.teams'), fn ($q) => $q->whereHas('schedule.gymSchedules', fn ($q) => $q->where('gym_id', $trainer->gym_id)))
-            ->get();
+            ->orderBy('id')->paginate(ListPagination::size());
 
-        return Inertia::render('Trainer/MySchedules', [
+        return ListPagination::render('Trainer/MySchedules', [
             'schedules' => $schedules,
-        ]);
+        ], 'schedules');
     }
 
     public function myCustomers(Request $request)
@@ -49,12 +50,13 @@ class TrainerPortalController extends Controller
             ])
             ->orderBy('name')
             ->orderBy('surname')
-            ->paginate(20)
+            ->orderBy('id')
+            ->paginate(ListPagination::size())
             ->withQueryString();
 
-        return Inertia::render('Trainer/MyCustomers', [
+        return ListPagination::render('Trainer/MyCustomers', [
             'customers' => $customers,
-        ]);
+        ], 'customers');
     }
 
     public function todayVisits(Request $request)
@@ -100,21 +102,21 @@ class TrainerPortalController extends Controller
             ->whereDoesntHave('memberships', $enteredMemberships)
             ->with(['memberships' => $withMembershipDetails($canVisitMemberships)])
             ->orderBy('name')->orderBy('surname')->orderBy('id')
-            ->paginate(20, ['*'], 'can_page')
+            ->paginate(ListPagination::size('can_page'), ['*'], 'can_page')
             ->withQueryString();
         $alreadyVisited = Person::query()
             ->whereHas('gyms', fn ($gyms) => $gyms->where('gyms.id', $gymId))
             ->whereHas('memberships', $enteredMemberships)
             ->with(['memberships' => $withMembershipDetails($enteredMemberships, $entriesToday)])
             ->orderBy('name')->orderBy('surname')->orderBy('id')
-            ->paginate(20, ['*'], 'visited_page')
+            ->paginate(ListPagination::size('visited_page'), ['*'], 'visited_page')
             ->withQueryString();
 
-        return Inertia::render('Trainer/TodayVisits', [
+        return ListPagination::render('Trainer/TodayVisits', [
             'canVisit' => $canVisit,
             'alreadyVisited' => $alreadyVisited,
             'activeView' => $request->query('view') === 'visited' ? 'visited' : 'can',
-        ]);
+        ], 'canVisit', 'alreadyVisited');
     }
 
     public function myCustomer(Request $request, string $locale, string $personId)
@@ -144,11 +146,12 @@ class TrainerPortalController extends Controller
             ?? $customer->memberships->first();
         $selectedMonth = $this->calendarMonth($request->query('month'));
 
-        return Inertia::render('Trainer/MyCustomer', [
+        return ListPagination::render('Trainer/MyCustomer', [
             'customer' => $customer,
+            'membershipHistory' => ListPagination::collection($customer->memberships->map->only(['id'])),
             'selectedMembershipId' => $selectedMembership->id,
             'calendar' => $this->membershipCalendar($customer, $selectedMembership, $selectedMonth),
-        ]);
+        ], 'membershipHistory');
     }
 
     private function calendarMonth(mixed $value): Carbon
@@ -283,12 +286,12 @@ class TrainerPortalController extends Controller
             ->when(config('permission.teams'), fn ($q) => $q->whereHas('personMembership', fn ($q) => $q->where('gym_id', $trainer->gym_id)))
             ->orderByDesc('salary_month')
             ->orderByDesc('id')
-            ->paginate(20)
+            ->paginate(ListPagination::size())
             ->withQueryString();
 
-        return Inertia::render('Trainer/MySalaries', [
+        return ListPagination::render('Trainer/MySalaries', [
             'salaries' => $salaries,
-        ]);
+        ], 'salaries');
     }
 
     private function trainer(Request $request)

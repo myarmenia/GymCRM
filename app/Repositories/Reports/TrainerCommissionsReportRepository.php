@@ -17,6 +17,7 @@ class TrainerCommissionsReportRepository implements TrainerCommissionsReportRepo
     {
         return $this->commissionsQuery($user, $filters)
             ->latest()
+            ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString();
     }

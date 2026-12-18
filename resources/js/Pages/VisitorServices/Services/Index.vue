@@ -1,10 +1,11 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { computed } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import Index from '@/Layouts/Index.vue';
 import { useTrans } from '/resources/js/trans';
 import { useAuth } from '@/composables/useAuth';
-defineProps({ services: Array });
+defineProps({ services: Object });
 const page = usePage();
 const locale = computed(() => page.props.locale ?? page.props.lang ?? 'hy');
 const t = key => useTrans('app.visitor_services.' + key);
@@ -23,22 +24,25 @@ const money = value => Number(value ?? 0).toLocaleString(locale.value === 'hy' ?
                     <h5 class="mb-0">{{ t('catalog') }}</h5>
                     <Link v-if="canEditCatalog" :href="route('visitor-services.services.create', { locale })" class="btn btn-primary">{{ t('new_service') }}</Link>
                 </div>
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table">
-                        <thead><tr><th>{{ t('name') }}</th><th>{{ t('category') }}</th><th>{{ t('pricing_type') }}</th><th>{{ t('price') }}</th><th>{{ t('status') }}</th><th v-if="canEditCatalog">{{ t('actions') }}</th></tr></thead>
+                        <thead><tr><th v-if="canEditCatalog">{{ t('actions') }}</th><th>{{ t('name') }}</th><th>{{ t('category') }}</th><th>{{ t('pricing_type') }}</th><th>{{ t('price') }}</th><th>{{ t('status') }}</th></tr></thead>
                         <tbody>
-                            <tr v-for="service in services" :key="service.id">
+                            <tr v-for="service in services.data" :key="service.id">
+                                <td v-if="canEditCatalog"><Link :href="route('visitor-services.services.edit', { locale, service: service.id })" class="btn btn-sm btn-outline-primary">{{ t('edit') }}</Link></td>
                                 <td>{{ service.name }}</td>
                                 <td>{{ service.category?.name ?? '-' }}</td>
                                 <td>{{ service.pricing_type === 'minute' ? t('per_minute') : service.pricing_type === 'visit' ? t('per_visit') : '-' }}</td>
                                 <td>{{ money(service.price) }}</td>
                                 <td>{{ service.active ? t('active') : t('inactive') }}</td>
-                                <td v-if="canEditCatalog"><Link :href="route('visitor-services.services.edit', { locale, service: service.id })" class="btn btn-sm btn-outline-primary">{{ t('edit') }}</Link></td>
                             </tr>
-                            <tr v-if="!services.length"><td :colspan="canEditCatalog ? 6 : 5" class="text-center text-muted">{{ t('no_services') }}</td></tr>
+                            <tr v-if="!services.data.length"><td :colspan="canEditCatalog ? 6 : 5" class="text-center text-muted">{{ t('no_services') }}</td></tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
+                    <div class="card-footer">
+                        <Pagination :paginator="services" list="services" />
+                    </div>
             </div>
         </div>
     </Index>

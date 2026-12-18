@@ -166,9 +166,9 @@ class VisitorServicePermissionTest extends TestCase
         $this->service->update(['visitor_service_category_id' => $foreign->visitor_service_category_id]);
         $foreign->update(['visitor_service_category_id' => $ownCategory]);
         $this->get('/en/visitor-services')->assertOk()->assertInertia(fn (Assert $p) => $p
-            ->has('services', 1)->where('services.0.category', null)->etc());
+            ->has('services.data', 1)->where('services.data.0.category', null)->etc());
         $this->get('/en/visitor-services/categories')->assertOk()->assertInertia(fn (Assert $p) => $p
-            ->has('categories', 1)->where('categories.0.services_count', 0)->etc());
+            ->has('categories.data', 1)->where('categories.data.0.services_count', 0)->etc());
         $this->postJson('/en/visitor-services/sales', $this->payload())->assertNotFound();
         $this->assertDatabaseCount('visitor_service_sales', 1);
     }

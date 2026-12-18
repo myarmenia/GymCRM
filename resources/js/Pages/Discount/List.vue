@@ -1,9 +1,10 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
-import { Head, Link, router, usePage } from '@inertiajs/vue3'
+import { Head, Link, usePage } from '@inertiajs/vue3'
 import { useTrans } from '/resources/js/trans'
 import ToggleStatus from '@/Components/ToggleStatus.vue'
 import DeleteButton from '@/Components/DeleteButton.vue'
@@ -90,7 +91,7 @@ watch(
 )
 
 const applyFilters = (payload) => {
-    router.get(
+    visitList(
         route('discount.list', { locale: currentLocale.value }),
         payload,
         {
@@ -106,7 +107,7 @@ const resetFilters = () => {
         date_field: 'start_date',
     }
 
-    router.get(
+    visitList(
         route('discount.list', { locale: currentLocale.value }),
         {},
         {
@@ -161,11 +162,12 @@ const resetFilters = () => {
             </div>
 
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('action.action') }}</th>
                                 <th>{{ t('membership.title') }}</th>
                                 <th>{{ t('people.type') }}</th>
                                 <th>{{ t('membership.cost') }}</th>
@@ -173,7 +175,6 @@ const resetFilters = () => {
                                 <th>{{ t('people.end') }}</th>
                                 <th>{{ t('operations.membership_plans') }}</th>
                                 <th>{{ t('status.status') }}</th>
-                                <th>{{ t('action.action') }}</th>
                             </tr>
                         </thead>
 
@@ -183,24 +184,6 @@ const resetFilters = () => {
                                 :key="discount.id"
                             >
                                 <td>{{ discount.id }}</td>
-                                <td>{{ discountName(discount) }}</td>
-                                <td>{{ discountTypeLabel(discount.type) }}</td>
-                                <td>{{ discount.type === 'percent' ? `${discount.value}%` : discount.value }}</td>
-                                <td>{{ discount.start_date ?? '-' }}</td>
-                                <td>{{ discount.end_date ?? '-' }}</td>
-                                <td>{{ planNames(discount) }}</td>
-                                <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="discount.status ? 'bg-label-success' : 'bg-label-danger'"
-                                    >
-                                        {{
-                                            discount.status
-                                                ? useTrans('app.status.active')
-                                                : useTrans('app.status.inactive')
-                                        }}
-                                    </span>
-                                </td>
                                 <td>
                                     <div v-if="page.props.sectionCapabilities?.discounts ?? !isFounder" class="dropdown">
                                         <button
@@ -251,14 +234,32 @@ const resetFilters = () => {
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ discountName(discount) }}</td>
+                                <td>{{ discountTypeLabel(discount.type) }}</td>
+                                <td>{{ discount.type === 'percent' ? `${discount.value}%` : discount.value }}</td>
+                                <td>{{ discount.start_date ?? '-' }}</td>
+                                <td>{{ discount.end_date ?? '-' }}</td>
+                                <td>{{ planNames(discount) }}</td>
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="discount.status ? 'bg-label-success' : 'bg-label-danger'"
+                                    >
+                                        {{
+                                            discount.status
+                                                ? useTrans('app.status.active')
+                                                : useTrans('app.status.inactive')
+                                        }}
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="discounts" />
             </div>
         </div>
     </Index>

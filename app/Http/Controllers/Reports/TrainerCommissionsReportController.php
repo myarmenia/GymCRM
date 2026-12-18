@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\Reports;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Services\Exports\ReportExcelExportService;
 use App\Services\Reports\TrainerCommissionsReportService;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TrainerCommissionsReportController extends Controller
@@ -18,9 +18,10 @@ class TrainerCommissionsReportController extends Controller
 
     public function index(Request $request)
     {
-        return Inertia::render(
+        return ListPagination::render(
             'Reports/TrainerCommissions',
-            $this->trainerCommissionsReportService->report($request->user(), $request->query())
+            $this->trainerCommissionsReportService->report($request->user(), $request->query()),
+            'commissions',
         );
     }
 

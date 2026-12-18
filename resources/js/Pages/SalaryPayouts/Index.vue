@@ -1,8 +1,9 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
-import { Head, router, useForm, usePage } from '@inertiajs/vue3'
+import { Head, useForm, usePage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue'
 import Pagination from '@/Components/Pagination.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -305,7 +306,7 @@ const applyFilters = () => {
     delete query.payables_page
     delete query.history_page
 
-    router.get(
+    visitList(
         route('salary-payouts.index', { locale: currentLocale.value }),
         cleanQuery(query),
         {
@@ -716,10 +717,11 @@ const hasAuditNotes = payout => Boolean(
                 </div>
                 <span class="badge bg-label-primary">{{ t('staff_reports.records_count', { count: payables.total ?? 0 }) }}</span>
             </div>
-            <div class="table-responsive">
+            <TableScroll>
                 <table class="table table-hover align-middle">
                     <thead>
                         <tr>
+                            <th class="text-end">{{ t('people.action') }}</th>
                             <th style="width: 48px;">
                                 <input
                                     class="form-check-input"
@@ -735,7 +737,6 @@ const hasAuditNotes = payout => Boolean(
                             <th>{{ t('operations.date_month') }}</th>
                             <th>{{ t('operations.generated') }}</th>
                             <th class="text-end">{{ t('people.amount') }}</th>
-                            <th class="text-end">{{ t('people.action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -747,6 +748,19 @@ const hasAuditNotes = payout => Boolean(
                                 'opacity-50': !canSelect(item),
                             }"
                         >
+                            <td class="text-end">
+                                <button
+                                    v-if="item.can_transfer && canTransferPayable"
+                                    type="button"
+                                    class="btn btn-sm btn-outline-info"
+                                    :disabled="transferForm.processing"
+                                    :title="t('operations.transfer_to_target', { target: item.transfer_target })"
+                                    @click="openTransferModal(item)"
+                                >
+                                    <i class="icon-base ti tabler-transfer me-1"></i>
+                                    {{ t('operations.transfer') }}
+                                </button>
+                            </td>
                             <td>
                                 <input
                                     v-model="selectedKeys"
@@ -779,19 +793,6 @@ const hasAuditNotes = payout => Boolean(
                                     {{ t('operations.section_initial_amount', { amount: formatAmount(item.assigned_amount) }) }}
                                 </small>
                             </td>
-                            <td class="text-end">
-                                <button
-                                    v-if="item.can_transfer && canTransferPayable"
-                                    type="button"
-                                    class="btn btn-sm btn-outline-info"
-                                    :disabled="transferForm.processing"
-                                    :title="t('operations.transfer_to_target', { target: item.transfer_target })"
-                                    @click="openTransferModal(item)"
-                                >
-                                    <i class="icon-base ti tabler-transfer me-1"></i>
-                                    {{ t('operations.transfer') }}
-                                </button>
-                            </td>
                         </tr>
                         <tr v-if="!(payables.data ?? []).length">
                             <td colspan="8" class="text-center text-muted py-4">
@@ -800,9 +801,9 @@ const hasAuditNotes = payout => Boolean(
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
             <div v-if="payables.links?.length" class="card-footer">
-                <Pagination :links="payables.links" />
+                <Pagination :paginator="payables" list="payables" />
             </div>
         </div>
 
@@ -1015,7 +1016,7 @@ const hasAuditNotes = payout => Boolean(
                 </div>
             </div>
             <div v-if="payouts.links?.length" class="card-footer">
-                <Pagination :links="payouts.links" />
+                <Pagination :paginator="payouts" list="payouts" />
             </div>
         </div>
 

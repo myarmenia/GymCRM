@@ -35,6 +35,7 @@ class UserRepository extends BaseRepository implements UserInterface
                 $q->currentGym();
             })
             ->filter($this->normalizeFilters($filters))
+            ->orderBy('id')
             ->paginate($perPage)
             ->withQueryString();
     }

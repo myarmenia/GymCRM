@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\VisitorServices;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Models\AttendanceSheet;
 use App\Models\GymPerson;
@@ -37,11 +38,11 @@ class VisitorServiceController extends Controller
     public function categoriesIndex(Request $request)
     {
         $gymId = $this->gymId($request);
-        return Inertia::render('VisitorServices/Categories/Index', [
+        return ListPagination::render('VisitorServices/Categories/Index', [
             'categories' => VisitorServiceCategory::query()
                 ->where('gym_id', $gymId)
-                ->withCount(['services' => fn ($q) => $q->where('gym_id', $gymId)])->orderBy('name')->get(),
-        ]);
+                ->withCount(['services' => fn ($q) => $q->where('gym_id', $gymId)])->orderBy('name')->orderBy('id')->paginate(ListPagination::size()),
+        ], 'categories');
     }
 
     public function categoriesCreate(Request $request)
@@ -91,11 +92,11 @@ class VisitorServiceController extends Controller
     public function index(Request $request)
     {
         $gymId = $this->gymId($request);
-        return Inertia::render('VisitorServices/Services/Index', [
+        return ListPagination::render('VisitorServices/Services/Index', [
             'services' => VisitorService::query()
                 ->where('gym_id', $gymId)
-                ->with(['category' => fn ($q) => $q->where('gym_id', $gymId)->select(['id', 'name'])])->orderBy('name')->get(),
-        ]);
+                ->with(['category' => fn ($q) => $q->where('gym_id', $gymId)->select(['id', 'name'])])->orderBy('name')->orderBy('id')->paginate(ListPagination::size()),
+        ], 'services');
     }
 
     public function createService(Request $request)
@@ -166,16 +167,16 @@ class VisitorServiceController extends Controller
     public function salesIndex(Request $request)
     {
         $canCancel = ! config('permission.teams') || app(\App\Services\Access\VisitorServiceAccessService::class)->capabilities($request->user())['cancel'];
-        return Inertia::render('VisitorServices/Sales/Index', [
+        return ListPagination::render('VisitorServices/Sales/Index', [
             'sales' => VisitorServiceSale::query()
                 ->where('gym_id', $this->gymId($request))
                 ->with('person:id,name,surname')
-                ->latest('id')->paginate(20),
+                ->latest('id')->paginate(ListPagination::size()),
             'gateway' => $canCancel ? [
                 'url' => config('hdm.gateway.url'),
                 'token' => config('hdm.gateway.token'),
             ] : [],
-        ]);
+        ], 'sales');
     }
 
     public function createSale(Request $request, string $locale, Person $person)

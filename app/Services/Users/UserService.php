@@ -22,10 +22,10 @@ class UserService
         protected StaffAccessService $staffAccessService
     ) {}
 
-    public function getAllPaginated(array $filters = [])
+    public function getAllPaginated(array $filters = [], int $perPage = 10)
     {
         return $this->userRepository
-            ->paginateForUser(auth()->user(), 10, $filters);
+            ->paginateForUser(auth()->user(), $perPage, $filters);
     }
 
     public function getById($id)

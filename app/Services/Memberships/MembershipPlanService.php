@@ -17,10 +17,10 @@ class MembershipPlanService
         protected MembershipSalaryCalculator $salaryCalculator,
     ) {}
 
-    public function getAllPaginated()
+    public function getAllPaginated(int $perPage = 10)
     {
         return $this->membershipPlanRepository->paginate(
-            10,
+            $perPage,
             ['gym_id' => auth()->user()->gym_id],
             ['translations', 'MembershipCategory'],
         );

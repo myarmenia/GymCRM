@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Users;
 
+use App\Support\ListPagination;
 use App\DTO\User\UserDTO;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\User\StoreUserRequest;
@@ -51,7 +52,7 @@ class UserController extends Controller
 
         $authUser = Auth::user();
         $this->staffAccessService->authorizeList($authUser);
-        $users = $this->userService->getAllPaginated($request->query());
+        $users = $this->userService->getAllPaginated($request->query(), ListPagination::size());
         $roles = config('permission.teams') ? app(ScopedStaffReader::class)->filterRoles($authUser) : $this->roleService
             ->getUserListFilterRoles()
             ->map(fn ($role) => [
@@ -60,7 +61,7 @@ class UserController extends Controller
             ])
             ->values();
 
-        return Inertia::render('Users/List', [
+        return ListPagination::render('Users/List', [
             'users' => $users,
             'roles' => $roles,
             'canViewGymColumn' => $authUser->hasRole('owner'),
@@ -68,7 +69,7 @@ class UserController extends Controller
                 'create' => app(ScopedStaffRoleService::class)->can($authUser, 'staff.create')
                     && app(ScopedStaffRoleService::class)->can($authUser, 'staff.roles.assign'),
             ] : null,
-        ]);
+        ], 'users');
     }
 
     // ========== create =====================

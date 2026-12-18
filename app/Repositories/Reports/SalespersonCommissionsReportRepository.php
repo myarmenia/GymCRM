@@ -17,6 +17,7 @@ class SalespersonCommissionsReportRepository implements SalespersonCommissionsRe
     {
         return $this->commissionsQuery($user, $filters)
             ->latest()
+            ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString();
     }

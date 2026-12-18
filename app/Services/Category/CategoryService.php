@@ -17,17 +17,17 @@ class CategoryService
     ) {}
 
 
-    public function getAll($locale, $perPage = 20)
+    public function getAll($locale, $perPage = 20, string $pageName = 'page')
     {
-        return $this->paginate($locale, $perPage, app(InventoryAccessService::class)->catalogConditions('categories'));
+        return $this->paginate($locale, $perPage, app(InventoryAccessService::class)->catalogConditions('categories'), $pageName);
     }
 
-    public function forProductSelection($locale, $perPage = 100)
+    public function forProductSelection($locale, $perPage = 100, string $pageName = 'page')
     {
-        return $this->paginate($locale, $perPage, ['gym_id' => app(InventoryAccessService::class)->selectionGymId()]);
+        return $this->paginate($locale, $perPage, ['gym_id' => app(InventoryAccessService::class)->selectionGymId()], $pageName);
     }
 
-    private function paginate($locale, $perPage, array $conditions)
+    private function paginate($locale, $perPage, array $conditions, string $pageName = 'page')
     {
 
         $roomTypes = $this->categoryRepository->wherePaginateCategory($conditions, [
@@ -37,7 +37,7 @@ class CategoryService
             'children.translations' => function ($query) use ($locale) {
                 $query->where('locale', $locale);
             },
-        ], $perPage);
+        ], $perPage, $pageName);
         $roomTypes->setCollection(
             $roomTypes->getCollection()->map(function ($roomType) {
                 return [

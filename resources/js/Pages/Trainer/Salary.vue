@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
@@ -13,6 +14,7 @@ const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy
 
 const props = defineProps({
     trainer: Object,
+    salaryHistory: Object,
 })
 
 const canCancelSalary = computed(() => page.props.salaryCapabilities?.void ?? true)
@@ -36,6 +38,11 @@ const salaryRows = computed(() => commissions.value.flatMap(commission => {
         membership: salary.person_membership ?? commission.person_membership,
     }))
 }))
+
+const visibleSalaryRows = computed(() => {
+    const rowsById = new Map(salaryRows.value.map(row => [row.salary.id, row]));
+    return props.salaryHistory.data.map(({ id }) => rowsById.get(id)).filter(Boolean);
+});
 
 const translatedName = item => item?.translations?.find(translation => translation.locale === currentLocale.value)?.name
     ?? item?.name
@@ -266,10 +273,11 @@ const transferSalary = salaryId => {
                 >
                     {{ bulkForm.errors.salary_ids || transferForm.errors.salary_id }}
                 </div>
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
+                                <th>{{ t('people.action') }}</th>
                                 <th style="width: 48px;">
                                     <input
                                         class="form-check-input"
@@ -287,15 +295,25 @@ const transferSalary = salaryId => {
                                 <th>{{ t('staff_reports.monthly_salary') }}</th>
                                 <th>{{ t('status.status') }}</th>
                                 <th>{{ t('inventory.created_at') }}</th>
-                                <th>{{ t('people.action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr
-                                v-for="row in salaryRows"
+                                v-for="row in visibleSalaryRows"
                                 :key="row.salary.id"
                                 :class="{ 'table-active': selectedSalaryIds.includes(row.salary.id) }"
                             >
+                                <td>
+                                    <button
+                                        v-if="canTransfer(row)"
+                                        type="button"
+                                        class="btn btn-sm btn-outline-primary"
+                                        :disabled="transferForm.processing"
+                                        @click="transferSalary(row.salary.id)"
+                                    >
+                                        {{ t('operations.transfer') }}
+                                    </button>
+                                </td>
                                 <td>
                                     <input
                                         v-if="canSelectSalary(row.salary)"
@@ -341,17 +359,6 @@ const transferSalary = salaryId => {
                                     </span>
                                 </td>
                                 <td>{{ formatDate(row.salary.created_at) }}</td>
-                                <td>
-                                    <button
-                                        v-if="canTransfer(row)"
-                                        type="button"
-                                        class="btn btn-sm btn-outline-primary"
-                                        :disabled="transferForm.processing"
-                                        @click="transferSalary(row.salary.id)"
-                                    >
-                                        {{ t('operations.transfer') }}
-                                    </button>
-                                </td>
                             </tr>
                             <tr v-if="!salaryRows.length">
                                 <td
@@ -363,7 +370,8 @@ const transferSalary = salaryId => {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
+                <Pagination :paginator="salaryHistory" list="salaryHistory" />
             </div>
         </div>
     </Index>

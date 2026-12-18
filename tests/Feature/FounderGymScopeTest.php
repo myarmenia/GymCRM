@@ -234,7 +234,7 @@ class FounderGymScopeTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Gyms/List')
                 ->where('canManageSettings', $platform)
-                ->where('gyms', fn ($gyms) => collect($gyms)->pluck('id')->sort()->values()->all()
+                ->where('gyms.data', fn ($gyms) => collect($gyms)->pluck('id')->sort()->values()->all()
                     === ($platform ? [$gym->id, $otherGym->id] : [$gym->id])));
         $this->get('/hy/gym/create')->assertStatus($platform ? 200 : 403);
         // Controller authorization must remain safe even outside the legacy route middleware.

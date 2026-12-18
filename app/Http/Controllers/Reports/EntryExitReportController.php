@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\Reports;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Services\Exports\ReportExcelExportService;
 use App\Services\Reports\EntryExitReportService;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EntryExitReportController extends Controller
@@ -18,9 +18,10 @@ class EntryExitReportController extends Controller
 
     public function index(Request $request)
     {
-        return Inertia::render(
+        return ListPagination::render(
             'Reports/EntryExit',
-            $this->entryExitReportService->report($request->user(), $request->query())
+            $this->entryExitReportService->report($request->user(), $request->query()),
+            'visits',
         );
     }
 

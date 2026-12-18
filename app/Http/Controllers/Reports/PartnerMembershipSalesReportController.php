@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Reports;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Services\Exports\ReportExcelExportService;
 use App\Services\Reports\PartnerMembershipInvoiceService;
@@ -10,7 +11,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PartnerMembershipSalesReportController extends Controller
@@ -34,7 +34,7 @@ class PartnerMembershipSalesReportController extends Controller
 
     public function index(Request $request)
     {
-        return Inertia::render('Reports/PartnerMembershipSales', $this->service->report($request->user(), $this->filters($request)));
+        return ListPagination::render('Reports/PartnerMembershipSales', $this->service->report($request->user(), $this->filters($request)), 'sales');
     }
 
     public function export(Request $request): StreamedResponse

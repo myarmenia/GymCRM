@@ -207,8 +207,8 @@ class MembershipFreezeCancellationTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('MembershipSales/Freezes')
-                ->where('freezes.0.id', $freeze->id)
-                ->where('freezes.0.can_cancel', true));
+                ->where('freezes.data.0.id', $freeze->id)
+                ->where('freezes.data.0.can_cancel', true));
 
         $this->post("/hy/membership-sale/freezes/{$sale->id}/{$freeze->id}/cancel")
             ->assertRedirect("/hy/membership-sale/freezes/{$sale->id}");

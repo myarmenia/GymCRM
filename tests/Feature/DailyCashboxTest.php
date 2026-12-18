@@ -249,7 +249,7 @@ class DailyCashboxTest extends TestCase
                 ->where('summary.net_amount', 3550)->where('summary.payments_count', 27)
                 ->where('summary.today_sales_count', 1)->where('summary.payment_methods.0.amount', 3600)
                 ->where('summary.payment_methods.0.net_amount', 3550)
-                ->where('entries.total', 28)->where('entries.current_page', 2)->has('entries.data', 3));
+                ->where('entries.total', 28)->where('entries.current_page', 2)->where('entries.per_page', 20)->has('entries.data', 8));
     }
 
     public function test_an_expense_only_day_has_a_negative_net_amount(): void
@@ -291,7 +291,8 @@ class DailyCashboxTest extends TestCase
                 ->where('summary.today_sales_count', 1)
                 ->where('entries.total', 27)
                 ->where('entries.current_page', 2)
-                ->has('entries.data', 2));
+                ->where('entries.per_page', 20)
+                ->has('entries.data', 7));
     }
 
     public function test_invalid_and_refund_payments_are_excluded_and_deleted_sale_labels_are_preserved(): void

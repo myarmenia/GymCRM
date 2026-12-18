@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ListPagination;
 use App\Models\ContactNote;
 use App\Models\ContactProfile;
 use App\Models\Person;
@@ -13,7 +14,6 @@ use App\Services\MembershipSales\ContactProfileService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Inertia\Inertia;
 
 class ContactNoteController extends Controller
 {
@@ -69,7 +69,7 @@ class ContactNoteController extends Controller
                 ->whereColumn('member_profiles.gym_id', 'contact_profiles.gym_id')
                 ->whereColumn('member_profiles.user_id', 'contact_profiles.user_id'))
                 ->orderByDesc('contact_profiles.created_at')->orderByDesc('contact_profiles.id')
-                ->paginate(15)->withQueryString();
+                ->paginate(ListPagination::size())->withQueryString();
         $members = $contacts->getCollection()->flatMap(fn (ContactProfile $group) => $group->members);
         $phoneVariants = $members->flatMap(fn (ContactProfile $member) => ContactNotePhone::variants($member->phone_number))
             ->unique()->values()->all();
@@ -90,7 +90,7 @@ class ContactNoteController extends Controller
             $group->setAttribute('existing_person_blocked', $primary?->existing_person_blocked ?? false);
         });
 
-        return Inertia::render('ContactNotes/Index', [
+        return ListPagination::render('ContactNotes/Index', [
             'contacts' => $contacts,
             'salesManagers' => $managers,
             'filters' => $filters,
@@ -102,7 +102,7 @@ class ContactNoteController extends Controller
             'canSellMembership' => config('permission.teams')
                 ? app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($viewer)['sell']
                 : $viewer->hasAnyRole(['sales_manager', 'manager']),
-        ]);
+        ], 'contacts');
     }
 
     public function store(Request $request)

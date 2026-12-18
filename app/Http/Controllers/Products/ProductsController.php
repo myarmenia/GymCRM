@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Products;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Products\ProductEditRequest;
 use App\Http\Requests\Products\ProductStoreRequest;
@@ -50,30 +51,30 @@ class ProductsController extends Controller
 
         ];
 
-        $categories = $this->categoryService->forProductSelection($locale, $perPage = 100);
+        $categories = $this->categoryService->forProductSelection($locale, 100, pageName: 'category_options_page');
 
         $products = $this->productsService->getProducts(
             $filters,
             $locale,
-            $request->get('per_page', 10)
+            ListPagination::size()
         );
 
-        $warehouses = $this->warehouseService->forProductSelection();
+        $warehouses = $this->warehouseService->forProductSelection(pageName: 'warehouse_options_page');
 
-        return Inertia::render('Products/Index', [
+        return ListPagination::render('Products/Index', [
             'products' => $products,
             'categories' => $categories,
             'filters' => $filters,
             'warehouses' => $warehouses
-        ]);
+        ], 'products');
     }
 
     public function create(string $locale, int $perPage = 100)
     {
         $this->authorizeInventoryManagement();
 
-        $categories = $this->categoryService->forProductSelection($locale, $perPage = 100);
-        $warehouses = $this->warehouseService->forProductSelection();
+        $categories = $this->categoryService->forProductSelection($locale, 100, pageName: 'category_options_page');
+        $warehouses = $this->warehouseService->forProductSelection(pageName: 'warehouse_options_page');
         return Inertia::render('Products/Create', [
 
             'categories' => $categories,
