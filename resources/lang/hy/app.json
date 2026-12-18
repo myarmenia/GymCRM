@@ -141,7 +141,7 @@
         "edit_category": "Խմբագրել կատեգորիան",
         "category_name": "Կատեգորիայի անվանում",
         "services_count": "Ծառայությունների քանակ",
-        "actions": "Գործողություններ",
+        "actions": "Գործ",
         "edit": "Խմբագրել",
         "inactive": "Ոչ ակտիվ",
         "no_categories": "Կատեգորիաներ դեռ չկան",
@@ -211,7 +211,7 @@
         }
     },
     "contact_notes": {
-        "actions": "Գործողություններ",
+        "actions": "Գործ",
         "create_visitor": "Ստեղծել այցելու",
         "single_visit_sale": "Մեկանգամյա վաճառք",
         "sell_membership": "Վաճառել աբոնեմենտ",
@@ -304,7 +304,7 @@
         "deleted": "Ջնջված"
     },
     "action": {
-        "action": "Գործողություններ",
+        "action": "Գործ",
         "edit": "Խմբագրել",
         "delete": "Ջնջել",
         "toggle_active": "Ակտիվը փոխել",
@@ -516,7 +516,7 @@
         "freeze_membership": "Սառեցնել աբոնեմենտը",
         "gyms": "Մարզասրահ(ներ)",
         "gym": "Մարզասրահ",
-        "actions": "Գործողություններ",
+        "actions": "Գործ",
         "action": "Գործողություն",
         "view_profile": "Դիտել պրոֆիլը",
         "view_trainer_profile": "Դիտել մարզչի պրոֆիլը",
@@ -615,7 +615,7 @@
         "duration": "Տևողություն",
         "status": "Կարգավիճակ",
         "active": "Ակտիվ",
-        "actions": "Գործողություններ",
+        "actions": "Գործ",
         "edit": "Խմբագրել",
         "select": "Ընտրել",
         "save": "Պահպանել",
@@ -835,7 +835,7 @@
         "balance": "Մնացորդ",
         "enter_notes": "Մուտքագրել նշումները",
         "previous_freezes": "Նախորդ սառեցումներ",
-        "actions": "Գործողություններ",
+        "actions": "Գործ",
         "cancel_freeze": "Չեղարկել",
         "confirm_cancel_freeze": "Վստա՞հ եք, որ ցանկանում եք չեղարկել :start - :end սառեցումը։",
         "freeze_cancelled": "Չեղարկված",
