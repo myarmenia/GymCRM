@@ -30,9 +30,10 @@ class PersonContactNoteService
             ->where('gym_id', $viewer->gym_id)
             ->where('phone_normalized', ContactNotePhone::canonical((string) $person->phone))
             ->first() : null;
-        $requiresSalesManager = $profile === null && ! $viewer->hasRole('sales_manager');
+        $canOwnContact = $viewer->hasAnyRole(User::MEMBERSHIP_SELLER_ROLES);
+        $requiresSalesManager = $profile === null && ! $canOwnContact;
         $salesManagers = $canAccessGym && $variants !== [] && $requiresSalesManager
-            ? User::query()->role('sales_manager')->where('gym_id', $viewer->gym_id)
+            ? User::query()->withMembershipSellerRole()->where('gym_id', $viewer->gym_id)
                 ->where('active', true)->orderBy('name')->orderBy('surname')
                 ->get(['id', 'name', 'surname'])
             : collect();
@@ -47,9 +48,9 @@ class PersonContactNoteService
             'contactNotes' => $notes,
             'canAddContactNote' => $canAccessGym && $variants !== []
                 && ($profile !== null
-                    ? $profile->user?->hasRole('sales_manager')
+                    ? $profile->user?->hasAnyRole(User::MEMBERSHIP_SELLER_ROLES)
                         && (int) $profile->user->gym_id === (int) $viewer->gym_id
-                    : ($viewer->hasRole('sales_manager') || $salesManagers->isNotEmpty())),
+                    : ($canOwnContact || $salesManagers->isNotEmpty())),
             'contactNoteRequiresSalesManager' => $requiresSalesManager,
             'contactNoteSalesManagers' => $salesManagers,
         ];
@@ -107,12 +108,12 @@ class PersonContactNoteService
             return $this->ownership->addToProfile($viewer, $profile, trim($note));
         }
 
-        $manager = $viewer->hasRole('sales_manager') ? $viewer : User::query()
-            ->role('sales_manager')->where('gym_id', $viewer->gym_id)
+        $manager = $viewer->hasAnyRole(User::MEMBERSHIP_SELLER_ROLES) ? $viewer : User::query()
+            ->withMembershipSellerRole()->where('gym_id', $viewer->gym_id)
             ->where('active', true)->find($salesManagerId);
         if (! $manager) {
             throw ValidationException::withMessages([
-                'sales_manager_id' => __('validation.required', ['attribute' => 'sales_manager_id']),
+                'sales_manager_id' => __('backend.contact_notes.invalid_contact_owner'),
             ]);
         }
 

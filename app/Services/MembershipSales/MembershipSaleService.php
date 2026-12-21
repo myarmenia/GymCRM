@@ -40,6 +40,7 @@ use App\Services\Reminders\ReminderService;
 use App\Services\SaleContracts\SaleContractService;
 use App\Services\TrainerMonthlySalaries\TrainerMonthlySalaryService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -784,36 +785,43 @@ class MembershipSaleService
         $selectedPerson = $personId ? $this->getFormPerson($personId, $user) : null;
 
         $membershipPlans = MembershipPlan::query()
-            ->with([
-                'translations',
-                'discounts' => fn ($query) => $this->activeDiscountQuery($query)->with('translations'),
-                'trainers' => fn ($query) => $query->where('users.active', true),
-                'gym:id,name,trainer_salary_mode',
-            ])
             ->where('active', true)
             ->when(! $user->hasRole('owner'), function ($query) use ($user) {
                 $query->where('gym_id', $user->gym_id);
             })
             ->orderBy('id', 'desc')
-            ->get();
+            ->get()
+            ->filter(fn (MembershipPlan $plan): bool => $plan->canBeSoldBy($user))
+            ->values()
+            ->load([
+                'translations',
+                'discounts' => fn ($query) => $this->activeDiscountQuery($query)->with('translations'),
+                'trainers' => fn ($query) => $query->where('users.active', true),
+                'gym:id,name,trainer_salary_mode',
+            ]);
 
         $gymIds = $membershipPlans->pluck('gym_id')->filter()->unique()->values();
-        $salesManagers = User::query()
-            ->whereHas('roles', fn ($query) => $query->where('name', 'sales_manager'))
-            ->where('active', true)
-            ->whereIn('gym_id', $gymIds)
+        $contactNoteManagerIdsByGym = [];
+        $contactTransferGymIds = [];
+        if ($selectedPerson) {
+            foreach ($gymIds as $gymId) {
+                $contact = $this->contactNoteOwnerResolver->forPerson($selectedPerson, (int) $gymId);
+                $contactNoteManagerIdsByGym[$gymId] = $contact['owner']?->id;
+                if ($contact['formerOwnerDeleted']) {
+                    $contactTransferGymIds[] = (int) $gymId;
+                }
+            }
+        }
+
+        $salesManagers = $this->commissionRecipients(
+            $gymIds->all(),
+            [...array_keys(array_filter($contactNoteManagerIdsByGym)), ...$contactTransferGymIds],
+        )
             ->orderBy('name')
             ->orderBy('surname')
             ->get(['id', 'name', 'surname', 'gym_id']);
-        $currentSalesManagerId = $salesManagers->firstWhere('id', $user->id)?->id;
+        $currentSalesManagerId = $user->hasRole('sales_manager') ? $salesManagers->firstWhere('id', $user->id)?->id : null;
         $salesManagerOptional = $user->hasRole('manager') && ! $user->hasRole('sales_manager');
-        $contactNoteManagerIdsByGym = [];
-        if ($selectedPerson) {
-            foreach ($gymIds as $gymId) {
-                $contactNoteManagerIdsByGym[$gymId] = $this->contactNoteOwnerResolver
-                    ->forPerson($selectedPerson, (int) $gymId)?->id;
-            }
-        }
 
         $people = Person::query()
             ->with('gyms')
@@ -867,10 +875,21 @@ class MembershipSaleService
             'currentSalesManagerId',
             'salesManagerOptional',
             'contactNoteManagerIdsByGym',
+            'contactTransferGymIds',
             'customerMemberships',
             'reminderUsers',
             'defaultReminderRecipientIds',
         );
+    }
+
+    private function commissionRecipients(array $gymIds, array $contactGymIds): Builder
+    {
+        return User::query()->withMembershipSellerRole()
+            ->where('active', true)
+            ->whereIn('gym_id', $gymIds)
+            ->where(fn (Builder $query) => $query
+                ->whereHas('roles', fn ($roles) => $roles->where('name', 'sales_manager'))
+                ->orWhereIn('gym_id', $contactGymIds));
     }
 
     public function store(array $data)
@@ -891,27 +910,24 @@ class MembershipSaleService
             $promoteLinkedGuest = $person->type === 'guest'
                 && Guest::query()->where('guest_id', $person->id)->exists();
             $singleVisitForNewcomer = $person->type === 'newcomer'
-                && $membershipPlan->duration_type === 'visit'
-                && (int) $membershipPlan->visits_limit === 1;
+                && $membershipPlan->isSingleVisit();
             $promoteNewcomer = $person->type === 'newcomer' && ! $singleVisitForNewcomer;
             $gymId = $this->resolveGymId($user, $person, $membershipPlan);
-            $contactNoteManager = $this->contactNoteOwnerResolver->forPerson($person, $gymId);
+            $contact = $this->contactNoteOwnerResolver->forPerson($person, $gymId);
+            $contactNoteManager = $contact['owner'];
+            $transferContact = $contact['formerOwnerDeleted'];
+            $contactRequiresRecipient = $contactNoteManager !== null || $transferContact;
             $salesManagerOptional = $user->hasRole('manager') && ! $user->hasRole('sales_manager');
-            $salesManagerId = (int) ($data['sales_manager_id'] ?? ($user->hasRole('sales_manager') ? $user->id : 0));
-            if ($contactNoteManager && $salesManagerId !== $contactNoteManager->id) {
+            $salesManagerId = (int) ($data['sales_manager_id']
+                ?? ($user->hasRole('sales_manager') ? ($contactNoteManager?->id ?? $user->id) : 0));
+            $salesManager = $salesManagerId
+                ? $this->commissionRecipients([$gymId], $contactRequiresRecipient ? [$gymId] : [])->find($salesManagerId)
+                : null;
+            if (! $salesManager && ($contactRequiresRecipient || ! $salesManagerOptional || $salesManagerId)) {
                 throw ValidationException::withMessages([
-                    'sales_manager_id' => __('backend.membership_sales.contact_note_manager_required'),
-                ]);
-            }
-            $salesManager = $salesManagerId ? User::query()
-                ->whereHas('roles', fn ($query) => $query->where('name', 'sales_manager'))
-                ->where('active', true)
-                ->where('gym_id', $gymId)
-                ->whereKey($salesManagerId)
-                ->first() : null;
-            if (! $salesManager && (! $salesManagerOptional || $salesManagerId)) {
-                throw ValidationException::withMessages([
-                    'sales_manager_id' => __('backend.membership_sales.invalid_sales_manager'),
+                    'sales_manager_id' => $contactRequiresRecipient
+                        ? __('backend.contact_notes.invalid_contact_owner')
+                        : __('backend.membership_sales.invalid_sales_manager'),
                 ]);
             }
 
@@ -1074,7 +1090,7 @@ class MembershipSaleService
                 $salespersonCommissionData = $this->calculateSalespersonCommission($membershipPlan, $finalPrice);
                 $salespersonCommission = $this->salespersonCommissionRepository->create(
                     $this->salespersonCommissionDtoData([
-                        'salesperson_id' => $salesManagerId,
+                        'salesperson_id' => $salesManager->id,
                         'membership_sale_id' => $membershipSale->id,
                         'person_membership_id' => $personMembership->id,
                         'membership_plan_id' => $membershipPlan->id,
@@ -1141,8 +1157,7 @@ class MembershipSaleService
 
             if ($contactNoteManager === null
                 && $salesManager
-                && $user->hasAnyRole(['sales_manager', 'manager'])
-                && (int) $user->gym_id === $gymId
+                && ($transferContact || ($user->hasAnyRole(User::MEMBERSHIP_SELLER_ROLES) && (int) $user->gym_id === $gymId))
                 && filled($person->phone)) {
                 $this->contactNoteOwnership->create($salesManager, (string) $person->phone, 'Նոր վաճառք', [
                     'name' => $person->name,
@@ -1150,7 +1165,7 @@ class MembershipSaleService
                     'email' => $person->email,
                     'birth_date' => $person->birth_date,
                     'gender' => $person->gender,
-                ]);
+                ], transferHistory: $transferContact);
             }
 
             $this->saleContractService->issueForSale($membershipSale);
@@ -1328,11 +1343,10 @@ class MembershipSaleService
             $query->where('gym_id', $user->gym_id);
         }
 
-        $plan = $query->findOrFail($id);
-        if ($user->hasOnlyRole('manager')
-            && ($plan->duration_type !== 'visit' || (int) $plan->visits_limit !== 1)) {
+        $plan = $query->lockForUpdate()->findOrFail($id);
+        if (! $plan->canBeSoldBy($user)) {
             throw ValidationException::withMessages([
-                'membership_plan_id' => __('validation.in', ['attribute' => __('backend.attributes.membership_plan')]),
+                'membership_plan_id' => __('membership.sale_not_allowed'),
             ]);
         }
 

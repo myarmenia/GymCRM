@@ -332,7 +332,7 @@ return [
     'this_action_available_only_cash_register_sale' => 'Это действие доступно только для кассовой продажи.',
     'this_page_summary' => 'Сводка этой страницы',
     'this_plan_linked_client_membership_only_trainers_and_base_price_can_be_changed' => 'Этот абонемент связан с абонементом клиента. Можно изменить только тренеров и базовую цену.',
-    'this_plan_linked_client_membership_only_trainers_can_be_changed' => 'Этот абонемент связан с абонементом клиента. Можно изменить только тренеров.',
+    'this_plan_linked_client_membership_only_trainers_can_be_changed' => 'Этот абонемент связан с абонементом клиента. Можно изменить тренеров и сотрудников с правом продажи.',
     'this_product_not_available_cash_register_warehouse' => 'Этого товара нет на складе кассы.',
     'this_sale_no_longer_refundable' => 'Эта продажа больше не подлежит возврату.',
     'this_schedule_linked_sold_or_active_membership' => 'Этот график связан с проданным или активным абонементом.',

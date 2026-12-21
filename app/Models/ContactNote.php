@@ -25,7 +25,7 @@ class ContactNote extends Model
 
     public function writer()
     {
-        return $this->belongsTo(User::class, 'writer_id');
+        return $this->belongsTo(User::class, 'writer_id')->withTrashed();
     }
 
     public function profile()

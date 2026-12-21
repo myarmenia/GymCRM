@@ -31,13 +31,14 @@ class ContactNoteController extends Controller
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
         ]);
-        $managers = User::query()->role('sales_manager')->where('gym_id', $viewer->gym_id)
+        $managers = User::withTrashed()->withMembershipSellerRole()->where('gym_id', $viewer->gym_id)
             ->orderBy('name')->orderBy('surname')->get(['id', 'name', 'surname']);
 
         $query = ContactProfile::query()->with([
             'members' => fn ($members) => $members->where('gym_id', $viewer->gym_id)
                 ->whereIn('user_id', $managers->modelKeys()),
-            'user:id,name,surname', 'members.creator:id,name,surname',
+            'user' => fn ($owner) => $owner->withTrashed()->select('id', 'name', 'surname'),
+            'members.creator:id,name,surname',
             'members.editor:id,name,surname', 'members.notes.writer:id,name,surname',
             'members.notes.user:id,name,surname',
         ])
@@ -93,7 +94,7 @@ class ContactNoteController extends Controller
             'contacts' => $contacts,
             'salesManagers' => $managers,
             'filters' => $filters,
-            'canCreate' => $viewer->hasRole('sales_manager'),
+            'canCreate' => $viewer->hasAnyRole(User::MEMBERSHIP_SELLER_ROLES),
             'canAddNote' => true,
             'canShowPersonActions' => $viewer->hasAnyRole(['sales_manager', 'manager', 'admin', 'super_admin']),
             'canSellMembership' => $viewer->hasAnyRole(['sales_manager', 'manager']),
@@ -102,7 +103,7 @@ class ContactNoteController extends Controller
 
     public function store(Request $request)
     {
-        abort_unless($request->user()->hasRole('sales_manager'), 403);
+        abort_unless($request->user()->hasAnyRole(User::MEMBERSHIP_SELLER_ROLES), 403);
         $data = $request->validate([
             'phone_number' => ['required', 'string', 'max:32'],
             'note' => ['required', 'string', 'max:10000'],
@@ -154,7 +155,7 @@ class ContactNoteController extends Controller
     {
         abort_unless($request->user()->gym_id !== null
             && (int) ($contactNote->profile?->gym_id ?? $contactNote->user?->gym_id) === (int) $request->user()->gym_id
-            && ($contactNote->profile !== null || $request->user()->hasRole('sales_manager')), 403);
+            && ($contactNote->profile !== null || $request->user()->hasAnyRole(User::MEMBERSHIP_SELLER_ROLES)), 403);
         $data = $request->validate(['note' => ['required', 'string', 'max:10000']]);
         if ($contactNote->profile) {
             $this->ownership->addToProfile($request->user(), $contactNote->profile, trim($data['note']));

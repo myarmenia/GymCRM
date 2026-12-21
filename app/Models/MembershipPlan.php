@@ -18,17 +18,40 @@ class MembershipPlan extends Model
 
     protected $appends = ['is_locked', 'lock_reason', 'name'];
 
+    protected $hidden = ['allowed_seller_uuids'];
+
     protected $casts = [
         'gym_id' => 'integer',
         'membership_category_id' => 'integer',
         'price' => 'decimal:2',
         'price_value' => 'decimal:6',
         'active' => 'boolean',
+        'allowed_seller_uuids' => 'array',
         'version' => 'integer',
         'start_date' => 'date',
         'end_date' => 'date',
         'deleted_at' => 'datetime',
     ];
+
+    public function isSingleVisit(): bool
+    {
+        return $this->duration_type === 'visit' && (int) $this->visits_limit === 1;
+    }
+
+    public function canBeSoldBy(User $user): bool
+    {
+        if ($this->allowed_seller_uuids === null) {
+            // Plans created before seller assignment retain their existing role rules.
+            return ! $user->hasRole('manager') || $user->roles->count() !== 1 || $this->isSingleVisit();
+        }
+
+        if (! $user->hasAnyRole(User::MEMBERSHIP_SELLER_ROLES)) {
+            return $user->canAssignMembershipSellers();
+        }
+
+        return $this->gym_id === (int) $user->gym_id
+            && in_array($user->uuid, $this->allowed_seller_uuids, true);
+    }
 
     public function MembershipCategory()
     {
