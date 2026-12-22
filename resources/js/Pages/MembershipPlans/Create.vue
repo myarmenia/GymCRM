@@ -6,6 +6,7 @@ import { Head, useForm, usePage } from "@inertiajs/vue3";
 import InputError from "@/Components/InputError.vue";
 import InputLabel from "@/Components/InputLabel.vue";
 import PrimaryButton from "@/Components/PrimaryButton.vue";
+import SellerSelection from "./SellerSelection.vue";
 import {
     fixedSalaryForPrice,
     normalizePercentage,
@@ -20,6 +21,7 @@ const currentLocale = computed(() => page.props.lang ?? "hy");
 const props = defineProps({
     membershipCategories: Array,
     scheduleNames: Array,
+    sellerOptions: { type: Array, default: null },
     langs: {
         type: Array,
         default: null,
@@ -32,6 +34,7 @@ const availableLangs = computed(() =>
 
 
 const form = useForm({
+    allowed_seller_uuids: props.sellerOptions === null ? null : [],
     membership_category_id: "",
 
     price: 0,
@@ -84,6 +87,11 @@ const showDurationValue = computed(() =>
 );
 
 const showVisitFields = computed(() => form.duration_type === "visit");
+const isSingleVisit = computed(() => showVisitFields.value && Number(form.visits_limit) === 1);
+
+watch(isSingleVisit, (singleVisit) => {
+    form.duration_value = singleVisit ? 0 : null;
+});
 
 const showPeriodFields = computed(() => form.duration_type === "period");
 
@@ -222,6 +230,10 @@ watch(
         form.trainers = [];
     },
 );
+
+form.transform(({ allowed_seller_uuids, ...data }) => (
+    allowed_seller_uuids === null ? data : { ...data, allowed_seller_uuids }
+));
 
 const submit = () => {
     form.post(
@@ -412,6 +424,7 @@ const submit = () => {
                             v-model="form.duration_value"
                             type="number"
                             class="form-control"
+                            :disabled="isSingleVisit"
                             @wheel.prevent
                         />
 
@@ -650,6 +663,13 @@ const submit = () => {
                         />
                     </div>
                 </div>
+
+                <SellerSelection
+                    v-if="sellerOptions !== null"
+                    v-model="form.allowed_seller_uuids"
+                    :sellers="sellerOptions"
+                    :errors="form.errors"
+                />
 
                 <div class="mt-4">
                     <label class="form-check">

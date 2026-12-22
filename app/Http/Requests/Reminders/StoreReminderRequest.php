@@ -57,7 +57,7 @@ class StoreReminderRequest extends FormRequest
             if ($recipientIds->isNotEmpty()) {
                 $allowedCount = User::query()
                     ->whereIn('id', $recipientIds)
-                    ->whereDoesntHave('roles', fn ($query) => $query->where('name', 'owner'))
+                    ->withoutStoredRoleNames(['owner'])
                     ->when(! $actor->hasRole('owner'), fn ($query) => $query->where('gym_id', $actor->gym_id))
                     ->count();
 

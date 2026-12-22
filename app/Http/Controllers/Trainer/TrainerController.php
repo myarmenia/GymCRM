@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Trainer;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Trainer\StoreTrainerScheduleRequest;
 use App\Services\EntryCodes\EntryCodeService;
@@ -27,17 +28,17 @@ class TrainerController extends Controller
 
     public function index(Request $request)
     {
-        $users = $this->trainerService->getAllPaginated($request->query());
+        $users = $this->trainerService->getAllPaginated($request->query(), ListPagination::size());
 
-        return Inertia::render('Trainer/List', [
+        return ListPagination::render('Trainer/List', [
             'users' => $users,
             'filters' => $request->query(),
-        ]);
+        ], 'users');
     }
 
     public function freeze(Request $request, string $locale, int $id, TrainerFreezeService $trainerFreezeService)
     {
-        abort_unless(Auth::user()->hasAnyRole(['owner', 'super_admin', 'admin']), 403);
+        abort_unless(config('permission.teams') || Auth::user()->hasAnyRole(['owner', 'super_admin', 'admin']), 403);
 
         $data = $request->validate([
             'start_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
@@ -50,7 +51,7 @@ class TrainerController extends Controller
 
     public function cancelFreeze(string $locale, int $id, int $freezeId, TrainerFreezeService $trainerFreezeService)
     {
-        abort_unless(Auth::user()->hasAnyRole(['owner', 'super_admin', 'admin']), 403);
+        abort_unless(config('permission.teams') || Auth::user()->hasAnyRole(['owner', 'super_admin', 'admin']), 403);
 
         $trainerFreezeService->cancel($id, $freezeId);
 
@@ -61,10 +62,9 @@ class TrainerController extends Controller
     {
         $authUser = Auth::user();
 
-        $scheduleNames = $this->scheduleService
-            ->getAllScheduleNamesForGym($authUser->gym_id);
-
         $trainer = $this->trainerService->getById($id);
+        $scheduleNames = $this->scheduleService
+            ->getAllScheduleNamesForGym(config('permission.teams') ? $trainer->gym_id : $authUser->gym_id);
 
         $trainerSessionDuration = $this->trainerService
             ->getTrainerSessionDuration($id);
@@ -83,12 +83,41 @@ class TrainerController extends Controller
 
     public function profile(string $locale, int $id)
     {
-        return Inertia::render('Trainer/Profile', $this->trainerService->profileData($id));
+        $data = $this->trainerService->profileData($id);
+        $trainer = $data['trainer'];
+        $memberships = $trainer->trainedPersonMemberships;
+        $commissions = $trainer->relationLoaded('trainerCommissions') ? $trainer->getRelation('trainerCommissions') : collect();
+        $salaries = $trainer->relationLoaded('trainerMonthlySalaries') ? $trainer->getRelation('trainerMonthlySalaries') : collect();
+        $trainer->unsetRelation('trainedPersonMemberships')
+            ->unsetRelation('trainerCommissions')
+            ->unsetRelation('trainerMonthlySalaries');
+
+        return ListPagination::render('Trainer/Profile', [
+            ...$data,
+            'memberships' => ListPagination::collection($memberships, 'memberships_page'),
+            'commissions' => ListPagination::collection($commissions, 'commissions_page'),
+            'monthlySalaries' => ListPagination::collection($salaries, 'salaries_page'),
+            'profileTotals' => [
+                'memberships' => $memberships->count(),
+                'activeMemberships' => $memberships->where('status', 'active')->count(),
+                'completedMemberships' => $memberships->whereIn('status', ['expired', 'cancelled', 'deleted'])->count(),
+                'commissions' => $commissions->sum('salary_amount'),
+                'salaries' => $salaries->sum('price'),
+                'paidSalaries' => $salaries->where('status', 'paid')->sum('price'),
+                'pendingSalaries' => $salaries->where('status', 'pending')->sum('price'),
+            ],
+        ], 'memberships', 'commissions', 'monthlySalaries');
     }
 
     public function salary(string $locale, int $id)
     {
-        return Inertia::render('Trainer/Salary', $this->trainerService->salaryPageData($id));
+        $data = $this->trainerService->salaryPageData($id);
+        $salaries = $data['trainer']->trainerCommissions->flatMap->monthlySalaries;
+
+        return ListPagination::render('Trainer/Salary', [
+            ...$data,
+            'salaryHistory' => ListPagination::collection($salaries->map->only(['id'])),
+        ], 'salaryHistory');
     }
 
     public function updateSalaryStatus(Request $request, string $locale, int $id)

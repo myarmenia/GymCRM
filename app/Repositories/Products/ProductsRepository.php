@@ -124,6 +124,7 @@ class ProductsRepository extends BaseRepository implements ProductsInterface
                 $query->where('sub_category_id', $subCategoryId);
             })
             ->latest()
+            ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString();
     }

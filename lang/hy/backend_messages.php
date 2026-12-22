@@ -332,7 +332,7 @@ return [
     'this_action_available_only_cash_register_sale' => 'Այս գործողությունը հասանելի է միայն ՀԴՄ վաճառքի համար։',
     'this_page_summary' => 'Այս էջի ամփոփում',
     'this_plan_linked_client_membership_only_trainers_and_base_price_can_be_changed' => 'Այս աբոնեմենտը կապված է այցելուի աբոնեմենտի հետ։ Կարելի է փոփոխել միայն մարզիչներին և հիմնական գինը։',
-    'this_plan_linked_client_membership_only_trainers_can_be_changed' => 'Այս աբոնեմենտը կապված է այցելուի աբոնեմենտի հետ։ Կարելի է փոփոխել միայն մարզիչներին։',
+    'this_plan_linked_client_membership_only_trainers_can_be_changed' => 'Այս աբոնեմենտը կապված է այցելուի աբոնեմենտի հետ։ Կարելի է փոփոխել մարզիչներին և վաճառքի իրավունք ունեցող աշխատակիցներին։',
     'this_product_not_available_cash_register_warehouse' => 'Այս ապրանքը դրամարկղի պահեստում առկա չէ։',
     'this_sale_no_longer_refundable' => 'Այս վաճառքն այլևս վերադարձման ենթակա չէ։',
     'this_schedule_linked_sold_or_active_membership' => 'Այս գրաֆիկը կապված է վաճառված/ակտիվ աբոնեմենտի հետ։',

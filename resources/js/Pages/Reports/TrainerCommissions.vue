@@ -1,8 +1,9 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from 'vue'
-import { Head, router, usePage } from '@inertiajs/vue3'
+import { Head, usePage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue'
 import Pagination from '@/Components/Pagination.vue'
 import TableFilter from '@/Components/TableFilter.vue'
@@ -52,7 +53,7 @@ const withoutPageParams = params => {
 }
 
 const routeWithFilters = query => {
-    router.get(
+    visitList(
         route('reports.trainer-commissions', { locale: currentLocale.value }),
         cleanQuery(withoutPageParams(query)),
         {
@@ -253,7 +254,7 @@ const statusClass = status => ({
                 <h5 class="mb-0">{{ t('sidebar.trainer_commissions') }}</h5>
                 <span class="badge bg-label-primary">{{ t('staff_reports.records_count', { count: commissions.total ?? commissions.data.length }) }}</span>
             </div>
-            <div class="table-responsive text-nowrap">
+            <TableScroll class="text-nowrap">
                 <table class="table table-hover">
                     <thead>
                         <tr>
@@ -322,12 +323,12 @@ const statusClass = status => ({
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
             <div
                 v-if="commissions.links?.length"
                 class="card-footer"
             >
-                <Pagination :links="commissions.links" />
+                <Pagination :paginator="commissions" list="commissions" />
             </div>
         </div>
     </Index>

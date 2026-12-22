@@ -2,10 +2,8 @@
 
 namespace App\DTO\User;
 
-use App\DTO\DocumentDTO;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
-
 
 class UserDTO
 {
@@ -24,7 +22,9 @@ class UserDTO
         public ?string $password,
 
         public ?int $gym_id,
-        public ?int $entry_code_id
+        public ?int $entry_code_id,
+        public ?string $role_publication = null,
+        public ?int $staff_version = null,
     ) {}
 
     public static function fromArray(array $data): self
@@ -43,7 +43,9 @@ class UserDTO
             $data['active'] ?? null,
             $data['password'] ?? null,
             $data['gym_id'] ?? null,
-            $data['entry_code_id'] ?? null
+            $data['entry_code_id'] ?? null,
+            $data['role_publication'] ?? null,
+            isset($data['staff_version']) ? (int) $data['staff_version'] : null,
 
         );
     }
@@ -61,7 +63,7 @@ class UserDTO
             'image' => $this->image,
             'active' => $this->active,
             'password' => $this->password ? bcrypt($this->password) : null,
-            'gym_id' => $this->gym_id
+            'gym_id' => $this->gym_id,
 
         ];
     }

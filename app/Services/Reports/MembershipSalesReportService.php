@@ -2,10 +2,11 @@
 
 namespace App\Services\Reports;
 
+use App\Support\ListPagination;
 use App\Interfaces\Reports\MembershipSalesReportRepositoryInterface;
 use App\Models\MembershipSale;
 use App\Models\User;
-use App\Services\HDM\HdmPrepaymentTerminationService;
+use App\Services\Hdm\HdmPrepaymentTerminationService;
 use App\Services\MembershipSales\MembershipSaleService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -19,6 +20,7 @@ class MembershipSalesReportService
 
     public function report(User $user, array $filters): array
     {
+        $user = app(\App\Services\Access\SectionAccessService::class)->reportActor($user, 'sales_reports');
         $period = $this->resolvePeriod($filters);
         $reportFilters = $this->resolveReportFilters($filters);
         $summarySales = $this->membershipSalesReportRepository->salesForSummary(
@@ -31,7 +33,8 @@ class MembershipSalesReportService
             $user,
             $period['start_date'],
             $period['end_date'],
-            $reportFilters
+            $reportFilters,
+            ListPagination::size(),
         );
 
         $paginatedSales->getCollection()->transform(fn (MembershipSale $sale) => $this->mapSale($sale));
@@ -46,6 +49,7 @@ class MembershipSalesReportService
 
     public function exportData(User $user, array $filters): array
     {
+        $user = app(\App\Services\Access\SectionAccessService::class)->reportActor($user, 'sales_reports');
         $period = $this->resolvePeriod($filters);
         $reportFilters = $this->resolveReportFilters($filters);
         $sales = $this->membershipSalesReportRepository

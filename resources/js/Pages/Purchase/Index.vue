@@ -1,4 +1,5 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { Head, router, usePage } from "@inertiajs/vue3";
@@ -40,6 +41,7 @@ const props = defineProps({
 });
 
 const page = usePage();
+const canSell = computed(() => page.props.purchaseCapabilities?.sell ?? true);
 const currentLocale = page.props.locale ?? "en";
 
 const cloneProducts = (products = []) => {
@@ -109,7 +111,6 @@ watch(discountPercent, (value) => {
     }
 });
 
-const paginationLinks = computed(() => props.products?.links ?? []);
 const localPeople = computed(() => props.peoples?.data ?? props.peoples ?? []);
 const localCategories = computed(
     () => props.categories?.data ?? props.categories ?? [],
@@ -195,7 +196,7 @@ const changeAmount = computed(() => {
 });
 
 const canFinishSale = computed(() => {
-    if (!cart.value.length || isSubmitting.value) {
+    if (!canSell.value || !cart.value.length || isSubmitting.value) {
         return false;
     }
 
@@ -367,6 +368,7 @@ const focusNextQr = (item, index) => {
 };
 
 const addToCart = (product) => {
+    if (!canSell.value) return;
     const availableQuantity = getAvailableQuantity(product);
 
     if (availableQuantity <= 0) {
@@ -490,7 +492,7 @@ const search = () => {
         params.sub_category_id = subCategoryId.value;
     }
 
-    router.get(getFilterRoute(), params, {
+    visitList(getFilterRoute(), params, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -503,7 +505,7 @@ const resetFilters = () => {
     subCategoryId.value = "";
     warehouseId.value = "";
 
-    router.get(getFilterRoute(), {}, {
+    visitList(getFilterRoute(), {}, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -525,6 +527,7 @@ const getFirstServerError = (serverErrors) => {
 };
 
 const finishSale = async () => {
+    if (!canSell.value) return;
     clearMessages();
 
     if (!cart.value.length) {
@@ -839,7 +842,7 @@ const finishSale = async () => {
                                             <button
                                                 type="button"
                                                 class="btn btn-primary w-100 mt-auto"
-                                                :disabled="isProductOutOfStock(product)"
+                                                :disabled="!canSell || isProductOutOfStock(product)"
                                                 @click="addToCart(product)"
                                             >
                                                 <i class="icon-base ti tabler-plus me-1"></i>
@@ -871,8 +874,8 @@ const finishSale = async () => {
                                 </div>
                             </div>
 
-                            <div class="mt-4" v-if="paginationLinks.length">
-                                <Pagination :links="paginationLinks" />
+                            <div class="mt-4" v-if="products">
+                                <Pagination :paginator="products" list="products" />
                             </div>
                         </div>
 

@@ -52,7 +52,7 @@ const blockPerson = async () => {
         <button type="button" class="btn p-0 dropdown-toggle hide-arrow" data-bs-toggle="dropdown" :aria-label="contactText('actions')" aria-expanded="false">
             <i class="icon-base ti tabler-dots-vertical" aria-hidden="true"></i>
         </button>
-        <div class="dropdown-menu dropdown-menu-end">
+        <div class="dropdown-menu">
             <template v-if="!contact.existing_person_id">
                 <Link class="dropdown-item waves-effect" :href="route('person.create', { locale, phone: contact.phone_number })">
                     <i class="icon-base ti tabler-user-plus me-1"></i>{{ contactText('create_visitor') }}
@@ -62,7 +62,7 @@ const blockPerson = async () => {
                 </Link>
             </template>
             <template v-else>
-                <Link class="dropdown-item waves-effect" :href="route('person.profile', { locale, id: contact.existing_person_id })">
+                <Link v-if="page.props.canViewMemberProfile !== false" class="dropdown-item waves-effect" :href="route('person.profile', { locale, id: contact.existing_person_id })">
                     <i class="icon-base ti tabler-eye me-1"></i>{{ personText('view_profile') }}
                 </Link>
                 <Link v-if="canSellMembership" class="dropdown-item waves-effect" :href="route('membership_sale.create', { locale, person: contact.existing_person_id })">

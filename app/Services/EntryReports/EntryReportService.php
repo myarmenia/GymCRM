@@ -325,12 +325,13 @@ class EntryReportService
 
     private function canViewReports(?User $user): bool
     {
+        if (config('permission.teams')) return app(\App\Services\Access\SectionAccessService::class)->allows('entry_reports', $user);
         return $user?->hasAnyRole(['super_admin', 'admin', 'manager', 'owner', 'founder']) ?? false;
     }
 
     private function canViewAllClients(User $user): bool
     {
-        return $user->hasAnyRole(['owner', 'founder']);
+        return $user->hasRole('owner');
     }
 
     private function restrictedClientId(User $user): ?int

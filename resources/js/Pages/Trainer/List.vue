@@ -1,9 +1,10 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
-import { Head, Link, router, useForm, usePage } from "@inertiajs/vue3";
+import { Head, Link, useForm, usePage } from "@inertiajs/vue3";
 import Pagination from "@/Components/Pagination.vue";
 import TableFilter from "@/Components/TableFilter.vue";
 import { useAuth } from "@/composables/useAuth";
@@ -64,7 +65,7 @@ watch(
 );
 
 const applyFilters = (payload) => {
-    router.get(
+    visitList(
         route("trainer.index", { locale: currentLocale.value }),
         payload,
         {
@@ -78,7 +79,7 @@ const applyFilters = (payload) => {
 const resetFilters = () => {
     filters.value = {};
 
-    router.get(
+    visitList(
         route("trainer.index", { locale: currentLocale.value }),
         {},
         {
@@ -113,17 +114,17 @@ const resetFilters = () => {
                 <h5 class="mb-0">{{ t('staff_reports.trainer_list') }}</h5>
             </div>
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('action.action') }}</th>
                                 <th>{{ t('auth.name') }}</th>
                                 <th>{{ t('filter.surname') }}</th>
                                 <th>{{ t('filter.phone') }}</th>
                                 <th>{{ t('staff_reports.email_address') }}</th>
                                 <th>{{ t('status.status') }}</th>
-                                <th>{{ t('action.action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -132,11 +133,6 @@ const resetFilters = () => {
                                 :key="user.id"
                             >
                                 <td>{{ user.id }}</td>
-                                <td>{{ user.name }}</td>
-                                <td>{{ user.surname }}</td>
-                                <td>{{ user.phone }}</td>
-                                <td>{{ user.email }}</td>
-                                <td>{{ user.trainer_status === 'frozen' ? t('trainer_freeze.frozen') : (user.active ? t('status.active') : t('people.inactive')) }}</td>
                                 <td>
                                     <div class="dropdown">
                                         <button
@@ -148,7 +144,7 @@ const resetFilters = () => {
                                         </button>
                                         <div class="dropdown-menu">
                                             <button
-                                                v-if="hasAnyRole(['owner', 'super_admin', 'admin']) && user.active && user.trainer_status !== 'frozen'"
+                                                v-if="(page.props.sectionCapabilities?.trainers ?? hasAnyRole(['owner', 'super_admin', 'admin'])) && user.active && user.trainer_status !== 'frozen'"
                                                 type="button"
                                                 class="dropdown-item"
                                                 @click="openFreeze(user)"
@@ -156,7 +152,7 @@ const resetFilters = () => {
                                                 <i class="icon-base ti tabler-snowflake me-1"></i>
                                                 {{ t('trainer_freeze.freeze_trainer') }}
                                             </button>
-                                            <template v-if="hasAnyRole(['owner', 'super_admin', 'admin'])">
+                                            <template v-if="(page.props.sectionCapabilities?.trainers ?? hasAnyRole(['owner', 'super_admin', 'admin']))">
                                                 <button
                                                     v-for="freeze in (user.trainer_freezes ?? [])"
                                                     :key="freeze.id"
@@ -179,7 +175,7 @@ const resetFilters = () => {
                                                 {{ t('people.view_profile') }}
                                             </Link>
                                             <Link
-                                                v-if="!hasAnyRole(['founder'])"
+                                                v-if="page.props.salaryCapabilities ? (page.props.salaryCapabilities.view || (page.props.salaryCapabilities.own && Number(user.id) === Number(page.props.auth?.user?.id))) : (page.props.canViewTrainerSalary ?? !hasAnyRole(['founder']))"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('trainer.salary', {
                                                     locale: currentLocale,
@@ -190,7 +186,7 @@ const resetFilters = () => {
                                                 {{ t('staff_reports.pay_salary') }}
                                             </Link>
                                             <Link
-                                                v-if="hasAnyRole(['owner', 'super_admin', 'admin'])"
+                                                v-if="(page.props.sectionCapabilities?.trainers ?? hasAnyRole(['owner', 'super_admin', 'admin']))"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('trainer.edit', {
                                                     locale: currentLocale,
@@ -203,14 +199,19 @@ const resetFilters = () => {
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ user.name }}</td>
+                                <td>{{ user.surname }}</td>
+                                <td>{{ user.phone }}</td>
+                                <td>{{ user.email }}</td>
+                                <td>{{ user.trainer_status === 'frozen' ? t('trainer_freeze.frozen') : (user.active ? t('status.active') : t('people.inactive')) }}</td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="users" />
             </div>
         </div>
         <div v-if="freezingTrainer" class="trainer-freeze-backdrop" @click.self="freezingTrainer = null">

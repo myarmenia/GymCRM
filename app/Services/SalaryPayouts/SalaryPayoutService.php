@@ -2,6 +2,7 @@
 
 namespace App\Services\SalaryPayouts;
 
+use App\Support\ListPagination;
 use App\Models\Gym;
 use App\Models\PaymentMethod;
 use App\Models\SalaryPayableAssignment;
@@ -13,6 +14,7 @@ use App\Models\SalespersonCommission;
 use App\Models\TrainerCommission;
 use App\Models\TrainerMonthlySalary;
 use App\Models\User;
+use App\Services\Access\SalaryAccessService;
 use App\Services\Finance\FinancialLedgerService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -33,9 +35,12 @@ class SalaryPayoutService
 
     public function pageData(User $actor, array $filters = []): array
     {
-        $this->authorizeViewer($actor);
+        $actor = app(SalaryAccessService::class)->authorize($actor);
+        if (! config('permission.teams')) $this->authorizeViewer($actor);
 
         $filters = $this->normalizeFilters($filters);
+        if (config('permission.teams') && ! $this->hasFullReadAccess($actor)) $filters['gym_id'] = (int) $actor->gym_id;
+        if (app(SalaryAccessService::class)->ownOnly($actor)) $filters['payee_id'] = (int) $actor->id;
         $filteredPayables = $this->assignmentPayablesQuery($actor, $filters);
 
         $summaryRow = (clone $filteredPayables)
@@ -45,7 +50,7 @@ class SalaryPayoutService
         $payables = $filteredPayables
             ->with($this->assignmentRelations())
             ->oldest('id')
-            ->paginate(20, ['*'], 'payables_page')
+            ->paginate(ListPagination::size('payables_page'), ['*'], 'payables_page')
             ->withQueryString();
         $payables->getCollection()->transform(
             fn (SalaryPayableAssignment $assignment) => $this->mapAssignmentPayable($assignment)
@@ -56,7 +61,7 @@ class SalaryPayoutService
         $history = $filteredHistory
             ->latest('paid_at')
             ->latest('id')
-            ->paginate(20, ['*'], 'history_page')
+            ->paginate(ListPagination::size('history_page'), ['*'], 'history_page')
             ->withQueryString();
 
         $history->getCollection()->transform(fn (SalaryPayout $payout) => $this->mapPayout($payout));
@@ -71,14 +76,17 @@ class SalaryPayoutService
             ],
             'historySummary' => $historySummary,
             'filterOptions' => $this->assignmentFilterOptions($actor),
-            'canVoid' => $actor->hasAnyRole(self::MANAGER_ROLES),
+            'canVoid' => config('permission.teams') ? app(SalaryAccessService::class)->capabilities($actor)['void'] : $actor->hasAnyRole(self::MANAGER_ROLES),
         ];
     }
 
     public function historyExportData(User $actor, array $filters = []): array
     {
-        $this->authorizeViewer($actor);
+        $actor = app(SalaryAccessService::class)->authorize($actor);
+        if (! config('permission.teams')) $this->authorizeViewer($actor);
         $filters = $this->normalizeFilters($filters);
+        if (config('permission.teams') && ! $this->hasFullReadAccess($actor)) $filters['gym_id'] = (int) $actor->gym_id;
+        if (app(SalaryAccessService::class)->ownOnly($actor)) $filters['payee_id'] = (int) $actor->id;
         $query = $this->historyQuery($actor, $filters);
         $summary = $this->historySummary(clone $query);
         $rows = $query
@@ -132,7 +140,8 @@ class SalaryPayoutService
 
     public function pay(User $actor, array $data): SalaryPayout
     {
-        $this->authorizeManager($actor);
+        $actor = app(SalaryAccessService::class)->authorize($actor, 'pay');
+        if (! config('permission.teams')) $this->authorizeManager($actor);
 
         $selected = collect($data['items'])
             ->map(fn (array $item) => [
@@ -179,9 +188,15 @@ class SalaryPayoutService
                 ]);
             }
 
-            $this->ensureGymAccess($actor, (int) $assignments->first()->gym_id);
+            $this->ensureGymAccess($actor, (int) $assignments->first()->gym_id, 'pay');
+            foreach ($assignments as $assignment) app(SalaryAccessService::class)->assignment($assignment);
 
             foreach ($items as $item) {
+                if (config('permission.teams')) {
+                    $source = $item['assignment']->source_type === 'trainer_monthly_salary'
+                        ? $item['assignment']->trainerMonthlySalary : $item['assignment']->salespersonCommission;
+                    abort_unless(in_array($source?->status, ['pending', 'transfer'], true), 422, __('backend.salary_payouts.amount_exceeds_balance'));
+                }
                 $available = round((float) $item['assignment']->available_amount, 2);
 
                 if ($item['amount'] <= 0 || $item['amount'] > $available) {
@@ -245,7 +260,8 @@ class SalaryPayoutService
 
     public function void(User $actor, SalaryPayout $payout, string $reason): void
     {
-        $this->authorizeManager($actor);
+        $actor = app(SalaryAccessService::class)->authorize($actor, 'void');
+        if (! config('permission.teams')) $this->authorizeManager($actor);
 
         DB::transaction(function () use ($actor, $payout, $reason) {
             $lockedPayout = SalaryPayout::query()
@@ -253,6 +269,7 @@ class SalaryPayoutService
                 ->whereKey($payout->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $this->ensureGymAccess($actor, (int) $lockedPayout->gym_id, 'void');
 
             if ($lockedPayout->status !== 'paid') {
                 throw ValidationException::withMessages([
@@ -283,6 +300,7 @@ class SalaryPayoutService
                     'reason' => $reason,
                     'reference' => null,
                 ],
+                'void',
             );
 
             $lockedPayout->update([
@@ -296,13 +314,15 @@ class SalaryPayoutService
 
     public function refund(User $actor, SalaryPayout $payout, array $data): SalaryPayoutRefund
     {
-        $this->authorizeManager($actor);
+        $actor = app(SalaryAccessService::class)->authorize($actor, 'refund');
+        if (! config('permission.teams')) $this->authorizeManager($actor);
 
         return DB::transaction(function () use ($actor, $payout, $data) {
             $lockedPayout = SalaryPayout::query()
                 ->whereKey($payout->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $this->ensureGymAccess($actor, (int) $lockedPayout->gym_id, 'refund');
 
             if ($lockedPayout->status !== 'paid') {
                 throw ValidationException::withMessages([
@@ -321,7 +341,8 @@ class SalaryPayoutService
 
     public function transfer(User $actor, SalaryPayableAssignment $assignment, array $data): SalaryPayableTransfer
     {
-        $this->authorizeManager($actor);
+        $actor = app(SalaryAccessService::class)->authorize($actor, 'transfer');
+        if (! config('permission.teams')) $this->authorizeManager($actor);
 
         return DB::transaction(function () use ($actor, $assignment, $data) {
             $locked = SalaryPayableAssignment::query()
@@ -330,7 +351,8 @@ class SalaryPayoutService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $this->ensureGymAccess($actor, (int) $locked->gym_id);
+            $this->ensureGymAccess($actor, (int) $locked->gym_id, 'transfer');
+            app(SalaryAccessService::class)->assignment($locked);
 
             if ($locked->source_type !== 'trainer_monthly_salary') {
                 throw ValidationException::withMessages([
@@ -354,6 +376,9 @@ class SalaryPayoutService
                     'amount' => __('backend.salary_payouts.invalid_transfer'),
                 ]);
             }
+
+            if (config('permission.teams')) abort_unless(User::query()->whereKey($targetTrainerId)
+                ->where('gym_id', $locked->gym_id)->exists(), 403);
 
             $oldCommission = TrainerCommission::query()
                 ->whereKey($locked->trainer_commission_id)
@@ -425,8 +450,9 @@ class SalaryPayoutService
         SalaryPayout $payout,
         Collection $requestedAmounts,
         array $data,
+        string $action = 'refund',
     ): SalaryPayoutRefund {
-        $this->ensureGymAccess($actor, (int) $payout->gym_id);
+        $this->ensureGymAccess($actor, (int) $payout->gym_id, $action);
 
         $items = SalaryPayoutItem::query()
             ->with(['refundItems', 'assignment'])
@@ -482,6 +508,9 @@ class SalaryPayoutService
                 ->whereKey($item->salary_payable_assignment_id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            app(SalaryAccessService::class)->assignment($assignment);
+            abort_if(config('permission.teams') && ((int) $assignment->gym_id !== (int) $payout->gym_id
+                || (int) $assignment->payee_id !== (int) $payout->payee_id), 403);
 
             $refund->items()->create([
                 'salary_payout_item_id' => $item->id,
@@ -528,6 +557,7 @@ class SalaryPayoutService
                     ->orWhereHas('salespersonCommission', fn ($query) => $query->where('status', 'pending'));
             })
             ->when(! $this->hasFullReadAccess($actor), fn ($query) => $query->where('gym_id', $actor->gym_id))
+            ->when(app(SalaryAccessService::class)->ownOnly($actor), fn ($query) => $query->where('payee_id', $actor->id))
             ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('source_type', $type))
             ->when($filters['payee_id'] ?? null, fn ($query, $payeeId) => $query->where('payee_id', $payeeId))
             ->when($filters['gym_id'] ?? null, fn ($query, $gymId) => $query->where('gym_id', $gymId))
@@ -557,10 +587,12 @@ class SalaryPayoutService
                     ->orWhereHas('salespersonCommission', fn ($query) => $query->where('status', 'pending'));
             })
             ->when(! $this->hasFullReadAccess($actor), fn ($query) => $query->where('gym_id', $actor->gym_id))
+            ->when(app(SalaryAccessService::class)->ownOnly($actor), fn ($query) => $query->where('payee_id', $actor->id))
             ->get(['payee_id', 'gym_id', 'source_type']);
 
         $historyOptions = SalaryPayout::query()
             ->when(! $this->hasFullReadAccess($actor), fn ($query) => $query->where('gym_id', $actor->gym_id))
+            ->when(app(SalaryAccessService::class)->ownOnly($actor), fn ($query) => $query->where('payee_id', $actor->id))
             ->get(['payee_id', 'gym_id']);
         $payeeIds = $payableOptions->pluck('payee_id')
             ->merge($historyOptions->pluck('payee_id'))
@@ -876,6 +908,7 @@ class SalaryPayoutService
                 'refunds.refundedBy',
             ])
             ->when(! $this->hasFullReadAccess($actor), fn ($query) => $query->where('gym_id', $actor->gym_id))
+            ->when(app(SalaryAccessService::class)->ownOnly($actor), fn ($query) => $query->where('payee_id', $actor->id))
             ->when($filters['type'] ?? null, fn ($query, $type) => $query->whereHas(
                 'items',
                 fn ($itemQuery) => $itemQuery->where('source_type', $type),
@@ -1294,15 +1327,20 @@ class SalaryPayoutService
     protected function authorizeViewer(User $actor): void
     {
         abort_unless($actor->hasAnyRole(self::VIEWER_ROLES), 403);
+        abort_unless($this->hasFullReadAccess($actor) || $actor->gym_id, 403);
     }
 
     protected function hasFullReadAccess(User $actor): bool
     {
-        return $actor->hasAnyRole(['owner', 'founder']);
+        return app(SalaryAccessService::class)->isOwner($actor);
     }
 
-    protected function ensureGymAccess(User $actor, int $gymId): void
+    protected function ensureGymAccess(User $actor, int $gymId, string $action = 'read'): void
     {
+        if (config('permission.teams')) {
+            app(SalaryAccessService::class)->authorize($actor, $action, $gymId);
+            return;
+        }
         if (! $actor->hasRole('owner') && (int) $actor->gym_id !== $gymId) {
             abort(403);
         }

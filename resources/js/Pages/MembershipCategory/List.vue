@@ -1,6 +1,6 @@
 <script setup>
 import { translate } from '/resources/js/trans'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Index from '@/Layouts/Index.vue'
 import { Head, Link, usePage } from '@inertiajs/vue3'
 import { useTrans } from '/resources/js/trans'
@@ -20,13 +20,13 @@ const props = defineProps({
 })
 
 const categoriesList = ref(props.categories.data)
-const pagination = ref(props.categories)
 
 const categoryName = category => {
     return category.translations?.find(item => item.locale === currentLocale.value)?.name
         ?? category.name
         ?? '-'
 }
+watch(() => props.categories.data, rows => { categoriesList.value = [...rows] })
 </script>
 
 <template>
@@ -48,7 +48,7 @@ const categoryName = category => {
                 </h5>
 
                 <Link
-                    v-if="!isFounder"
+                    v-if="(page.props.membershipCapabilities?.categories ?? !isFounder)"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     aria-controls="DataTables_Table_0"
@@ -67,15 +67,15 @@ const categoryName = category => {
             </div>
 
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('actions') }}</th>
                                 <th>{{ t('slug') }}</th>
                                 <th>{{ t('title') }}</th>
                                 <th>{{ t('active') }}</th>
-                                <th>{{ t('actions') }}</th>
                             </tr>
                         </thead>
 
@@ -85,26 +85,8 @@ const categoryName = category => {
                                 :key="category.id"
                             >
                                 <td>{{ category.id }}</td>
-                                <td>{{ category.slug }}</td>
-                                <td>{{ categoryName(category) }}</td>
                                 <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="
-                                            category.active
-                                                ? 'bg-label-success'
-                                                : 'bg-label-danger'
-                                        "
-                                    >
-                                        {{
-                                            category.active
-                                                ? useTrans('app.status.active')
-                                                : useTrans('app.status.inactive')
-                                        }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div v-if="!isFounder" class="dropdown">
+                                    <div v-if="(page.props.membershipCapabilities?.categories ?? !isFounder)" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"
@@ -160,14 +142,32 @@ const categoryName = category => {
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ category.slug }}</td>
+                                <td>{{ categoryName(category) }}</td>
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="
+                                            category.active
+                                                ? 'bg-label-success'
+                                                : 'bg-label-danger'
+                                        "
+                                    >
+                                        {{
+                                            category.active
+                                                ? useTrans('app.status.active')
+                                                : useTrans('app.status.inactive')
+                                        }}
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="categories" list="categories" />
             </div>
         </div>
     </Index>

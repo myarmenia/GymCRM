@@ -24,6 +24,7 @@ class PurchaseRepository extends BaseRepository implements PurchaseInterface
         ?int $warehouseId = null,
         int $perPage = 10
     ) {
+        app(\App\Services\Access\PurchaseAccessService::class)->authorizeGym('view', $gymId);
         return Purchase::query()
             ->with([
                 'person:id,name,surname',
@@ -46,6 +47,11 @@ class PurchaseRepository extends BaseRepository implements PurchaseInterface
                     ->latest('refunded_at'),
             ])
             ->where('gym_id', $gymId)
+            ->when(config('permission.teams'), fn ($query) => $query->with([
+                'warehouse' => fn ($warehouse) => $warehouse->where('gym_id', $gymId),
+                'person' => fn ($person) => $person->whereHas('gyms', fn ($gyms) => $gyms->where('gyms.id', $gymId)),
+                'items.product' => fn ($product) => $product->where('gym_id', $gymId),
+            ]))
             ->when($search, function ($query) use ($search, $locale) {
                 $query->where(function ($q) use ($search, $locale) {
                     $q->where('id', $search)

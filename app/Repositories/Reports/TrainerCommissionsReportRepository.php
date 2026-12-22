@@ -17,6 +17,7 @@ class TrainerCommissionsReportRepository implements TrainerCommissionsReportRepo
     {
         return $this->commissionsQuery($user, $filters)
             ->latest()
+            ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString();
     }
@@ -37,7 +38,7 @@ class TrainerCommissionsReportRepository implements TrainerCommissionsReportRepo
     {
         return MembershipPlan::query()
             ->with('translations')
-            ->when(! $user->hasRole('owner'), fn (Builder $query) => $query->where('gym_id', $user->gym_id))
+            ->when(! app(\App\Services\Access\SectionAccessService::class)->isOwner($user), fn (Builder $query) => $query->where('gym_id', $user->gym_id))
             ->orderBy('id')
             ->get();
     }
@@ -46,7 +47,7 @@ class TrainerCommissionsReportRepository implements TrainerCommissionsReportRepo
     {
         return User::query()
             ->whereHas('trainerCommissions', function (Builder $query) use ($user) {
-                if (! $user->hasRole('owner')) {
+                if (! app(\App\Services\Access\SectionAccessService::class)->isOwner($user)) {
                     $this->scopeByMembershipSaleGym($query, $user);
                 }
             })
@@ -145,7 +146,7 @@ class TrainerCommissionsReportRepository implements TrainerCommissionsReportRepo
                 OR {$transferredInSql} > 0
                 OR {$transferredOutSql} > 0)"
             )
-            ->when(! $user->hasRole('owner'), fn (Builder $query) => $this->scopeByMembershipSaleGym($query, $user))
+            ->when(! app(\App\Services\Access\SectionAccessService::class)->isOwner($user), fn (Builder $query) => $this->scopeByMembershipSaleGym($query, $user))
             ->when($filters['start_date'] ?? null, fn (Builder $query, $startDate) => $query->where('created_at', '>=', "{$startDate} 00:00:00"))
             ->when($filters['end_date'] ?? null, fn (Builder $query, $endDate) => $query->where('created_at', '<=', "{$endDate} 23:59:59"))
             ->when($filters['trainer_id'] ?? null, fn (Builder $query, $trainerId) => $query->where('trainer_id', $trainerId))

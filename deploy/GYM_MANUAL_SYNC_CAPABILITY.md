@@ -1,0 +1,9 @@
+# Manual dashboard synchronization
+
+The owner enables the existing `synchronization` module. A gym super_admin assigns the single visible `sync.reconcile` permission. It includes starting manual reconciliation and polling its result. Existing hidden `sync.view` is retained in snapshots but does not independently grant access. No new permissions, migrations, initial-template changes, module enablement or automatic grants are introduced.
+
+SEV keeps its existing SPITAK-to-SEV dashboard import, preflight, aggregate jobs, contract counter, queue and progress calculations. Both dashboard gym options and the POST/status endpoints enforce module + scoped permission for a fresh active identity. Employees can start only their persisted gym; a submitted different UUID is rejected. Global owner can choose any existing gym. Legacy mode retains its role-based path.
+
+New batches store `manual_gym_sync=true` and the portable `gym_uuid` in existing batch options. Employee status reads require this metadata to match the employee’s current gym; conflict rows are filtered to that gym before resolving record names. Foreign batches and batches without trustworthy metadata return 404. Owner can still inspect old batches without metadata. Revocation or module disablement takes effect on the next start/status request; already authorized queued work continues.
+
+Automatic synchronization and already running jobs are independent of the manual UI permission. Both applications receive compatible role configuration through the existing role publication flow. Native SPITAK keeps its existing dashboard without adding SEV-only reconciliation routes or jobs. Install code in both applications and restart long-lived workers through the usual deployment. Production data and synchronization are not exercised by local verification.

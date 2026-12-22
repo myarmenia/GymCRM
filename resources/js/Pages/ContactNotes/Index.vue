@@ -1,6 +1,7 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { computed, ref } from 'vue'
-import { Head, router, useForm, usePage } from '@inertiajs/vue3'
+import { Head, useForm, usePage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue'
 import Pagination from '@/Components/Pagination.vue'
 import ContactPersonActions from './ContactPersonActions.vue'
@@ -40,7 +41,7 @@ const linkForm = useForm({ phone_number: '', relationship: '' })
 const noteForm = useForm({ note: '' })
 const editForm = useForm(blank())
 
-const applyFilters = () => router.get(
+const applyFilters = () => visitList(
     route('contact-notes.index', { locale: locale.value }),
     Object.fromEntries(Object.entries(filter.value).filter(([, value]) => value !== '')),
     { preserveState: true, preserveScroll: true, replace: true },
@@ -123,18 +124,18 @@ const toggleGroup = group => { expanded.value = expanded.value === group.id ? nu
             <div class="col-md-2 d-flex gap-2"><button class="btn btn-primary" type="submit">{{ t('filter') }}</button><button class="btn btn-outline-secondary" type="button" @click="resetFilters">{{ t('reset') }}</button></div>
         </div></form></div>
 
-        <div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-            <thead><tr><th>{{ t('phone_number') }}</th><th>{{ t('name') }}</th><th>{{ t('latest_note') }}</th><th>{{ t('sales_manager') }}</th><th>{{ t('related_phones') }}</th><th></th></tr></thead>
+        <div class="card"><TableScroll><table class="table table-hover align-middle mb-0">
+            <thead><tr><th></th><th>{{ t('phone_number') }}</th><th>{{ t('name') }}</th><th>{{ t('latest_note') }}</th><th>{{ t('sales_manager') }}</th><th>{{ t('related_phones') }}</th></tr></thead>
             <tbody>
                 <template v-for="group in contactRows" :key="group.id">
                     <tr class="contact-group-row" role="button" tabindex="0" :aria-expanded="expanded === group.id" @click="toggleGroup(group)" @keydown.enter.self.prevent="toggleGroup(group)" @keydown.space.self.prevent="toggleGroup(group)">
-                        <td><i class="icon-base ti me-1" :class="expanded === group.id ? 'tabler-chevron-down' : 'tabler-chevron-right'" aria-hidden="true"></i>{{ group.phone_number }}</td>
-                        <td>{{ fullName(group) }}</td><td class="text-break" style="white-space: pre-wrap">{{ latestPrimaryNote(group) }}</td><td>{{ fullName(group.user) }}</td>
-                        <td>{{ Math.max(0, (group.members?.length ?? 0) - 1) }}</td>
                         <td class="text-end"><div class="d-inline-flex align-items-center gap-2">
                             <button v-if="canEditGroup(group)" class="btn btn-sm btn-outline-primary" type="button" @click.stop="startRelated(group)">{{ t('add_phone') }}</button>
                             <ContactPersonActions v-if="canShowPersonActions" :contact="group" :can-sell-membership="canSellMembership" />
                         </div></td>
+                        <td><i class="icon-base ti me-1" :class="expanded === group.id ? 'tabler-chevron-down' : 'tabler-chevron-right'" aria-hidden="true"></i>{{ group.phone_number }}</td><td>{{ fullName(group) }}</td><td class="text-break" style="white-space: pre-wrap">{{ latestPrimaryNote(group) }}</td>
+                        <td>{{ fullName(group.user) }}</td>
+                        <td>{{ Math.max(0, (group.members?.length ?? 0) - 1) }}</td>
                     </tr>
                     <tr v-if="expanded === group.id"><td colspan="6" class="bg-light">
                         <div v-for="member in group.members" :key="member.id" class="p-3" id="border-div">
@@ -194,7 +195,7 @@ const toggleGroup = group => { expanded.value = expanded.value === group.id ? nu
                 </template>
                 <tr v-if="!contactRows.length"><td colspan="6" class="text-center text-muted py-4">{{ t('empty') }}</td></tr>
             </tbody>
-        </table></div><div v-if="contacts.links?.length > 3" class="card-body"><Pagination :links="contacts.links" /></div></div>
+        </table></TableScroll><div class="card-body"><Pagination :paginator="contacts" list="contacts" /></div></div>
     </Index>
 </template>
 

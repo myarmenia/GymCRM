@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Products;
 
 use App\Models\InventoryProduct;
+use App\Services\Access\InventoryAccessService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -10,6 +11,16 @@ class ReceiveProductBatchRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        if (config('permission.teams')) {
+            $access = app(InventoryAccessService::class);
+
+            return ($access->capabilities($this->user())['products'] ?? false)
+                && InventoryProduct::query()
+                    ->whereKey($this->route('id'))
+                    ->where('gym_id', $access->selectionGymId())
+                    ->exists();
+        }
+
         return $this->user()?->hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager', 'manager'])
             && InventoryProduct::query()
                 ->whereKey($this->route('id'))

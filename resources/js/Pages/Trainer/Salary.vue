@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
@@ -13,7 +14,11 @@ const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy
 
 const props = defineProps({
     trainer: Object,
+    salaryHistory: Object,
 })
+
+const canCancelSalary = computed(() => page.props.salaryCapabilities?.void ?? true)
+const canTransferSalary = computed(() => page.props.salaryCapabilities?.transfer ?? true)
 
 const selectedSalaryIds = ref([])
 const bulkForm = useForm({
@@ -33,6 +38,11 @@ const salaryRows = computed(() => commissions.value.flatMap(commission => {
         membership: salary.person_membership ?? commission.person_membership,
     }))
 }))
+
+const visibleSalaryRows = computed(() => {
+    const rowsById = new Map(salaryRows.value.map(row => [row.salary.id, row]));
+    return props.salaryHistory.data.map(({ id }) => rowsById.get(id)).filter(Boolean);
+});
 
 const translatedName = item => item?.translations?.find(translation => translation.locale === currentLocale.value)?.name
     ?? item?.name
@@ -90,16 +100,16 @@ const stats = computed(() => [
 ])
 
 const payableStatuses = ['pending', 'transfer']
-const selectableSalaryRows = computed(() => salaryRows.value.filter(row => payableStatuses.includes(row.salary.status)))
+const selectableSalaryRows = computed(() => canCancelSalary.value ? salaryRows.value.filter(row => payableStatuses.includes(row.salary.status)) : [])
 const selectedCount = computed(() => selectedSalaryIds.value.length)
 const allSelectableSelected = computed(() => selectableSalaryRows.value.length > 0
     && selectableSalaryRows.value.every(row => selectedSalaryIds.value.includes(row.salary.id)))
-const canSelectSalary = salary => payableStatuses.includes(salary.status)
+const canSelectSalary = salary => canCancelSalary.value && payableStatuses.includes(salary.status)
 const canTransfer = row => {
     const currentTrainerId = Number(row.membership?.trainer_id || 0)
     const salaryTrainerId = Number(row.salary?.trainer_id || 0)
 
-    return payableStatuses.includes(row.salary?.status)
+    return canTransferSalary.value && payableStatuses.includes(row.salary?.status)
         && !row.salary?.salary_payout_id
         && currentTrainerId
         && salaryTrainerId
@@ -239,7 +249,7 @@ const transferSalary = salaryId => {
             </div>
             <div class="card-body">
                 <div
-                    v-if="selectedCount"
+                    v-if="selectedCount && canCancelSalary"
                     class="salary-action-bar mb-3"
                 >
                     <div class="fw-semibold">
@@ -263,10 +273,11 @@ const transferSalary = salaryId => {
                 >
                     {{ bulkForm.errors.salary_ids || transferForm.errors.salary_id }}
                 </div>
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered align-middle">
                         <thead>
                             <tr>
+                                <th>{{ t('people.action') }}</th>
                                 <th style="width: 48px;">
                                     <input
                                         class="form-check-input"
@@ -284,15 +295,25 @@ const transferSalary = salaryId => {
                                 <th>{{ t('staff_reports.monthly_salary') }}</th>
                                 <th>{{ t('status.status') }}</th>
                                 <th>{{ t('inventory.created_at') }}</th>
-                                <th>{{ t('people.action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr
-                                v-for="row in salaryRows"
+                                v-for="row in visibleSalaryRows"
                                 :key="row.salary.id"
                                 :class="{ 'table-active': selectedSalaryIds.includes(row.salary.id) }"
                             >
+                                <td>
+                                    <button
+                                        v-if="canTransfer(row)"
+                                        type="button"
+                                        class="btn btn-sm btn-outline-primary"
+                                        :disabled="transferForm.processing"
+                                        @click="transferSalary(row.salary.id)"
+                                    >
+                                        {{ t('operations.transfer') }}
+                                    </button>
+                                </td>
                                 <td>
                                     <input
                                         v-if="canSelectSalary(row.salary)"
@@ -305,7 +326,7 @@ const transferSalary = salaryId => {
                                 <td>{{ formatMonth(row.salary.salary_month) }}</td>
                                 <td>
                                     <Link
-                                        v-if="row.membership?.person?.id"
+                                        v-if="row.membership?.person?.id && page.props.canViewMemberProfile !== false"
                                         :href="route('person.profile', {
                                             locale: currentLocale,
                                             id: row.membership.person.id,
@@ -338,17 +359,6 @@ const transferSalary = salaryId => {
                                     </span>
                                 </td>
                                 <td>{{ formatDate(row.salary.created_at) }}</td>
-                                <td>
-                                    <button
-                                        v-if="canTransfer(row)"
-                                        type="button"
-                                        class="btn btn-sm btn-outline-primary"
-                                        :disabled="transferForm.processing"
-                                        @click="transferSalary(row.salary.id)"
-                                    >
-                                        {{ t('operations.transfer') }}
-                                    </button>
-                                </td>
                             </tr>
                             <tr v-if="!salaryRows.length">
                                 <td
@@ -360,7 +370,8 @@ const transferSalary = salaryId => {
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
+                <Pagination :paginator="salaryHistory" list="salaryHistory" />
             </div>
         </div>
     </Index>

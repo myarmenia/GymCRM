@@ -1,0 +1,11 @@
+# Report access
+
+The gym owner enables `sales_reports` (depends on `memberships` and `members`) or `salary_reports` (depends on `salaries` and `staff`). The gym super_admin assigns one visible permission per section: `reports.sales.view` or `reports.salaries.view`. Each includes viewing and Excel export. Existing `reports.sales.export` / `reports.salaries.export` keys remain stored for compatibility but do not independently open reports. No migrations, automatic grants, enabled modules or initial staff-template changes are introduced.
+
+Sales reports cover `/reports/membership-sales` and its export. Salary reports cover trainer commissions, trainer monthly salaries, salesperson commissions and their exports, including the historical `/reports/commissions` redirect URLs. Salary reports are gym-wide financial reports; `salaries.view_own` does not open them. Reporting permission does not grant salary payments or membership mutations, nor does it require permission to edit those modules.
+
+Shared `sectionCapabilities` control the report menu. Middleware protects both pages and exports; service entry points independently authorize fresh active identity and use the persisted gym for queries. Filter IDs only narrow that scope. Totals, pagination, filter options and exports use the same boundary. Global owner checks use the persisted platform assignment, including when a team context is already selected. Monthly salary assignments also require their source membership and sale to belong to the same gym.
+
+Explicit role edits extend and publish the complete existing two-key module through the established SEV/SPITAK synchronization flow, preserving omitted roles, hidden grants, assignment mappings and history. Read-only editor access does not write settings. Disabling a module/dependency blocks runtime access and role editing without erasing grants. Legacy mode preserves its existing access path. Financial calculations, HDM handling and the different SEV/SPITAK report schemas are preserved.
+
+Deploy the matching code to both CRMs and restart long-running workers through the usual deployment. Local verification uses isolated SQLite tests and independent frontend builds; production data is not changed.

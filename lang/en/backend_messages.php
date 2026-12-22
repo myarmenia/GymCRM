@@ -332,7 +332,7 @@ return [
     'this_action_available_only_cash_register_sale' => 'This action is available only for a cash register sale.',
     'this_page_summary' => 'This page summary',
     'this_plan_linked_client_membership_only_trainers_and_base_price_can_be_changed' => 'This plan is linked to a client membership. Only trainers and the base price can be changed.',
-    'this_plan_linked_client_membership_only_trainers_can_be_changed' => 'This plan is linked to a client membership. Only trainers can be changed.',
+    'this_plan_linked_client_membership_only_trainers_can_be_changed' => 'This plan is linked to a client membership. Trainers and allowed sellers can be changed.',
     'this_product_not_available_cash_register_warehouse' => 'This product is not available in the cash register warehouse.',
     'this_sale_no_longer_refundable' => 'This sale is no longer refundable.',
     'this_schedule_linked_sold_or_active_membership' => 'This schedule is linked to a sold or active membership.',

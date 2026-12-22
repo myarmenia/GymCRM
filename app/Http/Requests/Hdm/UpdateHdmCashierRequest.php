@@ -9,7 +9,9 @@ class UpdateHdmCashierRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('owner') === true;
+        $actor = $this->user();
+
+        return $actor !== null && app(\App\Services\Access\GymPermissionContext::class)->isPlatformOwner($actor);
     }
 
     public function rules(): array

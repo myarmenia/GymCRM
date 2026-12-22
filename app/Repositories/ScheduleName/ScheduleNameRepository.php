@@ -26,9 +26,7 @@ class ScheduleNameRepository extends BaseRepository implements ScheduleNameInter
                 'trainers' => function ($query) {
                     $query
                         ->where('users.active', true)
-                        ->whereHas('roles', function ($roleQuery) {
-                            $roleQuery->where('roles.id', 7);
-                        })
+                        ->withTrainerRole()
                         ->select('users.id', 'users.name', 'users.surname');
                 },
             ])
