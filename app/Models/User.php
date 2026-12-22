@@ -31,6 +31,8 @@ class User extends Authenticatable
     //     'password',
     // ];
 
+    public const MEMBERSHIP_SELLER_ROLES = ['sales_manager', 'manager'];
+
     protected $guarded = [];
 
     protected array $filterConfig = [
@@ -152,6 +154,31 @@ class User extends Authenticatable
             'active' => 'boolean',
             'version' => 'integer',
         ];
+    }
+
+    public function canAssignMembershipSellers(): bool
+    {
+        return config('permission.teams')
+            ? app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($this)['plans']
+            : $this->hasAnyRole(['owner', 'admin', 'founder', 'super_admin']);
+    }
+
+    public function hasMembershipSellerRole(): bool
+    {
+        return $this->hasStoredRoleName('sales_manager') || $this->hasStoredRoleName('manager');
+    }
+
+    public function scopeMembershipSellers(Builder $query, ?int $gymId): Builder
+    {
+        return $query->withMembershipSellerRole()
+            ->where('gym_id', $gymId)
+            ->whereNotNull('gym_id')
+            ->whereNotNull('uuid');
+    }
+
+    public function scopeWithMembershipSellerRole(Builder $query): Builder
+    {
+        return $query->withStoredRoleNames(self::MEMBERSHIP_SELLER_ROLES);
     }
 
     public function hasOnlyRole(string $role): bool

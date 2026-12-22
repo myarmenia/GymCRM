@@ -22,8 +22,12 @@ class ContactProfileService
             ->where('gym_id', $gymId)->where('phone_normalized', $normalized)->first();
     }
 
-    public function forNote(User $manager, string $phone, array $details = []): ContactProfile
-    {
+    public function forNote(
+        User $manager,
+        string $phone,
+        array $details = [],
+        bool $preserveDetails = false,
+    ): ContactProfile {
         $normalized = ContactNotePhone::canonical($phone);
         if ($normalized === '' || $manager->gym_id === null) {
             throw ValidationException::withMessages(['phone_number' => __('validation.required', ['attribute' => 'phone_number'])]);
@@ -34,11 +38,12 @@ class ContactProfileService
         if ($profile && (int) $profile->user_id !== (int) $manager->id) {
             $prior = User::query()->find($profile->user_id);
             if ($prior?->active && (int) $prior->gym_id === (int) $manager->gym_id
-                && $prior->hasStoredRoleName('sales_manager')
+                && $prior->hasMembershipSellerRole()
                 && ($this->owners->forPhone($phone, (int) $manager->gym_id)?->id ?? $manager->id) !== $manager->id) {
                 throw ValidationException::withMessages(['phone_number' => __('backend.membership_sales.contact_note_manager_required')]);
             }
-            ContactProfile::query()->where('group_uuid', $profile->group_uuid)->lockForUpdate()->get()
+            ContactProfile::query()->where('gym_id', $manager->gym_id)
+                ->where('group_uuid', $profile->group_uuid)->lockForUpdate()->get()
                 ->each(function (ContactProfile $member) use ($manager): void {
                     $member->user_id = $manager->id;
                     $member->save();
@@ -58,7 +63,7 @@ class ContactProfileService
             $profile->uuid = (string) \Illuminate\Support\Str::uuid();
             $profile->group_uuid = $profile->uuid;
             $profile->save();
-        } elseif ($details !== []) {
+        } elseif ($details !== [] && ! $preserveDetails) {
             $profile->fill(array_filter($this->details($details), fn ($value) => $value !== null && $value !== ''));
             if ($profile->isDirty()) {
                 $profile->updated_by = $manager->id;
@@ -127,6 +132,7 @@ class ContactProfileService
                 throw ValidationException::withMessages(['phone_number' => __('backend.contact_notes.already_linked')]);
             }
             if (! $existing->is_primary || ContactProfile::query()
+                ->where('gym_id', $existing->gym_id)
                 ->where('group_uuid', $existing->group_uuid)->where('id', '<>', $existing->id)->exists()) {
                 throw ValidationException::withMessages(['phone_number' => __('backend.contact_notes.standalone_required')]);
             }
@@ -158,7 +164,7 @@ class ContactProfileService
 
     private function assertSameGymManager(User $manager, ContactProfile $profile): void
     {
-        abort_unless($manager->hasStoredRoleName('sales_manager')
+        abort_unless($manager->hasMembershipSellerRole()
             && $manager->gym_id !== null
             && (int) $profile->gym_id === (int) $manager->gym_id, 403);
     }

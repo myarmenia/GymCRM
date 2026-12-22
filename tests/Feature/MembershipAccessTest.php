@@ -237,6 +237,80 @@ class MembershipAccessTest extends TestCase
         $this->assertDatabaseCount('membership_sales', 1);
     }
 
+
+    public function test_seller_assignment_follows_plan_permission_and_stored_gym_roles(): void
+    {
+        $this->grant(['memberships.sell']);
+        $this->assertFalse($this->actor->canAssignMembershipSellers());
+        $this->grant(['membership_plans.manage']);
+        $this->assertTrue($this->actor->canAssignMembershipSellers());
+        $manager = $this->employee('manager');
+        $foreign = User::factory()->create(['gym_id' => $this->other->id, 'active' => true]);
+        $foreignRole = DB::table('roles')->where('name', 'sales_manager')
+            ->where('team_id', $this->other->id)->value('id');
+        DB::table('model_has_roles')->insert(['role_id' => $foreignRole,
+            'model_type' => $foreign->getMorphClass(), 'model_id' => $foreign->id, 'team_id' => $this->other->id]);
+
+        app(PermissionRegistrar::class)->setPermissionsTeamId($this->other->id);
+        $this->assertSame([$this->seller->id, $manager->id], User::query()
+            ->membershipSellers($this->gym->id)->orderBy('id')->pluck('id')->all());
+        $this->assertTrue($this->seller->hasMembershipSellerRole());
+        $this->assertTrue($manager->hasMembershipSellerRole());
+        app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+
+        $this->get('/en/membership-plan/create')->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->has('sellerOptions', 2)
+            ->where('sellerOptions', fn ($rows) => collect($rows)->pluck('uuid')->sort()->values()->all()
+                === collect([$this->seller->uuid, $manager->uuid])->sort()->values()->all())
+            ->etc());
+        $this->assertTrue($this->owner->canAssignMembershipSellers());
+        GymModule::query()->where('gym_id', $this->gym->id)->where('module_key', 'memberships')->update(['enabled' => false]);
+        $this->assertFalse($this->actor->canAssignMembershipSellers());
+        $this->get('/en/membership-plan/create')->assertForbidden();
+    }
+
+    public function test_seller_allowlist_checks_the_actor_and_cannot_be_bypassed_with_a_commission_recipient(): void
+    {
+        $otherSeller = $this->employee('sales_manager');
+        $draft = $this->draft();
+        app(GymRoleDraftService::class)->updatePermissions($this->super, $this->gym->id,
+            $draft['version'], ['sales_manager' => [...$draft['roles']['sales_manager']['permissions'], 'memberships.sell']], $draft['uuid']);
+        $this->plan->update(['allowed_seller_uuids' => [$otherSeller->uuid]]);
+        $this->actingAs($this->seller);
+        $debt = [...$this->salePayload(), 'sales_manager_id' => $otherSeller->id,
+            'stay_debt' => true, 'is_full_payment' => false, 'amount' => 0, 'payment_method_id' => null,
+            'reminder_scheduled_at' => now()->addDays(2)->toDateTimeString(),
+            'reminder_recipient_ids' => [$this->super->id]];
+        $this->get('/en/membership-sale/create/'.$this->person->id)->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->has('membershipPlans', 0)->etc());
+        $this->postJson($this->storeUrl(), $debt)->assertUnprocessable()
+            ->assertJsonValidationErrors('membership_plan_id');
+        $this->assertDatabaseCount('membership_sales', 0);
+        $this->assertDatabaseCount('membership_plan_payments', 0);
+        $this->plan->update(['allowed_seller_uuids' => [$this->seller->uuid]]);
+        $this->postJson($this->storeUrl(), $debt)->assertCreated();
+        $this->assertDatabaseCount('membership_sales', 1);
+        $this->assertDatabaseCount('membership_plan_payments', 0);
+    }
+
+    public function test_deleted_contact_owner_remains_visible_in_its_gym_without_an_ambient_team(): void
+    {
+        $note = app(\App\Services\MembershipSales\ContactNoteOwnershipService::class)
+            ->create($this->seller, '099123456', 'Retained history');
+        $this->seller->delete();
+        app(PermissionRegistrar::class)->setPermissionsTeamId($this->other->id);
+        $this->assertSame([$this->seller->id], User::withTrashed()->membershipSellers($this->gym->id)->pluck('id')->all());
+        $this->person->forceFill(['phone' => '37499123456'])->save();
+        $resolver = app(\App\Services\MembershipSales\ContactNoteOwnerResolver::class);
+        $result = $resolver->forPerson($this->person, $this->gym->id);
+        $this->assertNull($result['owner']);
+        $this->assertTrue($result['formerOwnerDeleted']);
+        $this->assertSame(['owner' => null, 'formerOwnerDeleted' => false],
+            $resolver->forPerson($this->person, $this->other->id));
+        $this->assertSame($this->seller->id, $note->fresh()->user_id);
+        $this->assertSame('Retained history', $note->fresh()->note);
+    }
+
     private function salePayload(): array
     {
         return ['membership_plan_id' => $this->plan->id, 'sales_manager_id' => $this->seller->id,

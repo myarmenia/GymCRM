@@ -57,11 +57,8 @@ class MembershipSaleController extends Controller
         $options = $this->membershipSaleService->formOptions((int) $person);
         if ($singleVisitOnly) {
             abort_unless($options['selectedPerson']?->type === 'newcomer', 404);
-        }
-        if ($singleVisitOnly || request()->user()->hasOnlyRole('manager')) {
             $options['membershipPlans'] = $options['membershipPlans']
-                ->filter(fn (MembershipPlan $plan) => $plan->duration_type === 'visit'
-                    && (int) $plan->visits_limit === 1)
+                ->filter(fn (MembershipPlan $plan): bool => $plan->isSingleVisit())
                 ->values();
         }
 
@@ -80,7 +77,7 @@ class MembershipSaleController extends Controller
     {
         abort_unless(Person::query()->findOrFail((int) $person)->type === 'newcomer', 404);
         $plan = MembershipPlan::query()->findOrFail((int) $request->validated('membership_plan_id'));
-        if ($plan->duration_type !== 'visit' || (int) $plan->visits_limit !== 1) {
+        if (! $plan->isSingleVisit()) {
             throw ValidationException::withMessages([
                 'membership_plan_id' => __('validation.in', ['attribute' => __('backend.attributes.membership_plan')]),
             ]);

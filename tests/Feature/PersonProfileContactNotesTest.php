@@ -60,17 +60,17 @@ class PersonProfileContactNotesTest extends TestCase
     {
         $gym = Gym::query()->create(['name' => 'Central']);
         $seller = $this->userWithRole('sales_manager', $gym);
-        $manager = $this->userWithRole('manager', $gym);
+        $admin = $this->userWithRole('admin', $gym);
         $otherSeller = $this->userWithRole('sales_manager', Gym::query()->create(['name' => 'Other']));
         $person = $this->personInGym($gym);
 
-        $this->actingAs($manager)->get(route('person.profile', ['locale' => 'en', 'id' => $person->id]))
+        $this->actingAs($admin)->get(route('person.profile', ['locale' => 'en', 'id' => $person->id]))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('canAddContactNote', true)
                 ->where('contactNoteRequiresSalesManager', true)
                 ->where('contactNoteSalesManagers.0.id', $seller->id)
                 ->etc());
-        $this->actingAs($manager)->post(route('person.profile.notes.store', [
+        $this->actingAs($admin)->post(route('person.profile.notes.store', [
             'locale' => 'en', 'id' => $person->id,
         ]), ['note' => 'Missing owner'])->assertSessionHasErrors('sales_manager_id');
         $this->post(route('person.profile.notes.store', [
@@ -78,19 +78,46 @@ class PersonProfileContactNotesTest extends TestCase
         ]), ['note' => 'Wrong owner', 'sales_manager_id' => $otherSeller->id])
             ->assertSessionHasErrors('sales_manager_id');
 
-        $this->actingAs($manager)->post(route('person.profile.notes.store', [
+        $this->actingAs($admin)->post(route('person.profile.notes.store', [
             'locale' => 'en', 'id' => $person->id,
         ]), ['note' => 'First call', 'sales_manager_id' => $seller->id])->assertRedirect();
 
         $note = ContactNote::query()->sole();
         $this->assertSame($seller->id, $note->user_id);
-        $this->assertSame($manager->id, $note->writer_id);
+        $this->assertSame($admin->id, $note->writer_id);
         $this->assertSame('37499123456', $note->phone_number);
         $this->assertSame('Client', $note->profile->name);
         $this->get(route('contact-notes.index', ['locale' => 'en']))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('contacts.data.0.user_id', $seller->id)
-                ->where('contacts.data.0.members.0.notes.0.writer.id', $manager->id)
+                ->where('contacts.data.0.members.0.notes.0.writer.id', $admin->id)
+                ->etc());
+    }
+
+    public function test_manager_can_create_the_first_note_on_a_customer_profile_under_their_own_name(): void
+    {
+        $gym = Gym::query()->create(['name' => 'Central']);
+        $manager = $this->userWithRole('manager', $gym);
+        $person = $this->personInGym($gym);
+        $params = ['locale' => 'en', 'id' => $person->id];
+
+        $this->actingAs($manager)->get(route('person.profile', $params))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canAddContactNote', true)
+                ->where('contactNoteRequiresSalesManager', false)
+                ->has('contactNoteSalesManagers', 0)
+                ->etc());
+        $this->post(route('person.profile.notes.store', $params), ['note' => 'First call'])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $note = ContactNote::query()->sole();
+        $this->assertSame($manager->id, $note->user_id);
+        $this->assertSame($manager->id, $note->writer_id);
+
+        $this->get(route('contact-notes.index', ['locale' => 'en', 'sales_manager_id' => $manager->id]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canCreate', true)
+                ->where('contacts.data.0.user_id', $manager->id)
+                ->where('salesManagers.0.id', $manager->id)
                 ->etc());
     }
 

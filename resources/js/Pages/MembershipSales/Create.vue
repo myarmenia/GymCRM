@@ -51,6 +51,10 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    contactTransferGymIds: {
+        type: Array,
+        default: () => [],
+    },
     contactNoteManagerIdsByGym: {
         type: Object,
         default: () => ({}),
@@ -133,21 +137,28 @@ const startsOnFirstEntry = computed(() => selectedPlan.value
     && props.membershipStartModes[selectedPlan.value.gym_id] === 'first_entry'
     && ['day', 'month', 'year', 'visit'].includes(selectedPlan.value.duration_type)
     && Number(selectedPlan.value.duration_value) > 0)
-const availableSalesManagers = computed(() => selectedPlan.value
-    ? props.salesManagers.filter(manager =>
-        Number(manager.gym_id) === Number(selectedPlan.value.gym_id)
-        || Number(manager.id) === Number(form.sales_manager_id),
-    )
-    : props.salesManagers)
-const currentSalesManager = computed(() => availableSalesManagers.value.find(
+const salesManagerGymId = computed(() => Number(
+    selectedPlan.value?.gym_id
+    ?? Object.keys(props.contactNoteManagerIdsByGym).find(gymId => props.contactNoteManagerIdsByGym[gymId])
+    ?? props.contactTransferGymIds[0],
+) || null)
+const contactNoteManagerId = computed(() => props.contactNoteManagerIdsByGym[salesManagerGymId.value])
+const availableSalesManagers = computed(() => salesManagerGymId.value === null
+    ? props.salesManagers
+    : props.salesManagers.filter(manager => Number(manager.gym_id) === salesManagerGymId.value))
+const currentSalesManager = computed(() => props.salesManagers.find(
     manager => Number(manager.id) === Number(props.currentSalesManagerId),
 ))
-const contactNoteManagerId = computed(() => selectedPlan.value
-    ? props.contactNoteManagerIdsByGym[selectedPlan.value.gym_id]
-    : Object.values(props.contactNoteManagerIdsByGym).find(Boolean))
-const salesManagerRequired = computed(() => !props.salesManagerOptional || Boolean(contactNoteManagerId.value))
-const salesManagerLocked = computed(() => Boolean(contactNoteManagerId.value)
-    && Number(form.sales_manager_id) === Number(contactNoteManagerId.value))
+const transfersContact = computed(() => props.contactTransferGymIds.some(gymId => Number(gymId) === salesManagerGymId.value))
+const requiresContactRecipient = computed(() => Boolean(contactNoteManagerId.value) || transfersContact.value)
+const salesManagerRequired = computed(() => !props.salesManagerOptional || requiresContactRecipient.value)
+
+watch([contactNoteManagerId, availableSalesManagers], ([ownerId, managers], [previousOwnerId]) => {
+    const selectionAvailable = managers.some(manager => Number(manager.id) === Number(form.sales_manager_id))
+    if (ownerId === previousOwnerId && selectionAvailable) return
+
+    form.sales_manager_id = ownerId ?? managers.find(manager => manager.id === currentSalesManager.value?.id)?.id ?? ''
+})
 const trainerSalaryModeLabel = computed(() => ({
     prepaid: t('sales.prepaid'),
     postpaid: t('sales.postpaid'),
@@ -310,6 +321,13 @@ const calculateEndDate = () => {
 
     if (selectedPlan.value.duration_type === 'period') {
         form.end_date = selectedPlan.value.end_date ? String(selectedPlan.value.end_date).slice(0, 10) : ''
+        return
+    }
+
+    if (selectedPlan.value.duration_type === 'visit'
+        && Number(selectedPlan.value.visits_limit) === 1
+        && [0, '0'].includes(selectedPlan.value.duration_value)) {
+        form.end_date = form.start_date
         return
     }
 
@@ -644,17 +662,23 @@ const submitDebt = () => {
                                 {{ planName(plan) }}
                             </option>
                         </select>
+                        <p v-if="!membershipPlans.length" class="form-text mb-0">
+                            {{ t('sales.no_memberships_available') }}
+                        </p>
                         <InputError :message="form.errors.membership_plan_id" />
                     </div>
                     <div class="col-md-6 mb-4">
-                        <InputLabel :value="t('sales.sales_manager') + (salesManagerRequired ? ' *' : '')" />
-                        <select v-model="form.sales_manager_id" class="form-select" :required="salesManagerRequired" :disabled="salesManagerLocked">
-                            <option value="" :disabled="salesManagerRequired">{{ t('sales.select_sales_manager') }}</option>
+                        <InputLabel :value="t(requiresContactRecipient ? 'contact_notes.sales_manager' : 'sales.sales_manager') + (salesManagerRequired ? ' *' : '')" />
+                        <select v-model="form.sales_manager_id" class="form-select" :required="salesManagerRequired">
+                            <option value="" :disabled="salesManagerRequired">
+                                {{ t(requiresContactRecipient ? 'sales.select_commission_recipient' : 'sales.select_sales_manager') }}
+                            </option>
                             <option v-for="manager in availableSalesManagers" :key="manager.id" :value="manager.id">
                                 {{ formatUser(manager) }}
                             </option>
                         </select>
-                        <div v-if="contactNoteManagerId" class="form-text">{{ t('sales.contact_note_manager_commission') }}</div>
+                        <div v-if="transfersContact" class="form-text">{{ t('sales.contact_note_transfer') }}</div>
+                        <div v-else-if="contactNoteManagerId" class="form-text">{{ t('sales.contact_note_manager_commission') }}</div>
                         <div v-if="contactNoteManagerId && currentSalesManager" class="form-text">
                             {{ t('sales.current_sales_manager') }}: {{ formatUser(currentSalesManager) }}
                         </div>
@@ -1175,12 +1199,12 @@ const submitDebt = () => {
                     <button
                         type="button"
                         class="btn btn-label-warning"
-                        :disabled="form.processing || partnerTransfer"
+                        :disabled="form.processing || partnerTransfer || !membershipPlans.length"
                         @click="submitDebt"
                     >
                         {{ t('sales.leave_a_debt') }}
                     </button>
-                    <PrimaryButton v-if="membershipCan('pay')" :disabled="form.processing">
+                    <PrimaryButton v-if="membershipCan('pay')" :disabled="form.processing || !membershipPlans.length">
                         {{ t('membership.save') }}
                     </PrimaryButton>
                 </div>

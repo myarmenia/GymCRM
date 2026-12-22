@@ -54,6 +54,7 @@ class MembershipPlanRepository extends BaseRepository implements MembershipPlanI
             'freeze_limit' => $data['freeze_limit'] ?? 0,
             'freeze_days_limit' => $data['freeze_days_limit'] ?? null,
             'active' => $data['active'] ?? true,
+            'allowed_seller_uuids' => $data['allowed_seller_uuids'] ?? [],
         ]);
     }
 
@@ -142,6 +143,10 @@ class MembershipPlanRepository extends BaseRepository implements MembershipPlanI
         // dd($membershipPlan->trainers);
         return [
             'id' => $membershipPlan->id,
+            'gym_id' => $membershipPlan->gym_id,
+            ...(auth()->user()?->canAssignMembershipSellers()
+                ? ['allowed_seller_uuids' => $membershipPlan->allowed_seller_uuids]
+                : []),
             'is_locked' => $membershipPlan->is_locked,
             'lock_reason' => $membershipPlan->lock_reason,
             'membership_category_id' => $membershipPlan->membership_category_id,

@@ -25,8 +25,7 @@ const membershipCan = useMembershipAccess();
 const t = (key, replacements = {}) => translate(page.props.translations, `app.people.${key}`, replacements);
 const contactNoteText = key => translate(page.props.translations, `app.contact_notes.${key}`);
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? "hy");
-const { hasRole, hasAnyRole, roleNames } = useAuth();
-const isSoleManager = computed(() => roleNames.value.length === 1 && roleNames.value[0] === 'manager');
+const { hasRole, hasAnyRole } = useAuth();
 const canManagePeople = computed(() =>
     props.memberCapabilities?.create ?? hasAnyRole(["sales_manager", "super_admin","manager","admin"]),
 );
@@ -387,7 +386,7 @@ const submitManualScan = async () => {
                                                 {{ t('view_profile') }}
                                             </Link>
                                             <Link
-                                                v-if="membershipCan('sell', canSalesPersonVisitsForManager) && (section !== 'newcomers' || !isSoleManager)"
+                                                v-if="membershipCan('sell', canSalesPersonVisitsForManager)"
                                                 class="dropdown-item waves-effect"
                                                 :href="
                                                     route('membership_sale.create', {
