@@ -110,7 +110,7 @@ class GuestEntryTest extends TestCase
     public function test_promoted_visitor_uses_owned_membership_instead_of_old_guest_link(): void
     {
         [$gym, $host, $guest, $membership] = $this->fixture(2);
-        $guest->update(['type' => 'visitor']);
+        $guest->promoteForGym($gym->id);
         $unlinkedHostMembership = $membership->replicate(['uuid']);
         $unlinkedHostMembership->save();
         $guestOwnedMembership = $membership->replicate(['uuid']);
@@ -135,6 +135,7 @@ class GuestEntryTest extends TestCase
         $this->assertSame(0, $membership->fresh()->guest_used);
         $this->assertSame(0, $membership->fresh()->guest_left);
 
+        $this->travelTo(Carbon::parse('2026-09-29 12:00:00', 'Asia/Yerevan'));
         $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Selected membership is not available for this person.');
         $service->storeManualVisit($guest->id, 'entry', $membership->id, '2026-09-29T12:00');
@@ -143,7 +144,7 @@ class GuestEntryTest extends TestCase
     public function test_promoted_visitor_turnstile_does_not_fall_back_to_old_guest_link(): void
     {
         [$gym, $host, $guest, $membership, $code] = $this->fixture(1);
-        $guest->update(['type' => 'visitor']);
+        $guest->promoteForGym($gym->id);
         $ownedMembership = $membership->replicate(['uuid']);
         $ownedMembership->person_id = $guest->id;
         $ownedMembership->save();
@@ -164,7 +165,7 @@ class GuestEntryTest extends TestCase
     public function test_manual_entry_allows_each_membership_once_on_the_same_day(): void
     {
         [$gym, $host, $person, $hostMembership] = $this->fixture(2);
-        $person->update(['type' => 'visitor']);
+        $person->promoteForGym($gym->id);
         $firstMembership = $hostMembership->replicate(['uuid']);
         $firstMembership->person_id = $person->id;
         $firstMembership->save();
@@ -178,6 +179,7 @@ class GuestEntryTest extends TestCase
         $this->actingAs($manager);
         $service = app(PersonVisitService::class);
 
+        $this->travelTo(Carbon::parse('2026-09-28 12:00:00', 'Asia/Yerevan'));
         $first = $service->storeManualVisit($person->id, 'entry', $firstMembership->id, '2026-09-28T10:00');
         $second = $service->storeManualVisit($person->id, 'entry', $secondMembership->id, '2026-09-28T11:00');
 
@@ -248,22 +250,24 @@ class GuestEntryTest extends TestCase
                 && ($event->payload['person']['id'] ?? null) === $guest->id;
         });
 
-        $result = $service->finalizeTurnstileMembershipSelection(
-            [$secondMembership->id],
-            $manager,
-            [
-                'action' => 'entry',
-                'guest_id' => $guest->id,
-                'entry_code' => 'GUEST-CARD',
-                'detected_at' => '2026-09-28 10:00:00',
-            ],
-        );
+        $url = route('membership_sale.activate_waiting', ['locale' => 'en', 'id' => $secondMembership->id]);
+        $selection = [
+            'membership_ids' => [$secondMembership->id],
+            'action' => 'entry',
+            'guest_id' => $guest->id,
+            'entry_code' => 'GUEST-CARD',
+            'detected_at' => '2026-09-28 10:00:00',
+        ];
+        $result = $this->actingAs($manager)->postJson($url, $selection)->assertOk()->json();
 
         $entry = AttendanceSheet::query()->findOrFail($result['attendance_id']);
         $this->assertSame($guest->id, $entry->relation_id);
         $this->assertSame($secondMembership->id, $entry->personMemberships->firstOrFail()->id);
         $this->assertSame(2, $firstMembership->fresh()->visits_left);
         $this->assertSame(1, $secondMembership->fresh()->visits_left);
+        $this->postJson($url, [...$selection, 'membership_ids' => [$firstMembership->id]])
+            ->assertUnprocessable()->assertJsonValidationErrors('membership_ids');
+        $this->assertDatabaseCount('attendance_sheets', 1);
         $this->assertSame(1, $secondMembership->fresh()->guest_used);
         $this->assertSame(0, $secondMembership->fresh()->guest_left);
     }
@@ -295,7 +299,7 @@ class GuestEntryTest extends TestCase
             'entry_code_id' => $code->id,
         ]);
 
-        $this->assertNull(Person::query()->where('phone', '+37499333333')->sole()->email);
+        $this->assertNull(Person::query()->where('phone', '37499333333')->sole()->email);
     }
 
     public function test_adding_guest_does_not_update_guest_entry_counters(): void
@@ -336,6 +340,7 @@ class GuestEntryTest extends TestCase
 
     private function fixture(int $visitsLeft): array
     {
+        $this->travelTo(Carbon::parse('2026-09-28 10:00:00', 'Asia/Yerevan'));
         $gym = Gym::query()->create(['name' => 'Guest gym']);
         $operator = User::query()->create([
             'name' => 'Operator', 'surname' => 'Test', 'email' => 'operator@example.test',

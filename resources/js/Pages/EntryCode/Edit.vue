@@ -185,7 +185,7 @@ const submit = () => {
                         type="button"
                         class="btn btn-label-secondary waves-effect"
                         @click="() => {
-                            router.get(route('entry-code.list', { locale: currentLocale }));
+                            router.get(route(page.props.entryCodeCapabilities?.view === false ? 'dashboard' : 'entry-code.list', { locale: currentLocale }));
                         }"
                     >
                         {{ t('confirm.cancel') }}

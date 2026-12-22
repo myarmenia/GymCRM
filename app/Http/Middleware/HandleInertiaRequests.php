@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Access\AccessService;
 use App\Services\Notifications\NotificationService;
+use App\Services\Users\StaffAccessService;
 use App\Support\SupportedLocales;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -42,6 +44,7 @@ class HandleInertiaRequests extends Middleware
         $user = Auth::user();
 
         $gym = $user?->gym;
+        $memberCapabilities = config('permission.teams') ? app(\App\Services\People\MemberAccessService::class)->capabilities($user) : null;
 
         $langs = $gym
             ? $gym->languages()
@@ -92,6 +95,24 @@ class HandleInertiaRequests extends Middleware
             ],
 
             'client_id' => $user?->gym_id,
+            'canViewMemberProfile' => $memberCapabilities['profile'] ?? null,
+            'sectionCapabilities' => config('permission.teams') ? app(\App\Services\Access\SectionAccessService::class)->capabilities($user) : null,
+            'salaryCapabilities' => config('permission.teams') ? app(\App\Services\Access\SalaryAccessService::class)->capabilities($user) : null,
+            'financeCapabilities' => config('permission.teams') ? app(\App\Services\Access\FinanceAccessService::class)->capabilities($user) : null,
+            'inventoryCapabilities' => config('permission.teams') ? app(\App\Services\Access\InventoryAccessService::class)->capabilities($user) : null,
+            'purchaseCapabilities' => config('permission.teams') ? app(\App\Services\Access\PurchaseAccessService::class)->capabilities($user) : null,
+            'entryCodeCapabilities' => config('permission.teams') ? app(\App\Services\Access\EntryControlAccessService::class)->capabilities($user) : null,
+            'trainerOnly' => config('permission.teams') ? app(\App\Services\Access\SectionAccessService::class)->trainerOnly($user) : null,
+            'canViewTrainerSalary' => config('permission.teams') ? app(\App\Services\Access\SectionAccessService::class)->canViewTrainerSalary(is_numeric($request->route('id')) ? (int) $request->route('id') : null) : null,
+            'membershipCapabilities' => config('permission.teams') ? app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($user) : null,
+            'memberCapabilities' => $memberCapabilities,
+            'visitorServiceCapabilities' => config('permission.teams') ? app(\App\Services\Access\VisitorServiceAccessService::class)->capabilities($user) : null,
+            'canViewMembers' => $memberCapabilities['view'] ?? null,
+            'canViewPartners' => config('permission.teams') ? app(AccessService::class)->allows($user, 'partners.view', $gym) : null,
+            'canViewStaffList' => config('permission.teams') ? app(StaffAccessService::class)->canViewList($user) : null,
+            'roleEditorLink' => $user?->active && $user->gym_id !== null
+                && ! $user->hasRole('owner', 'web') && $user->hasRole('super_admin', 'web')
+                    ? ['label' => __('gym_roles.title')] : null,
 
             'notificationUnreadCount' => $user
                 ? app(NotificationService::class)->unreadCount($user)

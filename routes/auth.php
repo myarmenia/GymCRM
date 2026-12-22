@@ -19,6 +19,7 @@ use App\Http\Controllers\EntryCode\EntryCodeController;
 use App\Http\Controllers\EntryReportController;
 use App\Http\Controllers\FinancialTransactionController;
 use App\Http\Controllers\Gyms\GymController;
+use App\Http\Controllers\Gyms\GymRoleController;
 use App\Http\Controllers\Gyms\GymSettingController;
 use App\Http\Controllers\Hdm\HdmConfigurationController;
 use App\Http\Controllers\Hdm\HdmOperationController;
@@ -86,9 +87,9 @@ Route::prefix('{locale}')
     ->where(['locale' => 'en|ru|hy']) // Здесь указываются допустимые значения для локали
     ->group(function () {
 
-        Route::middleware('auth')->group(function () {
+        Route::middleware(['auth', 'gym.permissions'])->group(function () {
             Route::get('my-daily-cashbox', [DailyCashboxController::class, 'index'])
-                ->middleware('role:sales_manager|manager')
+                ->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':own_cashbox')
                 ->name('daily-cashbox.index');
 
             Route::get('verify-email', EmailVerificationPromptController::class)
@@ -112,7 +113,7 @@ Route::prefix('{locale}')
             Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
                 ->name('logout');
 
-            Route::prefix('logs')->name('logs.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':audit')->prefix('logs')->name('logs.')->group(function () {
                 Route::get('/', [ActivityLogController::class, 'index'])->name('index');
                 Route::get('/{log}', [ActivityLogController::class, 'show'])->name('show');
             });
@@ -145,7 +146,7 @@ Route::prefix('{locale}')
                 Route::patch('/{reminder}/cancel', [ReminderController::class, 'cancel'])->name('cancel');
             });
 
-            Route::prefix('contact-notes')->name('contact-notes.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':contact_notes')->prefix('contact-notes')->name('contact-notes.')->group(function () {
                 Route::get('/', [ContactNoteController::class, 'index'])->name('index');
                 Route::get('/lookup', [ContactNoteController::class, 'lookup'])->name('lookup');
                 Route::post('/', [ContactNoteController::class, 'store'])->name('store');
@@ -157,39 +158,39 @@ Route::prefix('{locale}')
             });
 
             Route::prefix('reports')->name('reports.')->group(function () {
-                Route::middleware('role:owner|admin|founder|super_admin')->group(function () {
+                Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':partner_reports')->group(function () {
                     Route::get('/partner-membership-sales', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'index'])->name('partner-membership-sales');
                     Route::get('/partner-membership-sales/export', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'export'])->name('partner-membership-sales.export');
                     Route::post('/partner-membership-sales/invoice', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'invoice'])->name('partner-membership-sales.invoice');
                     Route::put('/partner-membership-sales/invoice-settings', [\App\Http\Controllers\Reports\PartnerMembershipSalesReportController::class, 'saveInvoiceSettings'])->name('partner-membership-sales.invoice-settings');
                 });
-                Route::get('/membership-sales', [MembershipSalesReportController::class, 'index'])
+                Route::get('/membership-sales', [MembershipSalesReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':sales_reports')
                     ->name('membership-sales');
-                Route::get('/membership-sales/export', [MembershipSalesReportController::class, 'export'])
+                Route::get('/membership-sales/export', [MembershipSalesReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':sales_reports')
                     ->name('membership-sales.export');
-                Route::get('/entry-exit', [EntryExitReportController::class, 'index'])
+                Route::get('/entry-exit', [EntryExitReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':entry_reports')
                     ->name('entry-exit');
-                Route::get('/entry-exit/export', [EntryExitReportController::class, 'export'])
+                Route::get('/entry-exit/export', [EntryExitReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':entry_reports')
                     ->name('entry-exit.export');
-                Route::get('/commissions', [CommissionsReportController::class, 'index'])
+                Route::get('/commissions', [CommissionsReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('commissions');
-                Route::get('/commissions/export', [CommissionsReportController::class, 'export'])
+                Route::get('/commissions/export', [CommissionsReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('commissions.export');
-                Route::get('/trainer-commissions', [TrainerCommissionsReportController::class, 'index'])
+                Route::get('/trainer-commissions', [TrainerCommissionsReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('trainer-commissions');
-                Route::get('/trainer-commissions/export', [TrainerCommissionsReportController::class, 'export'])
+                Route::get('/trainer-commissions/export', [TrainerCommissionsReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('trainer-commissions.export');
-                Route::get('/trainer-monthly-salaries', [TrainerMonthlySalariesReportController::class, 'index'])
+                Route::get('/trainer-monthly-salaries', [TrainerMonthlySalariesReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('trainer-monthly-salaries');
-                Route::get('/trainer-monthly-salaries/export', [TrainerMonthlySalariesReportController::class, 'export'])
+                Route::get('/trainer-monthly-salaries/export', [TrainerMonthlySalariesReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('trainer-monthly-salaries.export');
-                Route::get('/salesperson-commissions', [SalespersonCommissionsReportController::class, 'index'])
+                Route::get('/salesperson-commissions', [SalespersonCommissionsReportController::class, 'index'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('salesperson-commissions');
-                Route::get('/salesperson-commissions/export', [SalespersonCommissionsReportController::class, 'export'])
+                Route::get('/salesperson-commissions/export', [SalespersonCommissionsReportController::class, 'export'])->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salary_reports')
                     ->name('salesperson-commissions.export');
             });
 
-            Route::prefix('salary-payouts')->name('salary-payouts.')->group(function () {
+            Route::prefix('salary-payouts')->name('salary-payouts.')->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':salaries')->group(function () {
                 Route::get('/', [SalaryPayoutController::class, 'index'])->name('index');
                 Route::get('/export', [SalaryPayoutController::class, 'export'])->name('export');
                 Route::post('/', [SalaryPayoutController::class, 'store'])->name('store');
@@ -201,8 +202,9 @@ Route::prefix('{locale}')
                 )->name('transfer');
             });
 
-            Route::prefix('finance')->name('finance.')->group(function () {
+            Route::prefix('finance')->name('finance.')->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':finance')->group(function () {
                 Route::get('/', [FinancialTransactionController::class, 'index'])->name('index');
+                Route::get('/customers', [FinancialTransactionController::class, 'customers'])->name('customers');
                 Route::get('/export', [FinancialTransactionController::class, 'export'])->name('export');
                 Route::get('/print', [FinancialTransactionController::class, 'print'])->name('print');
                 Route::post('/transactions', [FinancialTransactionController::class, 'store'])->name('store');
@@ -214,9 +216,10 @@ Route::prefix('{locale}')
             });
 
             // ====== users ================
-            Route::prefix('user')->name('user.')->group(function () {
+            Route::prefix('user')->name('user.')->middleware('gym.permissions')->group(function () {
                 Route::get('/list', [UserController::class, 'list'])->name('list');
                 Route::get('/create', [UserController::class, 'create'])->name('create');
+                Route::get('/role-options', \App\Http\Controllers\Users\StaffRoleOptionsController::class)->name('role-options');
                 Route::post('/store', [UserController::class, 'store'])->name('store');
 
                 Route::middleware('check.gym:User,id')->group(function () {
@@ -247,8 +250,12 @@ Route::prefix('{locale}')
                 // });
             });
 
+            Route::get('/access/roles', [GymRoleController::class, 'index'])->middleware('gym.permissions')->name('access.roles.index');
+
             // ====== gym ================
             Route::prefix('gym')->name('gym.')->group(function () {
+                Route::get('/{gym}/roles', [GymRoleController::class, 'edit'])->middleware('gym.permissions')->name('roles.edit');
+                Route::patch('/{gym}/roles', [GymRoleController::class, 'update'])->middleware('gym.permissions')->name('roles.update');
                 Route::get('/list', [GymController::class, 'list'])->name('list');
                 Route::get('/create', [GymController::class, 'create'])->name('create');
                 Route::post('/store', [GymController::class, 'store'])->name('store');
@@ -260,12 +267,12 @@ Route::prefix('{locale}')
                 Route::middleware('check.gym:User,id')->group(function () {
                     Route::get('/edit/{id}', [GymController::class, 'edit'])->name('edit');
                     Route::patch('/update/{id}', [GymController::class, 'update'])->name('update');
-                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale']);
+                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale'])->where('model', 'gyms?');
                 });
             });
 
             // ====== Entry Code ================
-            Route::prefix('entry-code')->name('entry-code.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':entry_control')->prefix('entry-code')->name('entry-code.')->group(function () {
                 Route::get('/list', [EntryCodeController::class, 'list'])->name('list');
                 Route::get('/create', [EntryCodeController::class, 'create'])->name('create');
                 Route::post('/store', [EntryCodeController::class, 'store'])->name('store');
@@ -274,14 +281,14 @@ Route::prefix('{locale}')
                 Route::middleware('check.gym:EntryCode,id')->group(function () {
                     Route::get('/edit/{id}', [EntryCodeController::class, 'edit'])->name('edit');
                     Route::patch('/update/{id}', [EntryCodeController::class, 'update'])->name('update');
-                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale']);
+                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale'])->where('model', 'entry[-_]?codes?');
 
                     // Եթե ունեք active/inactive toggle (ըստ անհրաժեշտության)
-                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale']);
+                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale'])->where('model', 'entry[-_]?codes?');
                 });
             });
 
-            Route::prefix('entry-reports')->name('entry-reports.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':entry_reports')->prefix('entry-reports')->name('entry-reports.')->group(function () {
                 Route::get('/', [EntryReportController::class, 'index'])->name('index');
                 Route::get('/export', [EntryReportController::class, 'export'])->name('export');
                 Route::get('/{attendance}', [EntryReportController::class, 'show'])->name('show');
@@ -295,14 +302,14 @@ Route::prefix('{locale}')
                 Route::middleware('check.gym:Partner,id')->group(function () {
                     Route::get('/edit/{id}', [PartnerController::class, 'edit'])->name('edit');
                     Route::patch('/update/{id}', [PartnerController::class, 'update'])->name('update');
-                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale']);
+                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale'])->where('model', 'partners?');
 
-                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale']);
+                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale'])->where('model', 'partners?');
                 });
             });
 
             // ====== Warehouse ================
-            Route::prefix('warehouse')->name('warehouse.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':warehouses')->prefix('warehouse')->name('warehouse.')->group(function () {
                 Route::get('/list', [WarehouseController::class, 'list'])->name('list');
                 Route::get('/create', [WarehouseController::class, 'create'])->name('create');
                 Route::post('/store', [WarehouseController::class, 'store'])->name('store');
@@ -310,13 +317,13 @@ Route::prefix('{locale}')
                 Route::middleware('check.gym:Warehouse,id')->group(function () {
                     Route::get('/edit/{id}', [WarehouseController::class, 'edit'])->name('edit');
                     Route::patch('/update/{id}', [WarehouseController::class, 'update'])->name('update');
-                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale']);
-                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale']);
+                    Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale'])->where('model', 'warehouses?');
+                    Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale'])->where('model', 'warehouses?');
                 });
             });
 
             // ====== Membership Category ================
-            Route::prefix('membership-category')->name('membership-category.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeMembershipAccess::class)->prefix('membership-category')->name('membership-category.')->group(function () {
                 Route::get('/', [MembershipCategoryController::class, 'list'])->name('list');
                 Route::get('/create', [MembershipCategoryController::class, 'create'])->name('create');
                 Route::post('/', [MembershipCategoryController::class, 'store'])->name('store');
@@ -329,7 +336,7 @@ Route::prefix('{locale}')
             });
 
             // ====== Discounts ================
-            Route::prefix('discount')->name('discount.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':discounts')->prefix('discount')->name('discount.')->group(function () {
                 Route::get('/', [DiscountController::class, 'list'])->name('list');
                 Route::get('/create', [DiscountController::class, 'create'])->name('create');
                 Route::post('/', [DiscountController::class, 'store'])->name('store');
@@ -337,12 +344,12 @@ Route::prefix('{locale}')
                 // Route::middleware('check.gym:Discount,id')->group(function () {
                 Route::get('/{id}/edit', [DiscountController::class, 'edit'])->name('edit');
                 Route::patch('/{id}', [DiscountController::class, 'update'])->name('update');
-                Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale']);
-                Route::patch('/{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale']);
+                Route::delete('/{model}/{id}', [TableDeleteController::class, 'destroyLocale'])->where('model', 'discounts?');
+                Route::patch('/{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChangeLocale'])->where('model', 'discounts?');
                 // });
             });
 
-            Route::prefix('categories')->name('categories.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':categories')->prefix('categories')->name('categories.')->group(function () {
                 Route::get('/', [CategoryController::class, 'index'])->name('index');
                 Route::get('/create', [CategoryController::class, 'create'])->name('create');
                 Route::post('/', [CategoryController::class, 'store'])->name('store');
@@ -355,7 +362,7 @@ Route::prefix('{locale}')
             });
 
             // ====== users ================
-            Route::prefix('membership-plan')->name('membership_plan.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeMembershipAccess::class)->prefix('membership-plan')->name('membership_plan.')->group(function () {
                 Route::get('/list', [MembershipPlanController::class, 'list'])->name('list');
                 Route::get('/create', [MembershipPlanController::class, 'create'])->name('create');
                 Route::post('/store', [MembershipPlanController::class, 'store'])->name('store');
@@ -367,7 +374,7 @@ Route::prefix('{locale}')
             });
 
             Route::prefix('visitor-services')->name('visitor-services.')
-                ->middleware('role:sales_manager|manager|super_admin')
+                ->middleware(\App\Http\Middleware\EnsureVisitorServiceEditor::class.':view')
                 ->group(function () {
                     Route::get('/expired-sessions', [VisitorServiceExpiryController::class, 'pending'])->name('expired-sessions.pending');
                     Route::post('/expired-sessions/{use}/acknowledge', [VisitorServiceExpiryController::class, 'acknowledge'])->name('expired-sessions.acknowledge');
@@ -397,7 +404,7 @@ Route::prefix('{locale}')
                     });
                 });
 
-            Route::prefix('membership-sale')->name('membership_sale.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeMembershipAccess::class)->prefix('membership-sale')->name('membership_sale.')->group(function () {
                 Route::get('/list', [MembershipSaleController::class, 'list'])->name('list');
                 Route::get('/create/{person}', [MembershipSaleController::class, 'create'])->name('create');
                 Route::post('/single-visit/store/{person}', [MembershipSaleController::class, 'storeSingleVisit'])->name('single-visit.store');
@@ -430,7 +437,7 @@ Route::prefix('{locale}')
                 });
             });
 
-            Route::prefix('sale-contract')->name('sale_contract.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeMembershipAccess::class)->prefix('sale-contract')->name('sale_contract.')->group(function () {
                 Route::get('/sale/{sale}', [SaleContractController::class, 'show'])->name('show');
                 Route::get('/sale/{sale}/pdf/{contract}', [SaleContractController::class, 'download'])->name('download');
                 Route::post('/sale/{sale}/reissue', [SaleContractController::class, 'reissue'])->name('reissue');
@@ -444,7 +451,7 @@ Route::prefix('{locale}')
 
             Route::prefix('hdm-configurations')
                 ->name('hdm-configurations.')
-                ->middleware('role:owner|founder')
+                ->middleware('role:owner')
                 ->group(function () {
                     Route::get('/', [HdmConfigurationController::class, 'index'])->name('index');
                     Route::get('/create', [HdmConfigurationController::class, 'create'])->name('create');
@@ -458,7 +465,7 @@ Route::prefix('{locale}')
                     Route::delete('/{hdmConfig}/cashiers/{cashier}', [HdmConfigurationController::class, 'destroyCashier'])->name('cashiers.destroy');
                 });
 
-            Route::prefix('products')->name('products.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':products')->prefix('products')->name('products.')->group(function () {
                 Route::get('/', [ProductsController::class, 'index'])->name('index');
                 Route::get('/create', [ProductsController::class, 'create'])->name('create');
                 Route::post('/', [ProductsController::class, 'store'])->name('store');
@@ -472,7 +479,7 @@ Route::prefix('{locale}')
                 });
             });
 
-            Route::prefix('schedule')->name('schedule.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':schedules')->prefix('schedule')->name('schedule.')->group(function () {
                 Route::get('/', [ScheduleController::class, 'index'])->name('index');
                 Route::get('/trainer-occupancy', [ScheduleController::class, 'trainerOccupancy'])->name('trainer_occupancy');
                 Route::get('/create', [ScheduleController::class, 'create'])->name('create');
@@ -485,8 +492,9 @@ Route::prefix('{locale}')
                 // });
             });
 
-            Route::prefix('product-consumptions')->name('product-consumptions.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':consumption')->prefix('product-consumptions')->name('product-consumptions.')->group(function () {
                 Route::get('/', [ProductConsumptionController::class, 'index'])->name('index');
+                Route::get('/lookup', [ProductConsumptionController::class, 'lookup'])->name('lookup');
                 Route::get('/create', [ProductConsumptionController::class, 'create'])
                     ->name('create');
                 Route::post('/', [ProductConsumptionController::class, 'store'])
@@ -498,21 +506,8 @@ Route::prefix('{locale}')
                 });
             });
 
-            Route::prefix('products')->name('products.')->group(function () {
-                Route::get('/', [ProductsController::class, 'index'])->name('index');
-                Route::get('/create', [ProductsController::class, 'create'])->name('create');
-                Route::post('/', [ProductsController::class, 'store'])->name('store');
 
-                Route::middleware('check.gym:InventoryProduct,id')->group(function () {
-                    Route::get('/{id}/receive', [ProductsController::class, 'receiveBatch'])->name('batches.create');
-                    Route::post('/{id}/receive', [ProductsController::class, 'storeBatch'])->name('batches.store');
-                    Route::get('/edit/{id}', [ProductsController::class, 'edit'])->name('edit');
-                    Route::put('/{id}', [ProductsController::class, 'update'])->name('update');
-                    Route::delete('/{id}', [ProductsController::class, 'destroy'])->name('destroy');
-                });
-            });
-
-            Route::prefix('trainer')->name('trainer.')->group(function () {
+            Route::middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':trainers')->prefix('trainer')->name('trainer.')->group(function () {
                 Route::get('/my-schedules', [TrainerPortalController::class, 'mySchedules'])->name('my-schedules');
                 Route::get('/my-customers', [TrainerPortalController::class, 'myCustomers'])->name('my-customers');
                 Route::get('/today-visits', [TrainerPortalController::class, 'todayVisits'])->name('today-visits');
@@ -530,7 +525,7 @@ Route::prefix('{locale}')
                 Route::put('/{id}', [TrainerController::class, 'update'])->name('update');
             });
 
-            Route::prefix('purchase')->name('purchase.')->group(function () {
+            Route::prefix('purchase')->name('purchase.')->middleware(\App\Http\Middleware\AuthorizeSectionAccess::class.':purchases')->group(function () {
                 Route::get('/', [PurchaseController::class, 'index'])->name('index');
                 Route::get('/history', [PurchaseController::class, 'history'])->name('history');
                 Route::post('/sell', [PurchaseController::class, 'sell'])->name('sell');
@@ -540,7 +535,7 @@ Route::prefix('{locale}')
         });
     });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'gym.permissions'])->group(function () {
     Route::prefix('tables')->group(function () {
         Route::patch('{model}/{id}/toggle-active', [TableToggleController::class, 'toggleChange']);
         Route::delete('{model}/{id}', [TableDeleteController::class, 'destroy']);

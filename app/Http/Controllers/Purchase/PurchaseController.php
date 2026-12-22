@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Purchase;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryCategory;
 use App\Models\InventoryProduct;
@@ -156,7 +157,8 @@ class PurchaseController extends Controller
 
     public function index(Request $request, string $locale)
     {
-        $gymId = auth()->user()->gym_id ?? auth()->user()->gym?->id;
+        $access = app(\App\Services\Access\PurchaseAccessService::class);
+        $gymId = $access->gymId(auth()->user(), $access->action(__FUNCTION__));
 
         $data = $this->purchaseService->getIndexData(
             request: $request,
@@ -170,10 +172,11 @@ class PurchaseController extends Controller
             ]);
         }
 
-        return Inertia::render('Purchase/Index', [
+        return ListPagination::render('Purchase/Index', [
             ...$data,
-            'gateway' => ['url' => config('hdm.gateway.url'), 'token' => config('hdm.gateway.token')],
-        ]);
+            'gateway' => ! config('permission.teams') || $access->capabilities(auth()->user())['sell']
+                ? ['url' => config('hdm.gateway.url'), 'token' => config('hdm.gateway.token')] : [],
+        ], 'products');
     }
 
     // public function history(Request $request, string $locale)
@@ -299,7 +302,8 @@ class PurchaseController extends Controller
 
     public function history(Request $request, string $locale)
     {
-        $gymId = auth()->user()->gym_id ?? auth()->user()->gym?->id;
+        $access = app(\App\Services\Access\PurchaseAccessService::class);
+        $gymId = $access->gymId(auth()->user(), $access->action(__FUNCTION__));
 
         $data = $this->purchaseService->getHistoryData(
             locale: $locale,
@@ -314,9 +318,10 @@ class PurchaseController extends Controller
             ]
         );
 
-        return Inertia::render('Purchase/History', [
+        return ListPagination::render('Purchase/History', [
             ...$data,
-            'gateway' => ['url' => config('hdm.gateway.url'), 'token' => config('hdm.gateway.token')],
+            'gateway' => ! config('permission.teams') || $access->capabilities(auth()->user())['refund']
+                ? ['url' => config('hdm.gateway.url'), 'token' => config('hdm.gateway.token')] : [],
             'filters' => $request->only([
                 'search',
                 'start_date',
@@ -325,7 +330,7 @@ class PurchaseController extends Controller
                 'person_id',
                 'warehouse_id',
             ]),
-        ]);
+        ], 'purchases');
     }
 
     public function refund(Request $request, string $locale, Purchase $purchase)
@@ -348,7 +353,8 @@ class PurchaseController extends Controller
             'items.*.qr_codes.*' => ['required', 'string', 'distinct', 'max:2048'],
         ]);
 
-        $gymId = auth()->user()->gym_id ?? auth()->user()->gym?->id;
+        $access = app(\App\Services\Access\PurchaseAccessService::class);
+        $gymId = $access->gymId(auth()->user(), $access->action(__FUNCTION__));
         if ((int) $purchase->gym_id !== (int) $gymId) {
             abort(404);
         }
@@ -371,7 +377,8 @@ class PurchaseController extends Controller
 
     public function retryRefund(string $locale, PurchaseRefund $refund)
     {
-        $gymId = auth()->user()->gym_id ?? auth()->user()->gym?->id;
+        $access = app(\App\Services\Access\PurchaseAccessService::class);
+        $gymId = $access->gymId(auth()->user(), $access->action(__FUNCTION__));
         if ((int) $refund->purchase?->gym_id !== (int) $gymId) {
             abort(404);
         }
@@ -564,7 +571,8 @@ class PurchaseController extends Controller
             'items.*.qr_codes.*' => ['required', 'string', 'max:2048', 'distinct'],
         ]);
 
-        $gymId = auth()->user()->gym_id ?? auth()->user()->gym?->id;
+        $access = app(\App\Services\Access\PurchaseAccessService::class);
+        $gymId = $access->gymId(auth()->user(), $access->action(__FUNCTION__));
 
         try {
             $purchase = $this->purchaseService->sell(

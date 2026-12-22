@@ -59,9 +59,11 @@ class ManagerMembershipSaleTest extends TestCase
         ]);
         $paymentMethod = PaymentMethod::query()->create(['slug' => 'cash']);
         $payload = [
+            'is_hdm' => true,
             'membership_plan_id' => $plan->id,
             'start_date' => now()->toDateString(),
             'is_full_payment' => true,
+            'is_hdm' => true,
             'amount' => 100,
             'payment_method_id' => $paymentMethod->id,
         ];
@@ -143,7 +145,7 @@ class ManagerMembershipSaleTest extends TestCase
             'locale' => 'en', 'person' => $regularCustomer->id,
         ]))->assertInertia(fn (Assert $page) => $page
             ->has('membershipPlans', 3)
-            ->where('defaultIsHdm', false)
+            ->where('defaultIsHdm', true)
             ->etc());
         $this->postJson($route($regularCustomer), [
             ...$payload, 'membership_plan_id' => $monthly->id, 'sales_manager_id' => $seller->id,
@@ -158,7 +160,7 @@ class ManagerMembershipSaleTest extends TestCase
             'locale' => 'en', 'person' => $dualRoleCustomer->id,
         ]))->assertInertia(fn (Assert $page) => $page
             ->has('membershipPlans', 3)
-            ->where('defaultIsHdm', false)
+            ->where('defaultIsHdm', true)
             ->etc());
         $this->postJson($route($dualRoleCustomer), [
             ...$payload, 'membership_plan_id' => $monthly->id,
@@ -171,7 +173,7 @@ class ManagerMembershipSaleTest extends TestCase
             'locale' => 'en', 'person' => $managerSellerCustomer->id,
         ]))->assertInertia(fn (Assert $page) => $page
             ->has('membershipPlans', 3)
-            ->where('defaultIsHdm', false)
+            ->where('defaultIsHdm', true)
             ->etc());
         $this->postJson($route($managerSellerCustomer), [
             ...$payload, 'membership_plan_id' => $monthly->id, 'sales_manager_id' => $seller->id,

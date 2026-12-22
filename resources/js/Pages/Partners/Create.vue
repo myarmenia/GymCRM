@@ -11,6 +11,8 @@ import TextInput from '@/Components/TextInput.vue';
 const translationPage = useTranslationPage()
 const t = (key, replacements = {}) => translate(translationPage.props.translations, `app.${key}`, replacements)
 
+const props = defineProps({ canViewPartners: { type: Boolean, default: true } });
+
 const page = usePage();
 const currentLocale = page.props.locale ?? "en";
 
@@ -41,7 +43,7 @@ const submit = () => {
 };
 
 const cancel = () => {
-    router.get(route('partner.list', { locale: currentLocale }));
+    router.get(route(props.canViewPartners ? 'partner.list' : 'dashboard', { locale: currentLocale }));
 };
 </script>
 

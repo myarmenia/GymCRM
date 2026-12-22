@@ -4,6 +4,7 @@
             v-model="selected"
             :options="options"
             :multiple="multiple"
+            :disabled="disabled"
             :close-on-select="false"
             :clear-on-select="false"
             :preserve-search="true"
@@ -22,6 +23,7 @@ import Multiselect from 'vue-multiselect';
 import 'vue-multiselect/dist/vue-multiselect.css';
 
 const props = defineProps({
+    disabled: { type: Boolean, default: false },
     modelValue: {
         type: Array,
         default: () => []

@@ -16,6 +16,7 @@ const page = usePage();
 const currentLocale = page.props.locale ?? "en";
 
 const props = defineProps({
+    canViewPartners: { type: Boolean, default: true },
     partner: Object
 });
 
@@ -41,7 +42,7 @@ const submit = () => {
 };
 
 const cancel = () => {
-    router.get(route('partner.list', { locale: currentLocale }));
+    router.get(route(props.canViewPartners ? 'partner.list' : 'dashboard', { locale: currentLocale }));
 };
 </script>
 

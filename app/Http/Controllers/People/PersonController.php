@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\People;
 
+use App\Support\ListPagination;
 use App\DTO\People\PersonDTO;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\People\StorePersonVisitRequest;
@@ -15,6 +16,7 @@ use App\Services\EntryCodes\EntryCodeService;
 use App\Services\Gyms\GymService;
 use App\Services\MembershipSales\ContactProfileService;
 use App\Services\People\PersonService;
+use App\Services\People\MemberAccessService;
 use App\Services\People\PersonContactNoteService;
 use App\Services\People\PersonVisitService;
 use Illuminate\Http\Request;
@@ -35,6 +37,10 @@ class PersonController extends Controller
 
     private function authorizePersonCreation(): void
     {
+        if (config('permission.teams')) {
+            $this->personService->authorizeMember('members.create');
+            return;
+        }
         abort_unless(
             Auth::user()?->hasAnyRole(['manager', 'sales_manager', 'super_admin', 'admin']),
             403,
@@ -44,6 +50,10 @@ class PersonController extends Controller
 
     private function authorizePersonManagement(): void
     {
+        if (config('permission.teams')) {
+            $this->personService->authorizeMember('members.block');
+            return;
+        }
         abort_unless(
             Auth::user()?->hasAnyRole(['sales_manager', 'super_admin', 'admin']),
             403,
@@ -53,6 +63,10 @@ class PersonController extends Controller
 
     private function authorizePersonEditing(): void
     {
+        if (config('permission.teams')) {
+            $this->personService->authorizeMember('members.update');
+            return;
+        }
         abort_unless(
             Auth::user()?->hasAnyRole(['manager', 'sales_manager', 'super_admin', 'admin']),
             403,
@@ -62,6 +76,10 @@ class PersonController extends Controller
 
     private function authorizePersonVisitManagement(): void
     {
+        if (config('permission.teams')) {
+            $this->personService->authorizeMember('members.visits.record');
+            return;
+        }
         abort_unless(
             Auth::user()?->hasAnyRole(['manager', 'sales_manager', 'super_admin','admin']),
             403,
@@ -71,10 +89,17 @@ class PersonController extends Controller
 
     public function list(Request $request)
     {
-        $people = $this->personService->getAllPaginated($request->query());
+        $people = $this->personService->getAllPaginated($request->query(), ListPagination::size());
         $section = $request->query('section') === 'newcomers' ? 'newcomers' : 'clients';
         $this->personContactNoteService->loadLatestForPeople($people->getCollection(), $request->user());
-        if ($section === 'clients' && $people->getCollection()->isNotEmpty()) {
+        if (config('permission.teams')) {
+            app(MemberAccessService::class)->decorate($people->getCollection(), $request->user());
+            if (! $request->user()->hasRole('owner')) {
+                $people->getCollection()->each(fn ($person) => $person->setRelation('gyms', $person->gyms->where('id', $request->user()->gym_id)->values()));
+            }
+        }
+        if ($section === 'clients' && $people->getCollection()->isNotEmpty()
+            && (! config('permission.teams') || app(\App\Services\Access\VisitorServiceAccessService::class)->capabilities($request->user())['view'])) {
             $now = Carbon::now('Asia/Yerevan');
             $today = $now->toDateString();
             $gymId = $request->user()->hasRole('owner') ? null : $request->user()->gym_id;
@@ -103,13 +128,14 @@ class PersonController extends Controller
             });
         }
 
-        return Inertia::render('People/List', [
+        return ListPagination::render('People/List', [
             'people' => $people,
+            'memberCapabilities' => config('permission.teams') ? app(MemberAccessService::class)->capabilities($request->user()) : null,
             'section' => $section,
             'entryCodeType' => Gym::query()
                 ->whereKey($request->user()?->gym_id)
                 ->value('entry_code_type'),
-        ]);
+        ], 'people');
     }
 
 
@@ -126,6 +152,7 @@ class PersonController extends Controller
             : null;
 
         return Inertia::render('People/Create', [
+            'canViewMembers' => config('permission.teams') ? app(MemberAccessService::class)->capabilities($user)['view'] : null,
             'initialGymId' => $user->gym_id,
             'entryCodes' => $entryCodes,
             'entryCodeType' => Gym::resolveEntryCodeType($user->gym?->entry_code_type),
@@ -143,12 +170,12 @@ class PersonController extends Controller
         $this->authorizePersonCreation();
 
         $this->personService->store(PersonDTO::fromArray([
-            ...$request->all(),
+            ...$request->validated(),
             'image' => $request->file('image'),
         ]));
 
         return redirect()
-            ->route('person.list', ['locale' => app()->getLocale()])
+            ->route($this->memberReturnRoute(), ['locale' => app()->getLocale()])
             ->with('success', 'Person created successfully');
     }
 
@@ -161,6 +188,7 @@ class PersonController extends Controller
 
         return Inertia::render('People/NewcomerCreate', [
             'contactProfileId' => $contactProfile->id,
+            'canViewMembers' => config('permission.teams') ? app(MemberAccessService::class)->capabilities($user)['view'] : null,
             'initialGymId' => $user->gym_id,
             'entryCodes' => $this->entryCodeService->getByGymId($user->gym_id),
             'entryCodeType' => Gym::resolveEntryCodeType($user->gym?->entry_code_type),
@@ -182,6 +210,10 @@ class PersonController extends Controller
             'image' => $request->file('image'),
         ]));
 
+        if (config('permission.teams') && ! $request->user()->hasAnyRole(['owner', 'super_admin', 'admin', 'manager', 'sales_manager'])) {
+            return redirect()->route($this->memberReturnRoute(), ['locale' => app()->getLocale()]);
+        }
+
         return redirect()->route('membership_sale.create', [
             'locale' => app()->getLocale(),
             'person' => $person->id,
@@ -195,6 +227,7 @@ class PersonController extends Controller
 
         $person = $this->personService->getById($id);
         $authUser = Auth::user();
+        $this->personService->authorizeMember('members.update', (int) $id);
 
         // Authorization: sales_manager can only edit people belonging to his gym
         if ($authUser->hasRole('sales_manager') || $authUser->hasRole('super_admin') || $authUser->hasRole('admin')) {
@@ -207,17 +240,22 @@ class PersonController extends Controller
 
 
         $gymId = null;
-        if ($authUser->hasAnyRole(['sales_manager', 'super_admin','admin'])) {
+        if (config('permission.teams') || $authUser->hasAnyRole(['sales_manager', 'super_admin','admin'])) {
             $gymId = $authUser->gym_id;
         } else {
-            $gymId = $person->gyms->first()?->id;
+            $gymId = $authUser->gym_id;
         }
 
-        $selectedEntryCodeId = $person->entryPermissions()->first()?->entry_code_id ?? null;
+        $person->forGym((int) $gymId);
+        $selectedEntryCodeId = $person->entryPermissions()->whereHas('entryCode', fn ($query) => $query->where('gym_id', $gymId))->first()?->entry_code_id;
+        if (config('permission.teams') && ! $authUser->hasRole('owner')) {
+            $person->setRelation('gyms', $person->gyms->where('id', $authUser->gym_id)->values());
+        }
         $entryCodes =$this->entryCodeService->getByGymId($gymId , currentId: $selectedEntryCodeId);
 
         return Inertia::render('People/Edit', [
             'person' => $person,
+            'canViewMembers' => config('permission.teams') ? app(MemberAccessService::class)->capabilities($authUser)['view'] : null,
             'initialGymId' => $gymId,
             'selectedEntryCodeId' => $selectedEntryCodeId,
             'entryCodes' => $entryCodes,
@@ -227,17 +265,26 @@ class PersonController extends Controller
     // Ավելացրու $locale պարամետրը առաջին տեղում
     public function profile($locale, $id)
     {
-        $data = $this->personService->profileData((int) $id);
+        $data = $this->personService->profileData((int) $id, ListPagination::size('services_page'));
 
-        return Inertia::render('People/Profile', [
+        $person = $data['person'];
+        $payments = $person->membershipSales->flatMap->payments;
+        $serviceSales = $data['visitorServiceSales'];
+        unset($data['visitorServiceSales']);
+
+        return ListPagination::render('People/Profile', [
             ...$data,
-            ...$this->personContactNoteService->pageData($data['person'], Auth::user()),
-        ]);
+            ...$this->personContactNoteService->pageData($person, Auth::user(), ListPagination::size('notes_page')),
+            'membershipHistory' => ListPagination::collection($person->memberships->map->only(['id']), 'memberships_page'),
+            'paymentHistory' => ListPagination::collection($payments->map->only(['id']), 'payments_page'),
+            'serviceHistory' => $serviceSales,
+        ], 'membershipHistory', 'paymentHistory', 'serviceHistory', 'contactNotes');
     }
 
     public function storeProfileNote(Request $request, $locale, $id)
     {
         $person = $this->personService->profileData((int) $id)['person'];
+        $this->personService->authorizeMember('members.notes.create', (int) $id);
         $data = $request->validate([
             'note' => ['required', 'string', 'max:10000'],
             'sales_manager_id' => ['nullable', 'integer'],
@@ -256,7 +303,11 @@ class PersonController extends Controller
     {
         $this->authorizePersonVisitManagement();
 
-        return Inertia::render('People/VisitManagement', $this->personVisitService->pageData((int) $id));
+        return ListPagination::render(
+            'People/VisitManagement',
+            $this->personVisitService->pageData((int) $id, ListPagination::size()),
+            'recentAttendances',
+        );
     }
 
     public function update(UpdatePersonRequest $request, $locale, $id)
@@ -265,6 +316,7 @@ class PersonController extends Controller
 
         $person = $this->personService->getById($id);
         $authUser = Auth::user();
+        $this->personService->authorizeMember('members.update', (int) $id);
 
         if ($authUser->hasAnyRole(['sales_manager', 'super_admin','admin'])) {
             $personGymIds = $person->gyms->pluck('id')->toArray();
@@ -275,10 +327,18 @@ class PersonController extends Controller
         }
 
         $person = $this->personService->update($id, PersonDTO::fromArray([
-            ...$request->all(),
+            ...$person->only([
+                'name', 'surname', 'email', 'phone', 'birth_date', 'gender',
+                'passport_series', 'passport_issued_by', 'passport_issued_at', 'address',
+            ]),
+            'type' => $person->type,
+            'entry_code_id' => $person->entryPermissions()
+                ->whereHas('entryCode', fn ($query) => $query->where('gym_id', $authUser->gym_id))
+                ->orderByDesc('status')->latest('id')->value('entry_code_id'),
+            ...$request->validated(),
             'image' => $request->file('image') ?? $person->image,
         ]));
-        return redirect()->route('person.list', ['locale' => app()->getLocale()])
+        return redirect()->route($this->memberReturnRoute(), ['locale' => app()->getLocale()])
                         ->with('success', 'Person updated successfully');
     }
 
@@ -288,6 +348,7 @@ class PersonController extends Controller
 
         $person = $this->personService->getById($id);
         $authUser = Auth::user();
+        $this->personService->authorizeMember('members.block', (int) $id);
 
         if ($authUser->hasAnyRole(['sales_manager', 'super_admin','admin'])) {
             $personGymIds = $person->gyms->pluck('id')->toArray();
@@ -297,9 +358,7 @@ class PersonController extends Controller
             }
         }
 
-        if (! $person->is_blocked) {
-            $person->update(['is_blocked' => true]);
-        }
+        $this->personService->block((int) $id);
 
         return back();
     }
@@ -320,6 +379,12 @@ class PersonController extends Controller
         return redirect()
             ->route('person.visits', ['locale' => app()->getLocale(), 'id' => $id])
             ->with('success', 'Visit saved successfully');
+    }
+
+    private function memberReturnRoute(): string
+    {
+        return ! config('permission.teams') || app(MemberAccessService::class)->capabilities(auth()->user())['view']
+            ? 'person.list' : 'dashboard';
     }
 
     // public function destroy($locale, $id)

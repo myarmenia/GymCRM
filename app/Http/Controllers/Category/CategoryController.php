@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Category;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Category\StoreCategoryRequest;
 use App\Services\Category\CategoryService;
@@ -17,11 +18,11 @@ class CategoryController extends Controller
     {
         $locale = app()->getLocale();
 
-        $categories = $this->categoryService->getAll($locale, 60);
-        return Inertia::render('Categories/Index', [
+        $categories = $this->categoryService->getAll($locale, ListPagination::size());
+        return ListPagination::render('Categories/Index', [
             'categories' => $categories,
             'locale' => $locale,
-        ]);
+        ], 'categories');
     }
 
     public function create($locale)
@@ -49,7 +50,7 @@ class CategoryController extends Controller
     {
         app()->setLocale($locale);
         $category = $this->categoryService->findById((int) $category);
-        $parentCategories = $this->categoryService->getParentCategories($locale)->where('id', '!=', $category['id']);
+        $parentCategories = $this->categoryService->getParentCategories($locale, (int) $category['gym_id'])->where('id', '!=', $category['id']);
         return Inertia::render('Categories/Edit', [
             'category' => $category,
             'parentCategories' => $parentCategories,
@@ -60,7 +61,7 @@ class CategoryController extends Controller
     {
         app()->setLocale($locale);
         $hotelId = auth()->user()->gym_id;
-        $this->categoryService->update((int) $category, $request->all(), $hotelId);
+        $this->categoryService->update((int) $category, $request->validated(), $hotelId);
 
         return redirect()
             ->route('categories.index', ['locale' => $locale])

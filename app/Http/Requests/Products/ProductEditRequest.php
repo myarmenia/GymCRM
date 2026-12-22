@@ -24,7 +24,9 @@ class ProductEditRequest extends FormRequest
      */
     public function rules(): array
     {
-        $product = InventoryProduct::query()
+        $product = config('permission.teams')
+            ? app(\App\Services\Access\InventoryAccessService::class)->record('products', (int) $this->route('id'))
+            : InventoryProduct::query()
             ->whereKey($this->route('id'))
             ->where('gym_id', $this->user()?->gym_id)
             ->firstOrFail();

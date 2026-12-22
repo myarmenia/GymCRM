@@ -55,6 +55,9 @@ class HdmCardPaymentService
 
     public static function canResolve(?User $user): bool
     {
+        if (config('permission.teams')) {
+            return app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($user)['pay'];
+        }
         return $user?->hasAnyRole(['owner', 'super_admin', 'admin', 'sales_manager', 'manager']) === true;
     }
 
@@ -120,6 +123,10 @@ class HdmCardPaymentService
         return DB::transaction(function () use ($saleId, $paymentId, $data, $actor) {
             $sale = MembershipSale::query()->lockForUpdate()->findOrFail($saleId);
             abort_unless($actor->hasRole('owner') || (int) $actor->gym_id === (int) $sale->gym_id, 403);
+            app(\App\Services\MembershipSales\MembershipAccessService::class)->authorize('pay', $sale);
+            if (($data['outcome'] ?? null) === 'refunded_externally') {
+                app(\App\Services\MembershipSales\MembershipAccessService::class)->authorize('refund', $sale);
+            }
             $payment = $sale->payments()->lockForUpdate()->findOrFail($paymentId);
             $operation = $payment->hdmOperations()->where('transaction_type', 'sale')->latest('id')->first();
             // A fiscal receipt already exists: do not declare that no payment occurred.

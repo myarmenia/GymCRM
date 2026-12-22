@@ -17,7 +17,7 @@ const expiredServiceModal = ref(null)
 const expiredServiceQueue = ref([])
 const acknowledgingExpiredService = ref(false)
 let expiredServicePollInterval = null
-const canReceiveServiceExpiry = computed(() => hasAnyRole(['manager', 'sales_manager']))
+const canReceiveServiceExpiry = computed(() => page.props.visitorServiceCapabilities?.view ?? hasAnyRole(['manager', 'sales_manager']))
 
 watch(
     () => page.props.notificationUnreadCount,
@@ -42,6 +42,7 @@ const handleNotification = event => {
 }
 
 const handleExpiredService = event => {
+    if (!canReceiveServiceExpiry.value) return
     if (Number(event?.seller_id) !== Number(user.value?.id) || !event?.service_use_id) {
         return
     }

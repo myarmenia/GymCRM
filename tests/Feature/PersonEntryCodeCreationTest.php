@@ -155,7 +155,7 @@ class PersonEntryCodeCreationTest extends TestCase
         $this->assertNull($person->phone);
     }
 
-    public function test_person_email_and_phone_can_be_cleared_during_edit(): void
+    public function test_person_email_and_phone_cannot_be_cleared_from_crm(): void
     {
         $gym = Gym::query()->create([
             'name' => 'Main gym',
@@ -203,12 +203,12 @@ class PersonEntryCodeCreationTest extends TestCase
         )->assertSessionHasNoErrors();
 
         $person->refresh();
-        $this->assertNull($person->email);
-        $this->assertNull($person->phone);
+        $this->assertSame('john@example.com', $person->email);
+        $this->assertSame('37499123456', $person->phone);
         $this->assertSame($password, $person->password);
     }
 
-    public function test_manager_can_edit_a_person_from_another_gym(): void
+    public function test_manager_cannot_edit_a_person_from_another_gym(): void
     {
         $managerGym = Gym::query()->create(['name' => 'Manager gym']);
         $personGym = Gym::query()->create(['name' => 'Person gym']);
@@ -248,10 +248,10 @@ class PersonEntryCodeCreationTest extends TestCase
                 'birth_date' => $person->birth_date,
                 'gender' => null,
             ],
-        )->assertRedirect(route('person.list', ['locale' => 'hy']));
+        )->assertForbidden();
 
         $person->refresh();
-        $this->assertSame('Updated John', $person->name);
+        $this->assertSame('John', $person->name);
         $this->assertTrue($person->gyms()->whereKey($personGym->id)->exists());
         $this->assertFalse($person->gyms()->whereKey($managerGym->id)->exists());
     }

@@ -143,7 +143,7 @@ class OwnerSaleService
 
     public function sendExpiryNotifications(): int
     {
-        $owners = User::role('owner')->get();
+        $owners = User::query()->withStoredRoleNames(['owner'])->get();
         $sender = $owners->first();
         if (! $sender || $owners->isEmpty()) {
             return 0;

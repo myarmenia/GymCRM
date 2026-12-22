@@ -1,9 +1,12 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
+import { visitList } from '@/utils/listPagination';
 import { computed } from "vue";
-import { Head, Link, router, usePage } from "@inertiajs/vue3";
+import { Head, Link, usePage } from "@inertiajs/vue3";
 import Index from "@/Layouts/Index.vue";
 
 const props = defineProps({
+    membershipHistory: { type: Object, required: true },
     customer: { type: Object, required: true },
     selectedMembershipId: { type: [Number, String], required: true },
     calendar: { type: Object, required: true },
@@ -13,6 +16,10 @@ const page = usePage();
 const currentLocale = computed(() => page.props.locale ?? page.props.lang ?? "hy");
 const fullName = computed(() => `${props.customer.name ?? ""} ${props.customer.surname ?? ""}`.trim() || "-");
 const memberships = computed(() => props.customer.memberships ?? []);
+const visibleMemberships = computed(() => {
+    const byId = new Map(memberships.value.map(membership => [membership.id, membership]));
+    return props.membershipHistory.data.map(({ id }) => byId.get(id)).filter(Boolean);
+});
 const calendarCells = computed(() => {
     const cells = [...Array(Number(props.calendar?.starts_on ?? 0)).fill(null), ...(props.calendar?.days ?? [])];
     while (cells.length % 7) cells.push(null);
@@ -43,7 +50,7 @@ const currentMonth = () => {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 };
 const loadCalendar = (month, membershipId = props.selectedMembershipId) => {
-    router.get(route("trainer.my-customers.show", { locale: currentLocale.value, personId: props.customer.id }), { month, membership: membershipId }, { preserveScroll: true, preserveState: true, replace: true });
+    visitList(route("trainer.my-customers.show", { locale: currentLocale.value, personId: props.customer.id }), { month, membership: membershipId }, { preserveScroll: true, preserveState: true, replace: true });
 };
 const changeMembership = (event) => loadCalendar(props.calendar.month, event.target.value);
 </script>
@@ -68,13 +75,14 @@ const changeMembership = (event) => loadCalendar(props.calendar.month, event.tar
 
         <div class="card mb-4">
             <div class="card-header"><h5 class="mb-0">Գործող աբոնեմենտներ</h5></div>
-            <div class="table-responsive"><table class="table table-bordered align-middle mb-0">
+            <TableScroll><table class="table table-bordered align-middle mb-0">
                 <thead><tr><th>Աբոնեմենտ</th><th>Սկիզբ</th><th>Ավարտ</th><th>Կարգավիճակ</th></tr></thead>
-                <tbody><tr v-for="membership in memberships" :key="membership.id">
+                <tbody><tr v-for="membership in visibleMemberships" :key="membership.id">
                     <td>{{ planName(membership) }}</td><td>{{ formatDate(membership.start_date) }}</td><td>{{ formatDate(membership.valid_at ?? membership.end_date) }}</td>
                     <td><span class="badge" :class="statusClass(membership.status)">{{ statusLabel(membership.status) }}</span></td>
                 </tr></tbody>
-            </table></div>
+            </table></TableScroll>
+            <div class="card-footer"><Pagination :paginator="membershipHistory" list="membershipHistory" /></div>
         </div>
 
         <div class="card">

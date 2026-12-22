@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Gyms;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Models\Gym;
 use App\Services\Gyms\GymService;
@@ -15,9 +16,12 @@ class GymController extends Controller
 
     public function list()
     {
-        $this->authorizeOwner();
+        $user = Auth::user();
+        abort_unless($user?->hasAnyRole(['owner', 'founder']), 403);
+        $isOwner = $user->hasRole('owner');
+        abort_unless($isOwner || $user->gym_id, 403);
 
-        if (Auth::user()->hasRole('owner')) {
+        if ($isOwner) {
             $pendingGymId = request()->session()->get('pending_gym_settings_id');
             $pendingGym = $pendingGymId ? Gym::query()->find($pendingGymId) : null;
             if ($pendingGym !== null && ! $pendingGym->setting()->exists()) {
@@ -29,12 +33,14 @@ class GymController extends Controller
             request()->session()->forget('pending_gym_settings_id');
         }
 
-        $gyms = $this->gymService->getAll();
-        $gyms->load('setting');
-        return Inertia::render('Gyms/List', [
+        $gyms = $isOwner
+            ? $this->gymService->getAllPaginated(ListPagination::size())
+            : Gym::query()->whereKey($user->gym_id)->paginate(ListPagination::size());
+        $gyms->getCollection()->load('setting');
+        return ListPagination::render('Gyms/List', [
             'gyms' => $gyms,
-            'canManageSettings' => Auth::user()->hasRole('owner'),
-        ]);
+            'canManageSettings' => $isOwner,
+        ], 'gyms');
     }
 
     public function create()
@@ -94,6 +100,6 @@ class GymController extends Controller
 
     private function authorizeOwner(): void
     {
-        abort_unless(Auth::user()?->hasAnyRole(['owner', 'founder']), 403);
+        abort_unless(Auth::user()?->hasRole('owner'), 403);
     }
 }

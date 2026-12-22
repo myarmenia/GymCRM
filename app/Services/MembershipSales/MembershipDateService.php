@@ -14,6 +14,10 @@ class MembershipDateService
             return $plan->end_date ? Carbon::parse($plan->end_date)->startOfDay() : null;
         }
 
+        if ($plan->isSingleVisit() && in_array($plan->duration_value, [0, '0'], true)) {
+            return $startDate->copy();
+        }
+
         if (! $plan->duration_value) {
             return null;
         }

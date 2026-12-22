@@ -69,7 +69,7 @@ const summaryCards = computed(() => [
 
         <div class="card">
             <div class="card-header"><h5 class="mb-0">{{ t('entries') }}</h5></div>
-            <div class="table-responsive">
+            <TableScroll>
                 <table class="table mb-0">
                     <thead><tr>
                         <th>{{ t('time') }}</th>
@@ -107,9 +107,9 @@ const summaryCards = computed(() => [
                         </tr>
                     </tbody>
                 </table>
-            </div>
-            <div v-if="entries.last_page > 1" class="card-body pt-0">
-                <Pagination :links="entries.links" />
+            </TableScroll>
+            <div class="card-body pt-0">
+                <Pagination :paginator="entries" list="entries" />
             </div>
         </div>
     </Index>

@@ -91,9 +91,10 @@ class PersonListSectionsTest extends TestCase
                 ->component('People/List')
                 ->where('section', 'clients')
                 ->where('people.total', 11)
-                ->has('people.data', 10)
+                ->where('people.per_page', 20)
+                ->has('people.data', 11)
                 ->etc());
-        $this->get(route('person.list', ['locale' => 'en', 'section' => 'clients', 'page' => 2]))
+        $this->get(route('person.list', ['locale' => 'en', 'section' => 'clients', 'per_page' => 10, 'page' => 2]))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('people.data.0.type', 'visitor')
                 ->has('people.data', 1)

@@ -10,12 +10,20 @@ class PartnerMembershipSalesReportRepository
 {
     public function query(User $user, array $filters): Builder
     {
+        $access = app(\App\Services\Access\SectionAccessService::class);
+        $user = $access->reportActor($user, 'partner_reports');
+        $owner = $access->isOwner($user);
+
         return MembershipSale::query()
             ->with(['partner', 'gym:id,name', 'person:id,name,surname,phone', 'membershipPlan.translations',
                 'payments' => fn ($query) => $query->where('status', 'paid')->with('paymentMethod'),
                 'personMemberships:id,membership_sale_id,status'])
-            ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
-            ->when($user->hasRole('owner') && ! empty($filters['gym_id']),
+            ->when(config('permission.teams') && ! $owner, fn ($query) => $query->with([
+                'partner' => fn ($query) => $query->where('gym_id', $user->gym_id),
+                'membershipPlan' => fn ($query) => $query->where('gym_id', $user->gym_id)->with('translations'),
+            ]))
+            ->when(! $owner, fn ($query) => $query->where('gym_id', $user->gym_id))
+            ->when($owner && ! empty($filters['gym_id']),
                 fn ($query) => $query->where('gym_id', $filters['gym_id']))
             ->whereBetween('sold_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59'])
             ->whereHas('payments.paymentMethod', fn ($query) => $query->where('slug', 'transfer'))

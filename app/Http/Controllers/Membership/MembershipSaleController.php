@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Membership;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\MembershipSales\ChangeMembershipSaleTrainerRequest;
 use App\Http\Requests\MembershipSales\ResolveCardPaymentRequest;
@@ -44,10 +45,10 @@ class MembershipSaleController extends Controller
 
     public function list(Request $request)
     {
-        return Inertia::render('MembershipSales/List', [
-            'membershipSales' => $this->membershipSaleService->getAllPaginated(filters: $request->query()),
+        return ListPagination::render('MembershipSales/List', [
+            'membershipSales' => $this->membershipSaleService->getAllPaginated(perPage: ListPagination::size(), filters: $request->query()),
             ...$this->membershipSaleService->filterOptions(),
-        ]);
+        ], 'membershipSales');
     }
 
     public function create($locale, $person)
@@ -56,11 +57,8 @@ class MembershipSaleController extends Controller
         $options = $this->membershipSaleService->formOptions((int) $person);
         if ($singleVisitOnly) {
             abort_unless($options['selectedPerson']?->type === 'newcomer', 404);
-        }
-        if ($singleVisitOnly || request()->user()->hasOnlyRole('manager')) {
             $options['membershipPlans'] = $options['membershipPlans']
-                ->filter(fn (MembershipPlan $plan) => $plan->duration_type === 'visit'
-                    && (int) $plan->visits_limit === 1)
+                ->filter(fn (MembershipPlan $plan): bool => $plan->isSingleVisit())
                 ->values();
         }
 
@@ -79,7 +77,7 @@ class MembershipSaleController extends Controller
     {
         abort_unless(Person::query()->findOrFail((int) $person)->type === 'newcomer', 404);
         $plan = MembershipPlan::query()->findOrFail((int) $request->validated('membership_plan_id'));
-        if ($plan->duration_type !== 'visit' || (int) $plan->visits_limit !== 1) {
+        if (! $plan->isSingleVisit()) {
             throw ValidationException::withMessages([
                 'membership_plan_id' => __('validation.in', ['attribute' => __('backend.attributes.membership_plan')]),
             ]);
@@ -93,8 +91,8 @@ class MembershipSaleController extends Controller
         $data = $request->validated();
         $membershipSale = $this->membershipSaleService->store($data);
         $redirect = SaleContract::query()->where('membership_sale_id', $membershipSale->id)->exists()
-            ? route('sale_contract.show', ['locale' => app()->getLocale(), 'sale' => $membershipSale->id])
-            : route('membership_sale.list', ['locale' => app()->getLocale()]);
+            ? $this->accessibleRedirect('profile', route('sale_contract.show', ['locale' => app()->getLocale(), 'sale' => $membershipSale->id]))
+            : $this->accessibleRedirect('view', route('membership_sale.list', ['locale' => app()->getLocale()]));
 
         if ($request->expectsJson()) {
             $payment = $membershipSale->payments
@@ -143,26 +141,39 @@ class MembershipSaleController extends Controller
     {
         $pageData = $this->membershipSaleService->paymentPageData((int) $id);
 
-        return Inertia::render('MembershipSales/Payments', [
+        return ListPagination::render('MembershipSales/Payments', [
             ...$pageData,
+            'paymentHistory' => ListPagination::collection($pageData['membershipSale']->payments->map->only(['id'])),
             'prepaymentTermination' => $this->hdmPrepaymentTerminationService
                 ->pageData($pageData['membershipSale']),
             'gateway' => $this->hdmGateway(),
-        ]);
+        ], 'paymentHistory');
     }
 
     public function guests($locale, $id)
     {
-        return Inertia::render('MembershipSales/Guests', $this->membershipSaleGuestService->guestPageData((int) $id));
+        $data = $this->membershipSaleGuestService->guestPageData((int) $id);
+        $data['personMembership']->unsetRelation('guests');
+        $data['guests'] = ListPagination::collection($data['guests']);
+
+        return ListPagination::render('MembershipSales/Guests', $data, 'guests');
     }
 
     public function freezes($locale, $id)
     {
         try {
-            return Inertia::render('MembershipSales/Freezes', $this->membershipSaleFreezeService->freezePageData((int) $id));
+            $data = $this->membershipSaleFreezeService->freezePageData((int) $id);
+            $data['personMembership']->unsetRelation('freezes');
+            $data['freezePeriods'] = $data['freezes']->map(fn (array $freeze): array => array_intersect_key(
+                $freeze,
+                array_flip(['start_date', 'end_date', 'cancel_effective_date']),
+            ));
+            $data['freezes'] = ListPagination::collection($data['freezes']);
+
+            return ListPagination::render('MembershipSales/Freezes', $data, 'freezes');
         } catch (ValidationException $e) {
             return redirect()
-                ->route('membership_sale.list', ['locale' => app()->getLocale()])
+                ->to($this->accessibleRedirect('view', route('membership_sale.list', ['locale' => app()->getLocale()])))
                 ->withErrors($e->errors());
         }
     }
@@ -173,7 +184,7 @@ class MembershipSaleController extends Controller
             return Inertia::render('MembershipSales/ChangeTrainer', $this->membershipSaleService->trainerChangePageData((int) $id));
         } catch (ValidationException $e) {
             return redirect()
-                ->route('membership_sale.list', ['locale' => app()->getLocale()])
+                ->to($this->accessibleRedirect('view', route('membership_sale.list', ['locale' => app()->getLocale()])))
                 ->withErrors($e->errors());
         }
     }
@@ -183,7 +194,7 @@ class MembershipSaleController extends Controller
         $this->membershipSaleService->changeTrainer((int) $id, $request->validated());
 
         return redirect()
-            ->route('membership_sale.list', ['locale' => app()->getLocale()])
+            ->to($this->accessibleRedirect('view', route('membership_sale.list', ['locale' => app()->getLocale()])))
             ->with('success', 'Trainer changed successfully.');
     }
 
@@ -231,7 +242,7 @@ class MembershipSaleController extends Controller
         $showContract = SaleContractSetting::query()->where('gym_id', $payment->membershipSale->gym_id)->where('enabled', true)->exists()
             && SaleContract::query()->where('membership_sale_id', $id)->exists();
         $redirect = $showContract
-            ? route('sale_contract.show', ['locale' => app()->getLocale(), 'sale' => $id])
+            ? $this->accessibleRedirect('profile', route('sale_contract.show', ['locale' => app()->getLocale(), 'sale' => $id]))
             : route('membership_sale.payments', ['locale' => app()->getLocale(), 'id' => $id]);
 
         if ($request->expectsJson()) {
@@ -377,7 +388,7 @@ class MembershipSaleController extends Controller
         $this->membershipSaleService->update((int) $id, $request->validated());
 
         return redirect()
-            ->route('membership_sale.list', ['locale' => app()->getLocale()])
+            ->to($this->accessibleRedirect('view', route('membership_sale.list', ['locale' => app()->getLocale()])))
             ->with('success', 'Membership sale updated successfully.');
     }
 
@@ -386,7 +397,7 @@ class MembershipSaleController extends Controller
         $this->membershipSaleService->delete((int) $id);
 
         return redirect()
-            ->route('membership_sale.list', ['locale' => app()->getLocale()])
+            ->to($this->accessibleRedirect('view', route('membership_sale.list', ['locale' => app()->getLocale()])))
             ->with('success', 'Membership sale deleted successfully.');
     }
 
@@ -400,6 +411,7 @@ class MembershipSaleController extends Controller
             'online' => ['nullable'],
             'local_ip' => ['nullable', 'string'],
             'mac' => ['nullable', 'string'],
+            'guest_id' => ['nullable', 'integer', 'min:1'],
             'membership_ids' => ['nullable', 'array', 'min:1'],
             'membership_ids.*' => ['integer', 'distinct'],
         ]);
@@ -410,6 +422,13 @@ class MembershipSaleController extends Controller
         return response()->json(
             $this->entryExitSystemService->finalizeTurnstileMembershipSelection($membershipIds, auth()->user(), $context)
         );
+    }
+
+    private function accessibleRedirect(string $action, string $target): string
+    {
+        if (! config('permission.teams')) return $target;
+        $flags = app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities(auth()->user());
+        return ($flags[$action] ?? false) ? $target : route('dashboard', ['locale' => app()->getLocale()]);
     }
 
     private function hdmGateway(): array

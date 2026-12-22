@@ -30,11 +30,16 @@ class ProductStoreRequest extends FormRequest
             ->where('type', 'cashier')
             ->exists();
 
+        $gymId = config('permission.teams') ? app(\App\Services\Access\InventoryAccessService::class)->selectionGymId() : null;
+
         return [
-            'category_id' => ['required', 'exists:inventory_categories,id'],
-            'sub_category_id' => ['required', 'exists:inventory_categories,id'],
+            'category_id' => ['required', config('permission.teams')
+                ? Rule::exists('inventory_categories', 'id')->where('gym_id', $gymId)->whereNull('parent_id')->whereNull('deleted_at') : 'exists:inventory_categories,id'],
+            'sub_category_id' => ['required', config('permission.teams')
+                ? Rule::exists('inventory_categories', 'id')->where('gym_id', $gymId)->where('parent_id', $this->input('category_id'))->whereNull('deleted_at') : 'exists:inventory_categories,id'],
             'measurement_unit_id' => ['required', 'exists:measurement_units,id'],
-            'warehouse_id' => ['required', 'exists:warehouses,id'],
+            'warehouse_id' => ['required', config('permission.teams')
+                ? Rule::exists('warehouses', 'id')->where('gym_id', $gymId)->whereNull('deleted_at') : 'exists:warehouses,id'],
 
             'name' => ['required', 'array', 'min:1'],
             'name.*' => ['required', 'string', 'max:255'],

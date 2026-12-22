@@ -4,6 +4,7 @@ namespace App\Services\Audit;
 
 use App\Models\ActivityLog;
 use App\Models\User;
+use App\Services\Access\GymPermissionContext;
 use Illuminate\Database\Eloquent\Model;
 
 class ActivityLogService
@@ -22,6 +23,8 @@ class ActivityLogService
             ? auth()->user()
             : User::withTrashed()->find($actorId);
 
+        $currentActor = config('permission.teams') ? $actor?->fresh() : $actor;
+
         return ActivityLog::query()->create([
             'gym_id' => $gymId ?? auth()->user()?->gym_id,
             'user_id' => $actorId,
@@ -30,7 +33,9 @@ class ActivityLogService
             'loggable_id' => $entity->getKey(),
             'message' => $message,
             'changes' => $changes,
-            'meta' => [...($meta ?? []), 'actor_is_owner' => (bool) $actor?->hasRole('owner')],
+            'meta' => [...($meta ?? []), 'actor_is_owner' => $currentActor && config('permission.teams')
+                ? app(GymPermissionContext::class)->isPlatformOwner($currentActor)
+                : (bool) $actor?->hasRole('owner')],
         ]);
     }
 }
