@@ -206,6 +206,8 @@ return [
     'payment_method' => 'Վճարման եղանակ',
     'payment_method_lowercase' => 'վճարման եղանակ',
     'payment_recorded_successfully' => 'Վճարում #:id-ը հաջողությամբ գրանցվեց։',
+    'salary_multi_month_half' => 'Մի քանի ամիս ընտրելու դեպքում ընտրեք բոլոր օրերը կամ սեփական միջակայքը։',
+    'salary_range_month_mismatch' => 'Միջակայքի սկզբի և ավարտի օրերը պետք է գտնվեն ընտրված ամիսներում։',
     'payment_state' => 'Վճարման վիճակ',
     'payment_type' => 'վճարման տեսակ',
     'pcs' => 'հատ',

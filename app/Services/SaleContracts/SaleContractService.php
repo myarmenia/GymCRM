@@ -57,6 +57,9 @@ class SaleContractService
                     ...$this->paymentAmounts($sale, (float) $latest->snapshot['price']),
                 ]
                 : $this->snapshot($sale, $settings);
+            $snapshot['seller_name'] = $latest?->snapshot['seller_name']
+                ?? $snapshot['seller_name']
+                ?? $this->sellerName($sale);
             if ($latest) {
                 $snapshot['contract_number'] = $latest->number;
             }
@@ -124,6 +127,7 @@ class SaleContractService
             'issued_at' => ($sale->sold_at ?? $sale->created_at)?->format('Y-m-d'),
             'gym' => [
                 'name' => $settings->legal_name,
+                'legal_form' => $settings->legal_form,
                 'director_name' => $settings->director_name,
                 'tax_number' => $settings->tax_number,
                 'registration_number' => $settings->registration_number,
@@ -155,6 +159,7 @@ class SaleContractService
             'rules' => $settings->rules ?? [],
             'rules_title' => $settings->rules_title ?: 'Ակումբի ներքին կանոնակարգ',
             'appendices' => $settings->appendices ?? [],
+            'seller_name' => $this->sellerName($sale),
         ];
     }
 
@@ -177,6 +182,8 @@ class SaleContractService
                 }
                 $snapshot['contract_number'] = $contract->number;
                 $contract->snapshot = $snapshot;
+            } elseif (! array_key_exists('seller_name', $contract->snapshot)) {
+                $contract->snapshot = [...$contract->snapshot, 'seller_name' => $this->sellerName($contract->sale)];
             }
             // Mirrored payment revisions already carry their frozen white snapshot.
             $contract->fill($this->snapshotColumns($contract->snapshot));
@@ -217,6 +224,13 @@ class SaleContractService
             $contract->forceFill(['status' => 'failed', 'error' => $exception->getMessage()])->save();
             throw $exception;
         }
+    }
+
+    private function sellerName(MembershipSale $sale): string
+    {
+        $seller = $sale->user()->withTrashed()->first();
+
+        return trim(($seller?->name ?? '').' '.($seller?->surname ?? ''));
     }
 
     private function dateString(mixed $value): ?string

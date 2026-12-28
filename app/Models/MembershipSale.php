@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 class MembershipSale extends Model
@@ -167,6 +168,26 @@ class MembershipSale extends Model
     public function payments()
     {
         return $this->hasMany(MembershipPlanPayment::class);
+    }
+
+    public function periodPayments()
+    {
+        return $this->payments()->with('paymentMethod');
+    }
+
+    public function scopeForReportPeriod(Builder $query, string $startDate, string $endDate): Builder
+    {
+        $start = Carbon::parse($startDate)->startOfDay()->toDateTimeString();
+        $endExclusive = Carbon::parse($endDate)->startOfDay()->addDay()->toDateTimeString();
+        $periodPayments = fn ($payments) => $payments->inReportPeriod($start, $endExclusive);
+
+        return $query->select('membership_sales.*')
+            ->selectRaw('CASE WHEN sold_at >= ? AND sold_at < ? THEN 1 ELSE 0 END AS sold_in_period', [$start, $endExclusive])
+            ->with(['periodPayments' => $periodPayments])
+            ->where(function (Builder $sales) use ($start, $endExclusive, $periodPayments) {
+                $sales->where(fn (Builder $sold) => $sold->where('sold_at', '>=', $start)->where('sold_at', '<', $endExclusive))
+                    ->orWhereHas('periodPayments', $periodPayments);
+            });
     }
 
     public function trainerCommissions()

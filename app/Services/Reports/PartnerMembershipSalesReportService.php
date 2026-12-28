@@ -71,7 +71,7 @@ class PartnerMembershipSalesReportService
 
     private function summary(Collection $rows): array
     {
-        $totals = ['count' => $rows->count()];
+        $totals = ['count' => $rows->where('sold_in_period', true)->count()];
         foreach (['total', 'transferred', 'other_paid', 'refunded', 'net_paid', 'balance'] as $field) {
             $totals[$field] = round((float) $rows->sum($field), 2);
         }
@@ -81,31 +81,35 @@ class PartnerMembershipSalesReportService
 
     private function row(MembershipSale $sale): array
     {
-        $payments = $sale->payments;
+        $payments = $sale->periodPayments;
         $paid = (float) $payments->where('type', 'payment')->sum('amount');
         $transferred = (float) $payments->where('type', 'payment')
             ->filter(fn ($payment) => $payment->paymentMethod?->slug === 'transfer')->sum('amount');
         $refunded = (float) $payments->where('type', 'refund')->sum('amount');
+        $lifetimePaid = (float) $sale->payments->where('type', 'payment')->sum('amount');
+        $lifetimeRefunded = (float) $sale->payments->where('type', 'refund')->sum('amount');
+        $soldInPeriod = (bool) $sale->sold_in_period;
         $total = (float) ($sale->is_hdm === false ? ($sale->main_final_price ?? $sale->final_price) : $sale->final_price);
         $cancelled = $sale->payment_status === 'cancelled'
             || $sale->personMemberships->contains('status', 'cancelled');
         $status = $cancelled ? 'cancelled' : $sale->payment_status;
-        $refundAdjustment = max($refunded - max($paid - $total, 0), 0);
+        $refundAdjustment = max($lifetimeRefunded - max($lifetimePaid - $total, 0), 0);
         $netSaleValue = max($total - $refundAdjustment, 0);
 
         return [
             'id' => $sale->id,
+            'sold_in_period' => $soldInPeriod,
             'sold_at' => $sale->sold_at?->format('Y-m-d H:i'),
             'partner' => $sale->partner?->name ?? __('partner_sales.without_partner'),
             'customer' => trim(($sale->person?->name ?? '').' '.($sale->person?->surname ?? '')),
             'membership' => $sale->membershipPlan?->name ?? '#'.$sale->membership_plan_id,
             'gym' => $sale->gym?->name ?? '',
-            'total' => round($total, 2),
+            'total' => $soldInPeriod ? round($total, 2) : 0,
             'transferred' => round($transferred, 2),
             'other_paid' => round($paid - $transferred, 2),
             'refunded' => round($refunded, 2),
             'net_paid' => round($paid - $refunded, 2),
-            'balance' => $cancelled ? 0 : round(max($netSaleValue - ($paid - $refunded), 0), 2),
+            'balance' => $cancelled ? 0 : round(max($netSaleValue - ($lifetimePaid - $lifetimeRefunded), 0), 2),
             'status' => __('partner_sales.'.($status === 'refunded' ? 'refunded_status' : $status)),
         ];
     }

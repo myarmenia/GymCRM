@@ -81,7 +81,8 @@ const summaryCards = computed(() => [
     { label: t('staff_reports.refunded_amount'), value: formatAmount(props.summary.refunded_amount), icon: 'tabler-arrow-back-up', class: 'bg-label-warning text-warning' },
     { label: t('staff_reports.cancelled_amount'), value: formatAmount(props.summary.cancelled_amount), icon: 'tabler-circle-x', class: 'bg-label-danger text-danger' },
     { label: t('staff_reports.net_final_amount'), value: formatAmount(props.summary.final_amount), icon: 'tabler-calculator', class: 'bg-label-success text-success' },
-    { label: t('sales.paid_amount'), value: formatAmount(props.summary.paid_amount), icon: 'tabler-credit-card', class: 'bg-label-success text-success' },
+    { label: t('sales.paid_amount'), value: formatAmount(props.summary.gross_paid_amount), icon: 'tabler-credit-card', class: 'bg-label-success text-success' },
+    { label: t('sales.net_paid'), value: formatAmount(props.summary.paid_amount), icon: 'tabler-wallet', class: 'bg-label-success text-success' },
     { label: t('sales.debt'), value: formatAmount(props.summary.debt), icon: 'tabler-alert-circle', class: 'bg-label-danger text-danger' },
     { label: t('sales.manual_discount'), value: formatAmount(props.summary.manual_discount_amount), icon: 'tabler-discount', class: 'bg-label-warning text-warning' },
     { label: t('sales.membership_discount'), value: formatAmount(props.summary.membership_discount_amount), icon: 'tabler-percentage', class: 'bg-label-secondary text-secondary' },
@@ -94,10 +95,10 @@ const cleanQuery = query => Object.fromEntries(
 const exportHref = computed(() => route('reports.membership-sales.export', {
     locale: currentLocale.value,
     ...cleanQuery({
-        period: form.period,
-        start_date: form.start_date,
-        end_date: form.end_date,
-        report_filter: form.report_filter,
+        period: props.filters.period,
+        start_date: props.filters.start_date,
+        end_date: props.filters.end_date,
+        report_filter: props.filters.report_filter,
     }),
 }))
 
@@ -149,6 +150,7 @@ const formatAmount = value => {
 }
 
 const formatDate = value => value ? String(value).slice(0, 10) : '-'
+const formatOptionalAmount = value => value == null ? '-' : formatAmount(value)
 
 const statusLabel = status => ({
     unpaid: t('people.unpaid'),
@@ -194,6 +196,10 @@ const statusClass = status => ({
             @period-change="changePeriod"
             @apply="applyFilters"
         />
+        <p class="text-muted small">{{ t('partner_sales.date_help') }}</p>
+        <p v-if="page.props.errors?.start_date || page.props.errors?.end_date" class="text-danger small">
+            {{ page.props.errors?.start_date || page.props.errors?.end_date }}
+        </p>
 
         <TableFilter
             v-model="reportFilters"
@@ -254,7 +260,7 @@ const statusClass = status => ({
                             <th>{{ t('sales.debt') }}</th>
                             <th>{{ t('staff_reports.refund_due_amount') }}</th>
                             <th>{{ t('status.status') }}</th>
-                            <th>{{ t('inventory.created_at') }}</th>
+                            <th>{{ t('partner_sales.sold_at') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -278,16 +284,19 @@ const statusClass = status => ({
                                 <div>{{ formatDate(sale.start_date) }}</div>
                                 <div class="text-muted small">{{ formatDate(sale.end_date) }}</div>
                             </td>
-                            <td>{{ formatAmount(sale.total_price) }}</td>
+                            <td>{{ formatOptionalAmount(sale.total_price) }}</td>
                             <td>
-                                <div>{{ t('staff_reports.manual_amount', { amount: formatAmount(sale.manual_discount_amount) }) }}</div>
-                                <div class="text-muted small">{{ t('staff_reports.membership_amount', { amount: formatAmount(sale.membership_discount_amount) }) }}</div>
+                                <div>{{ t('staff_reports.manual_amount', { amount: formatOptionalAmount(sale.manual_discount_amount) }) }}</div>
+                                <div class="text-muted small">{{ t('staff_reports.membership_amount', { amount: formatOptionalAmount(sale.membership_discount_amount) }) }}</div>
                             </td>
-                            <td>{{ formatAmount(sale.gross_final_price) }}</td>
+                            <td>{{ formatOptionalAmount(sale.gross_final_price) }}</td>
                             <td>{{ formatAmount(sale.refunded_amount) }}</td>
-                            <td>{{ formatAmount(sale.cancelled_amount) }}</td>
-                            <td>{{ formatAmount(sale.final_price) }}</td>
-                            <td>{{ formatAmount(sale.paid_amount) }}</td>
+                            <td>{{ formatOptionalAmount(sale.cancelled_amount) }}</td>
+                            <td>{{ formatOptionalAmount(sale.final_price) }}</td>
+                            <td>
+                                <div>{{ formatAmount(sale.gross_paid_amount) }}</div>
+                                <div class="small text-muted">{{ t('sales.net_paid') }} {{ formatAmount(sale.paid_amount) }}</div>
+                            </td>
                             <td>
                                 <span :class="Number(sale.debt || 0) > 0 ? 'text-danger fw-semibold' : ''">
                                     {{ formatAmount(sale.debt) }}
@@ -306,7 +315,7 @@ const statusClass = status => ({
                                     {{ statusLabel(sale.status) }}
                                 </span>
                             </td>
-                            <td>{{ formatDate(sale.created_at) }}</td>
+                            <td>{{ formatDate(sale.sold_at) }}</td>
                         </tr>
                         <tr v-if="!sales.data.length">
                             <td
@@ -329,7 +338,10 @@ const statusClass = status => ({
                             <td>{{ formatAmount(totals.refunded_amount) }}</td>
                             <td>{{ formatAmount(totals.cancelled_amount) }}</td>
                             <td>{{ formatAmount(totals.final_amount) }}</td>
-                            <td>{{ formatAmount(totals.paid_amount) }}</td>
+                            <td>
+                                <div>{{ formatAmount(totals.gross_paid_amount) }}</div>
+                                <div class="small text-muted">{{ t('sales.net_paid') }} {{ formatAmount(totals.paid_amount) }}</div>
+                            </td>
                             <td>{{ formatAmount(totals.debt) }}</td>
                             <td>{{ formatAmount(totals.refund_due_amount) }}</td>
                             <td colspan="2"></td>

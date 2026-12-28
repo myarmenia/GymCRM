@@ -18,6 +18,7 @@ use App\Services\SalaryPayouts\SalaryPayoutService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -41,6 +42,51 @@ class SalaryPayoutServiceTest extends TestCase
             [$payee->id],
             collect($data['filterOptions']['payees'])->pluck('value')->all(),
         );
+    }
+
+    public function test_payable_month_and_half_filter_generated_dates(): void
+    {
+        [$actor, , , $trainer, $salesperson, $trainerAssignment, $salespersonAssignment] = $this->payableFixture();
+        $trainer->update(['created_at' => '2026-08-15 23:59:59']);
+        $salesperson->update(['created_at' => '2026-08-16 00:00:00']);
+
+        $service = app(SalaryPayoutService::class);
+        $filters = ['payable_month' => '2026-08'];
+        $all = $service->pageData($actor, $filters);
+        $first = $service->pageData($actor, [...$filters, 'payable_half' => 'first']);
+        $second = $service->pageData($actor, [...$filters, 'payable_half' => 'second']);
+
+        $this->assertSame(2, $all['summary']['payable_count']);
+        $this->assertContains('2026-08', $all['filterOptions']['months']);
+        $this->assertSame([$trainerAssignment->id], collect($first['payables']->items())->pluck('id')->all());
+        $this->assertSame([$salespersonAssignment->id], collect($second['payables']->items())->pluck('id')->all());
+        $this->assertSame('2026-07-01', collect($first['payables']->items())->first()['due_at']);
+    }
+
+    public function test_multiple_generated_months_and_custom_range_exclude_unselected_months(): void
+    {
+        [$actor, , , $trainer, $salesperson, $trainerAssignment, $salespersonAssignment] = $this->payableFixture();
+        $trainer->update(['created_at' => '2026-11-30 23:59:59']);
+        $salesperson->update(['created_at' => '2026-12-15 12:00:00']);
+
+        $service = app(SalaryPayoutService::class);
+        $filters = ['payable_months' => ['2026-11', '2027-01']];
+        $range = [...$filters, 'payable_half' => 'custom', 'payable_range_start' => '2026-11-30', 'payable_range_end' => '2027-01-01'];
+        $this->assertSame([$trainerAssignment->id], collect($service->pageData($actor, $range)['payables']->items())->pluck('id')->all());
+
+        $salesperson->update(['created_at' => '2027-01-01 00:00:00']);
+        $this->assertEqualsCanonicalizing([$trainerAssignment->id, $salespersonAssignment->id], collect($service->pageData($actor, $filters)['payables']->items())->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([$trainerAssignment->id, $salespersonAssignment->id], collect($service->pageData($actor, $range)['payables']->items())->pluck('id')->all());
+
+        try {
+            $service->pageData($actor, [...$range, 'payable_range_start' => '2026-12-15']);
+            $this->fail('Range endpoints must be in selected months.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('payable_range_start', $exception->errors());
+        }
+
+        $this->expectException(ValidationException::class);
+        $service->pageData($actor, [...$filters, 'payable_half' => 'first']);
     }
 
     public function test_it_pays_trainer_and_salesperson_lines_for_the_same_employee_in_one_audited_payout(): void

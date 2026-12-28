@@ -190,7 +190,7 @@ class PartnerMembershipInvoiceService
             ->findOrFail($filters['partner_id']);
 
         // An invoice has its own recipient and period; report search/status filters do not apply.
-        $sales = $this->repository->query($user, [
+        $sales = $this->repository->queryForInvoice($user, [
             'partner_id' => $partner->id,
             'gym_id' => $partner->gym_id,
             'start_date' => $filters['start_date'],

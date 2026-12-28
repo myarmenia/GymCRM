@@ -206,6 +206,8 @@ return [
     'payment_method' => 'Способ оплаты',
     'payment_method_lowercase' => 'способ оплаты',
     'payment_recorded_successfully' => 'Платёж №:id успешно зарегистрирован.',
+    'salary_multi_month_half' => 'При выборе нескольких месяцев укажите все дни или произвольный диапазон.',
+    'salary_range_month_mismatch' => 'Начальный и конечный дни должны входить в выбранные месяцы.',
     'payment_state' => 'Состояние платежа',
     'payment_type' => 'тип платежа',
     'pcs' => 'шт.',

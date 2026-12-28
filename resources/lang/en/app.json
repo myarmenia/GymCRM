@@ -1266,6 +1266,16 @@
     "operations": {
         "fully_refunded": "Fully refunded",
         "date_month": "Date / month",
+        "payable_month": "Month",
+        "payable_half": "Part of month",
+        "first_half": "First half (1–15)",
+        "second_half": "Second half (16–end)",
+        "select_range": "Select range",
+        "choose_range_start": "Choose the start day",
+        "choose_range_end": "Choose the end day",
+        "previous_month": "Previous month",
+        "next_month": "Next month",
+        "close_range_calendar": "Close calendar",
         "generated": "Generated",
         "this_action_will_return_the_paid_balance_to_the_corresponding_sa": "This action will return the paid balance to the corresponding salaries.",
         "total_amount_payable": "Total amount payable",
@@ -1802,6 +1812,6 @@
         "refunded_status": "Refunded",
         "count": "Sales count",
         "details": "Payments",
-        "date_help": "Dates filter sales by sale date. Amounts include later payments and refunds for those sales."
+        "date_help": "Sales are counted by sale date; payments and refunds by transaction date. Balances and statuses show the current position."
     }
 }

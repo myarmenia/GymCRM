@@ -206,6 +206,8 @@ return [
     'payment_method' => 'Payment method',
     'payment_method_lowercase' => 'payment method',
     'payment_recorded_successfully' => 'Payment #:id was recorded successfully.',
+    'salary_multi_month_half' => 'Choose all days or a custom range when selecting multiple months.',
+    'salary_range_month_mismatch' => 'The start and end days must be within the selected months.',
     'payment_state' => 'Payment state',
     'payment_type' => 'payment type',
     'pcs' => 'pcs.',

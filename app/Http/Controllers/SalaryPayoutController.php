@@ -22,6 +22,15 @@ class SalaryPayoutController extends Controller
 
     public function index(Request $request): Response
     {
+        $request->validate([
+            'payable_month' => ['nullable', 'date_format:Y-m'],
+            'payable_months' => ['nullable', 'array'],
+            'payable_months.*' => ['required', 'date_format:Y-m', 'distinct'],
+            'payable_half' => ['nullable', 'in:all,first,second,custom'],
+            'payable_range_start' => ['nullable', 'date_format:Y-m-d'],
+            'payable_range_end' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
         return Inertia::render(
             'SalaryPayouts/Index',
             $this->salaryPayoutService->pageData($request->user(), $request->query()),

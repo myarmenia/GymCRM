@@ -1,6 +1,7 @@
 <script setup>
 import { translate } from '/resources/js/trans'
 import { computed, ref, watch } from 'vue'
+import { useManualDiscount } from '@/composables/useManualDiscount'
 import Index from '@/Layouts/Index.vue'
 import InputError from '@/Components/InputError.vue'
 import InputLabel from '@/Components/InputLabel.vue'
@@ -257,13 +258,12 @@ const membershipDiscountRows = computed(() => {
 })
 const membershipDiscountAmount = computed(() => membershipDiscountRows.value.reduce((total, row) => total + row.amount, 0))
 const membershipDiscountedPrice = computed(() => Math.max(planPrice.value - membershipDiscountAmount.value, 0))
-const manualDiscountAmount = computed(() => {
-    if (!form.apply_discount) {
-        return 0
-    }
-
-    return calculateDiscountAmount(form.discount_type, form.discount_value, membershipDiscountedPrice.value)
-})
+const {
+    percent: discountPercent,
+    amount: discountMoney,
+    maxAmount: maxDiscountAmount,
+    appliedAmount: manualDiscountAmount,
+} = useManualDiscount(form, membershipDiscountedPrice)
 const discountAmount = computed(() => membershipDiscountAmount.value + manualDiscountAmount.value)
 const finalTotal = computed(() => Math.max(planPrice.value - discountAmount.value, 0))
 const partialPaymentError = computed(() => {
@@ -328,8 +328,6 @@ const calculateEndDate = () => {
 watch(() => form.membership_plan_id, () => {
     form.membership_discount_ids = []
     form.apply_discount = false
-    form.discount_type = 'percent'
-    form.discount_value = null
     form.trainer_id = ''
     calculateEndDate()
 })
@@ -370,33 +368,6 @@ const membershipDiscountRowAmount = discount => {
     return membershipDiscountRows.value.find(row => Number(row.discount.id) === Number(discount.id))?.amount
         ?? calculateDiscountAmount(discount.type, discount.value, membershipDiscountedPrice.value)
 }
-
-watch(() => form.apply_discount, (enabled) => {
-    if (!enabled) {
-        form.discount_type = 'percent'
-        form.discount_value = null
-    }
-})
-
-watch(() => form.discount_type, () => {
-    form.discount_value = null
-})
-
-watch(() => form.discount_value, (value) => {
-    const discountValue = Number(value) || 0
-
-    if (discountValue < 0) {
-        form.discount_value = 0
-    }
-
-    if (form.discount_type === 'percent' && discountValue > 100) {
-        form.discount_value = 100
-    }
-
-    if (form.discount_type !== 'percent' && membershipDiscountedPrice.value > 0 && discountValue > membershipDiscountedPrice.value) {
-        form.discount_value = membershipDiscountedPrice.value
-    }
-})
 
 watch(() => form.start_date, calculateEndDate)
 
@@ -918,34 +889,33 @@ const submitDebt = () => {
                     >
                         <div class="row">
                             <div class="col-md-6 mb-3">
-                                <InputLabel :value="t('sales.discount_type')" />
-                                <select
-                                    v-model="form.discount_type"
-                                    class="form-select"
-                                >
-                                    <option
-                                        v-for="type in ['percent']"
-                                        :key="type"
-                                        :value="type"
-                                    >
-                                        {{ discountTypeLabel(type) }}
-                                    </option>
-                                </select>
-                                <InputError :message="form.errors.discount_type" />
-                            </div>
-
-                            <div class="col-md-6 mb-3">
-                                <InputLabel :value="t('sales.discount_value')" />
+                                <InputLabel for="discount-percent" :value="t('sales.discount') + ' (%)'" />
                                 <input
-                                    v-model="form.discount_value"
+                                    id="discount-percent"
+                                    v-model.number="discountPercent"
                                     type="number"
                                     step="0.00000001"
                                     min="0"
-                                    :max="form.discount_type === 'percent' ? 100 : membershipDiscountedPrice"
+                                    max="100"
                                     class="form-control"
-                                    :placeholder="form.discount_type === 'percent' ? t('sales.e_g_10') : t('sales.e_g_5000')"
+                                    :placeholder="t('sales.e_g_10')"
                                 />
-                                <InputError :message="form.errors.discount_value" />
+                                <InputError :message="form.errors.discount_type || form.errors.discount_value" />
+                            </div>
+
+                            <div class="col-md-6 mb-3">
+                                <InputLabel for="discount-amount" :value="t('sales.discount') + ' (֏)'" />
+                                <input
+                                    id="discount-amount"
+                                    v-model.number="discountMoney"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    :max="maxDiscountAmount"
+                                    :disabled="maxDiscountAmount === 0"
+                                    class="form-control"
+                                    :placeholder="t('sales.e_g_5000')"
+                                />
                             </div>
                         </div>
 
