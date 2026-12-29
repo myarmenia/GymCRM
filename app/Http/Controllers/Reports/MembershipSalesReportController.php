@@ -16,13 +16,23 @@ class MembershipSalesReportController extends Controller
         protected ReportExcelExportService $reportExcelExportService,
     ) {}
 
+    private function filters(Request $request): array
+    {
+        return $request->validate([
+            'period' => ['nullable', 'in:monthly,quarterly,yearly'],
+            'start_date' => ['nullable', 'required_with:end_date', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'required_with:start_date', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'report_filter' => ['nullable', 'string'],
+        ]);
+    }
+
     public function index(Request $request)
     {
         return ListPagination::render(
             'Reports/MembershipSales',
             $this->membershipSalesReportService->report(
                 $request->user(),
-                $request->only(['period', 'start_date', 'end_date', 'report_filter'])
+                $this->filters($request)
             ),
             'sales',
         );
@@ -32,7 +42,7 @@ class MembershipSalesReportController extends Controller
     {
         $export = $this->membershipSalesReportService->exportData(
             $request->user(),
-            $request->only(['period', 'start_date', 'end_date', 'report_filter'])
+            $this->filters($request)
         );
 
         return $this->reportExcelExportService->download(

@@ -6,6 +6,8 @@ import { computed, ref, watch } from 'vue'
 import { Head, useForm, usePage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue'
 import Pagination from '@/Components/Pagination.vue'
+import MultiSelect from '@/Components/MultiSelect.vue'
+import GeneratedRangeCalendar from './GeneratedRangeCalendar.vue'
 import { useAuth } from '@/composables/useAuth'
 
 const translationPage = useTranslationPage()
@@ -44,6 +46,7 @@ const props = defineProps({
             gyms: [],
             paymentMethods: [],
             types: [],
+            months: [],
         }),
     },
     canVoid: {
@@ -59,6 +62,53 @@ const canTransferPayable = computed(() => page.props.salaryCapabilities?.transfe
 
 const filters = ref({ ...props.filters })
 const activeTab = ref(props.filters.tab === 'history' ? 'history' : 'payables')
+const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+const selectedMonths = computed(() => filters.value.payable_months ?? (filters.value.payable_month ? [filters.value.payable_month] : []))
+const monthOptions = computed(() => {
+    const months = new Set([...(props.filterOptions.months ?? []), ...selectedMonths.value])
+
+    return [...months].sort().reverse().map(value => ({
+        value,
+        label: `${t(`operations.${monthNames[Number(value.slice(5, 7)) - 1]}`)} ${value.slice(0, 4)}`,
+    }))
+})
+const selectedMonthOptions = computed(() => monthOptions.value.filter(option => selectedMonths.value.includes(option.value)))
+const rangeCalendarOpen = ref(false)
+const customRangeReady = computed(() => Boolean(filters.value.payable_range_start && filters.value.payable_range_end))
+const canApplyFilters = computed(() => activeTab.value !== 'payables' || filters.value.payable_half !== 'custom' || (customRangeReady.value && !rangeCalendarOpen.value))
+
+const clearPayableRange = () => {
+    delete filters.value.payable_range_start
+    delete filters.value.payable_range_end
+    rangeCalendarOpen.value = false
+}
+
+const selectPayableMonths = months => {
+    delete filters.value.payable_month
+    filters.value.payable_months = months
+    filters.value.payable_half = 'all'
+    clearPayableRange()
+}
+
+const selectPayableHalf = event => {
+    filters.value.payable_half = event.target.value
+    clearPayableRange()
+    rangeCalendarOpen.value = event.target.value === 'custom'
+}
+
+const selectPayableRange = ({ start, end }) => {
+    filters.value.payable_range_start = start
+    filters.value.payable_range_end = end
+    rangeCalendarOpen.value = false
+}
+
+const closePayableCalendar = () => {
+    rangeCalendarOpen.value = false
+    if (!customRangeReady.value) {
+        filters.value.payable_half = 'all'
+    }
+}
+
 const selectedKeys = ref([])
 const expandedPayoutIds = ref([])
 const showTransferModal = ref(false)
@@ -299,12 +349,28 @@ const exportHref = computed(() => route('salary-payouts.export', {
 }))
 
 const applyFilters = () => {
+    if (!canApplyFilters.value) return
     const query = {
         ...filters.value,
         tab: activeTab.value,
     }
     delete query.payables_page
     delete query.history_page
+    delete query.payable_month
+    if (activeTab.value === 'payables') {
+        delete query.start_date
+        delete query.end_date
+    }
+    if (selectedMonths.value.length) {
+        query.payable_months = selectedMonths.value
+    } else {
+        delete query.payable_months
+        delete query.payable_half
+    }
+    if (!selectedMonths.value.length || query.payable_half !== 'custom') {
+        delete query.payable_range_start
+        delete query.payable_range_end
+    }
 
     visitList(
         route('salary-payouts.index', { locale: currentLocale.value }),
@@ -318,6 +384,7 @@ const applyFilters = () => {
 }
 
 const resetFilters = () => {
+    rangeCalendarOpen.value = false
     filters.value = {
         tab: activeTab.value,
     }
@@ -329,6 +396,7 @@ const changeTab = tab => {
         return
     }
 
+    if (rangeCalendarOpen.value) closePayableCalendar()
     activeTab.value = tab
     selectedKeys.value = []
     filters.value = {
@@ -342,6 +410,7 @@ const changeTab = tab => {
 watch(
     () => props.filters,
     value => {
+        rangeCalendarOpen.value = false
         filters.value = { ...(value ?? {}) }
         activeTab.value = value?.tab === 'history' ? 'history' : 'payables'
     },
@@ -576,20 +645,43 @@ const hasAuditNotes = payout => Boolean(
                             </option>
                         </select>
                     </div>
-                    <div class="col-6 col-md-2">
-                        <label class="form-label">
-                            {{ activeTab === 'history' ? t('operations.paid_from') : t('operations.from') }}
-                        </label>
+                    <div v-if="activeTab === 'history'" class="col-6 col-md-2">
+                        <label class="form-label">{{ t('operations.paid_from') }}</label>
                         <input v-model="filters.start_date" type="date" class="form-control">
                     </div>
-                    <div class="col-6 col-md-2">
-                        <label class="form-label">
-                            {{ activeTab === 'history' ? t('operations.paid_to') : t('operations.to') }}
-                        </label>
+                    <div v-if="activeTab === 'history'" class="col-6 col-md-2">
+                        <label class="form-label">{{ t('operations.paid_to') }}</label>
                         <input v-model="filters.end_date" type="date" class="form-control">
                     </div>
+                    <div v-if="activeTab === 'payables'" class="col-12 col-md-3">
+                        <label class="form-label">{{ t('operations.generated') }} · {{ t('operations.payable_month') }}</label>
+                        <MultiSelect :model-value="selectedMonths" :options="monthOptions" :placeholder="t('common.all')" @update:model-value="selectPayableMonths" />
+                    </div>
+                    <div v-if="activeTab === 'payables'" class="col-12 col-md-2 position-relative">
+                        <label for="payable-half" class="form-label">{{ t('operations.payable_half') }}</label>
+                        <select id="payable-half" :value="filters.payable_half || 'all'" class="form-select" :disabled="!selectedMonths.length" @change="selectPayableHalf">
+                            <option value="all">{{ t('common.all') }}</option>
+                            <option v-if="selectedMonths.length === 1" value="first">{{ t('operations.first_half') }}</option>
+                            <option v-if="selectedMonths.length === 1" value="second">{{ t('operations.second_half') }}</option>
+                            <option value="custom">{{ t('operations.select_range') }}</option>
+                        </select>
+                        <button v-if="filters.payable_half === 'custom' && customRangeReady" type="button" class="btn btn-link p-0 mt-1 small" @click="rangeCalendarOpen = true">
+                            {{ filters.payable_range_start }} – {{ filters.payable_range_end }}
+                        </button>
+                        <GeneratedRangeCalendar
+                            v-if="rangeCalendarOpen"
+                            :months="selectedMonthOptions"
+                            :start="filters.payable_range_start"
+                            :end="filters.payable_range_end"
+                            @select="selectPayableRange"
+                            @close="closePayableCalendar"
+                        />
+                        <div v-if="page.props.errors?.payable_half || page.props.errors?.payable_range_start || page.props.errors?.payable_range_end" class="text-danger small mt-1">
+                            {{ page.props.errors.payable_half || page.props.errors.payable_range_start || page.props.errors.payable_range_end }}
+                        </div>
+                    </div>
                     <div class="col-12 col-md-auto d-flex gap-2">
-                        <button type="button" class="btn btn-primary" @click="applyFilters">
+                        <button type="button" class="btn btn-primary" :disabled="!canApplyFilters" @click="applyFilters">
                             {{ t('staff_reports.apply') }}
                         </button>
                         <button type="button" class="btn btn-outline-secondary" @click="resetFilters">

@@ -39,7 +39,7 @@ return [
     'refunded_status' => 'Refunded',
     'count' => 'Sales count',
     'details' => 'Payments',
-    'date_help' => 'Dates filter sales by sale date. Amounts include later payments and refunds for those sales.',
+    'date_help' => 'Sales are counted by sale date; payments and refunds by transaction date. Balances and statuses show the current position.',
     'invoice_title' => 'Export service invoice',
     'invoice_period' => 'Reporting period',
     'invoice_export' => 'Export PDF',

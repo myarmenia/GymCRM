@@ -138,11 +138,12 @@ class MembershipSalesReportService
             ['key' => 'refunded_amount', 'title' => __('backend_messages.refunded_amount')],
             ['key' => 'cancelled_amount', 'title' => __('backend_messages.cancelled_amount')],
             ['key' => 'final_price', 'title' => __('backend_messages.net_final_amount')],
-            ['key' => 'paid_amount', 'title' => __('backend_messages.paid')],
+            ['key' => 'gross_paid_amount', 'title' => __('backend_messages.paid')],
+            ['key' => 'paid_amount', 'title' => __('backend_messages.net_paid')],
             ['key' => 'debt', 'title' => __('backend_messages.debt')],
             ['key' => 'refund_due_amount', 'title' => __('backend_messages.refund_due_amount')],
             ['key' => 'status', 'title' => __('backend_messages.payment_state')],
-            ['key' => 'created_at', 'title' => __('backend_messages.created')],
+            ['key' => 'sold_at', 'title' => __('partner_sales.sold_at')],
         ];
     }
 
@@ -160,7 +161,8 @@ class MembershipSalesReportService
                 ['label' => __('backend_messages.refunded_amount'), 'value' => $summary['refunded_amount']],
                 ['label' => __('backend_messages.cancelled_amount'), 'value' => $summary['cancelled_amount']],
                 ['label' => __('backend_messages.net_final_amount'), 'value' => $summary['final_amount']],
-                ['label' => __('backend_messages.paid_amount'), 'value' => $summary['paid_amount']],
+                ['label' => __('backend_messages.paid_amount'), 'value' => $summary['gross_paid_amount']],
+                ['label' => __('backend_messages.net_paid'), 'value' => $summary['paid_amount']],
                 ['label' => __('backend_messages.debt'), 'value' => $summary['debt']],
                 ['label' => __('backend_messages.refund_due_amount'), 'value' => $summary['refund_due_amount']],
             ],
@@ -170,6 +172,7 @@ class MembershipSalesReportService
     protected function summary(Collection $sales): array
     {
         $paidAmount = 0;
+        $grossPaidAmount = 0;
         $manualDiscountAmount = 0;
         $membershipDiscountAmount = 0;
         $totalAmount = 0;
@@ -180,32 +183,55 @@ class MembershipSalesReportService
         $cancelledMembershipsCount = 0;
         $debtAmount = 0;
         $refundDueAmount = 0;
+        $soldMembershipsCount = 0;
 
         foreach ($sales as $sale) {
             $financials = $this->saleFinancials($sale);
-            if ($this->isCancelled($sale)) {
-                $cancelledMembershipsCount++;
+            $soldInPeriod = (bool) ($sale['sold_in_period'] ?? true);
+            $periodAmounts = is_array($sale) ? [
+                'paid_amount' => (float) ($sale['gross_paid_amount'] ?? 0),
+                'refunded_amount' => (float) ($sale['refunded_amount'] ?? 0),
+                'net_paid_amount' => (float) ($sale['paid_amount'] ?? 0),
+            ] : $this->paymentAmounts($sale, true);
+
+            if ($soldInPeriod) {
+                $soldMembershipsCount++;
+                if ($this->isCancelled($sale)) {
+                    $cancelledMembershipsCount++;
+                }
+
+                $totalAmount += (float) (is_array($sale) ? ($sale['total_price'] ?? 0) : ($sale->total_price ?? 0));
+                $grossFinalAmount += $financials['gross_final_amount'];
+                $netFinalAmount += $financials['net_final_amount'];
+                $cancelledAmount += $financials['cancelled_amount'];
+                $manualDiscountAmount += (float) (is_array($sale) ? ($sale['manual_discount_amount'] ?? 0) : ($sale->discount_amount ?? 0));
+                $membershipDiscountAmount += (float) (is_array($sale) ? ($sale['membership_discount_amount'] ?? 0) : $this->membershipDiscountAmount($sale));
             }
 
-            $totalAmount += (float) (is_array($sale) ? ($sale['total_price'] ?? 0) : ($sale->total_price ?? 0));
-            $grossFinalAmount += $financials['gross_final_amount'];
-            $netFinalAmount += $financials['net_final_amount'];
-            $refundedAmount += $financials['refunded_amount'];
-            $cancelledAmount += $financials['cancelled_amount'];
-            $manualDiscountAmount += (float) (is_array($sale) ? ($sale['manual_discount_amount'] ?? 0) : ($sale->discount_amount ?? 0));
-            $membershipDiscountAmount += (float) (is_array($sale) ? ($sale['membership_discount_amount'] ?? 0) : $this->membershipDiscountAmount($sale));
-            $paidAmount += $financials['net_paid_amount'];
+            $refundedAmount += $periodAmounts['refunded_amount'];
+            $grossPaidAmount += $periodAmounts['paid_amount'];
+            $paidAmount += $periodAmounts['net_paid_amount'];
             $debtAmount += (float) (is_array($sale)
                 ? ($sale['debt'] ?? 0)
                 : max($financials['net_final_amount'] - $financials['net_paid_amount'], 0));
-            $refundDueAmount += (float) (is_array($sale) ? ($sale['refund_due_amount'] ?? 0) : 0);
+
+            if (is_array($sale)) {
+                $refundDueAmount += (float) ($sale['refund_due_amount'] ?? 0);
+            } else {
+                // Match availableRefundAmount using the full payment history already loaded for the report.
+                $retainedAmount = $sale->personMemberships->first()?->status === 'cancelled'
+                    ? $this->retainedServiceAmount($sale)
+                    : $financials['gross_final_amount'];
+                $refundDueAmount += max($financials['net_paid_amount'] - $retainedAmount, 0);
+            }
         }
 
         return [
-            'sold_memberships_count' => $sales->count(),
+            'sold_memberships_count' => $soldMembershipsCount,
             'cancelled_memberships_count' => $cancelledMembershipsCount,
             'total_amount' => round($totalAmount, 2),
             'paid_amount' => round($paidAmount, 2),
+            'gross_paid_amount' => round($grossPaidAmount, 2),
             'debt' => round($debtAmount, 2),
             'manual_discount_amount' => round($manualDiscountAmount, 2),
             'membership_discount_amount' => round($membershipDiscountAmount, 2),
@@ -221,6 +247,8 @@ class MembershipSalesReportService
     {
         $membership = $sale->personMemberships->first();
         $financials = $this->saleFinancials($sale);
+        $periodAmounts = $this->paymentAmounts($sale, true);
+        $soldInPeriod = (bool) ($sale->sold_in_period ?? true);
 
         return [
             'id' => $sale->id,
@@ -230,19 +258,22 @@ class MembershipSalesReportService
             'trainer' => $this->trainerName($membership),
             'start_date' => $membership?->start_date,
             'end_date' => $membership?->valid_at ?? $membership?->end_date,
-            'total_price' => (float) $sale->total_price,
-            'manual_discount_amount' => (float) $sale->discount_amount,
-            'membership_discount_amount' => $this->membershipDiscountAmount($sale),
-            'discount_amount' => (float) $sale->discount_amount + $this->membershipDiscountAmount($sale),
-            'gross_final_price' => $financials['gross_final_amount'],
-            'refunded_amount' => $financials['refunded_amount'],
-            'cancelled_amount' => $financials['cancelled_amount'],
-            'final_price' => $financials['net_final_amount'],
-            'paid_amount' => $financials['net_paid_amount'],
+            'sold_in_period' => $soldInPeriod,
+            'total_price' => $soldInPeriod ? (float) $sale->total_price : null,
+            'manual_discount_amount' => $soldInPeriod ? (float) $sale->discount_amount : null,
+            'membership_discount_amount' => $soldInPeriod ? $this->membershipDiscountAmount($sale) : null,
+            'discount_amount' => $soldInPeriod ? (float) $sale->discount_amount + $this->membershipDiscountAmount($sale) : null,
+            'gross_final_price' => $soldInPeriod ? $financials['gross_final_amount'] : null,
+            'refunded_amount' => $periodAmounts['refunded_amount'],
+            'cancelled_amount' => $soldInPeriod ? $financials['cancelled_amount'] : null,
+            'final_price' => $soldInPeriod ? $financials['net_final_amount'] : null,
+            'paid_amount' => $periodAmounts['net_paid_amount'],
+            'gross_paid_amount' => $periodAmounts['paid_amount'],
             'debt' => max($financials['net_final_amount'] - $financials['net_paid_amount'], 0),
             'refund_due_amount' => $this->membershipSaleService->availableRefundAmount($sale),
             'status' => $this->isCancelled($sale) ? 'cancelled' : $sale->payment_status,
             'created_at' => $sale->created_at?->toDateTimeString(),
+            'sold_at' => $sale->sold_at?->toDateTimeString(),
         ];
     }
 
@@ -252,9 +283,10 @@ class MembershipSalesReportService
     }
 
     /** @return array{paid_amount: float, refunded_amount: float, net_paid_amount: float} */
-    protected function paymentAmounts(MembershipSale|array $sale): array
+    protected function paymentAmounts(MembershipSale|array $sale, bool $periodOnly = false): array
     {
-        $payments = is_array($sale) ? ($sale['payments'] ?? collect()) : ($sale->payments ?? collect());
+        $usePeriodPayments = $periodOnly && $sale instanceof MembershipSale && $sale->relationLoaded('periodPayments');
+        $payments = $usePeriodPayments ? $sale->periodPayments : (is_array($sale) ? ($sale['payments'] ?? collect()) : ($sale->payments ?? collect()));
         $paid = 0;
         $refunded = 0;
 
@@ -275,7 +307,7 @@ class MembershipSalesReportService
         return [
             'paid_amount' => round($paid, 2),
             'refunded_amount' => round($refunded, 2),
-            'net_paid_amount' => round(max($paid - $refunded, 0), 2),
+            'net_paid_amount' => round($usePeriodPayments ? $paid - $refunded : max($paid - $refunded, 0), 2),
         ];
     }
 

@@ -124,6 +124,38 @@ class ReportAccessTest extends TestCase
         $this->assertSame($before, $this->state());
     }
 
+    public function test_all_sales_totals_match_visible_refunds_for_payments_on_older_sales(): void
+    {
+        $own = $this->fixture();
+        $foreign = $this->fixture($this->other);
+        $this->grant(['reports.sales.view']);
+        $previousMonth = now()->subMonthNoOverflow();
+
+        foreach ([$own, $foreign] as $record) {
+            $record['sale']->update(['sold_at' => $previousMonth]);
+            foreach ([['payment', 10000, $previousMonth], ['payment', 2000, now()], ['refund', 500, now()]] as [$type, $amount, $date]) {
+                $record['sale']->payments()->create([
+                    'payment_method_id' => $this->cash->id,
+                    'type' => $type,
+                    'status' => 'paid',
+                    'amount' => $amount,
+                    'created_at' => $date,
+                ]);
+            }
+        }
+
+        $url = '/en/reports/membership-sales?per_page=all';
+        $this->get($url)->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('sales.selected_size', 'all')->has('sales.data', 1)->where('sales.data.0.id', $own['sale']->id)
+            ->where('summary.sold_memberships_count', 0)->where('summary.gross_paid_amount', 2000)
+            ->where('summary.refunded_amount', 500)->where('summary.paid_amount', 1500)
+            ->where('totals.refund_due_amount', 1500)->where('summary.refund_due_amount', 1500)->etc());
+
+        $own['membership']->update(['status' => 'cancelled']);
+        $this->get($url)->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('totals.refund_due_amount', 11500)->where('summary.refund_due_amount', 11500)->etc());
+    }
+
     public function test_salary_report_permission_scopes_all_three_reports_options_totals_and_exports(): void
     {
         $own = $this->fixture(); $foreign = $this->fixture($this->other);

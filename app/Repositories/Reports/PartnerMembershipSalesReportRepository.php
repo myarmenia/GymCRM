@@ -10,6 +10,18 @@ class PartnerMembershipSalesReportRepository
 {
     public function query(User $user, array $filters): Builder
     {
+        return $this->baseQuery($user, $filters)
+            ->forReportPeriod($filters['start_date'], $filters['end_date']);
+    }
+
+    public function queryForInvoice(User $user, array $filters): Builder
+    {
+        return $this->baseQuery($user, $filters)
+            ->whereBetween('sold_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59']);
+    }
+
+    private function baseQuery(User $user, array $filters): Builder
+    {
         $access = app(\App\Services\Access\SectionAccessService::class);
         $user = $access->reportActor($user, 'partner_reports');
         $owner = $access->isOwner($user);
@@ -25,7 +37,6 @@ class PartnerMembershipSalesReportRepository
             ->when(! $owner, fn ($query) => $query->where('gym_id', $user->gym_id))
             ->when($owner && ! empty($filters['gym_id']),
                 fn ($query) => $query->where('gym_id', $filters['gym_id']))
-            ->whereBetween('sold_at', [$filters['start_date'].' 00:00:00', $filters['end_date'].' 23:59:59'])
             ->whereHas('payments.paymentMethod', fn ($query) => $query->where('slug', 'transfer'))
             ->when(($filters['partner_id'] ?? '') === '', fn ($query) => $query->whereNotNull('partner_id'))
             ->when(($filters['partner_id'] ?? '') === 'none', fn ($query) => $query->whereNull('partner_id'))

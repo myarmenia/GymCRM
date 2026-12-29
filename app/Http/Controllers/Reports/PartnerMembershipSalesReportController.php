@@ -23,8 +23,8 @@ class PartnerMembershipSalesReportController extends Controller
     private function filters(Request $request): array
     {
         return $request->validate([
-            'start_date' => ['nullable', 'date_format:Y-m-d'],
-            'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'start_date' => ['nullable', 'required_with:end_date', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'required_with:start_date', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'partner_id' => ['nullable', 'regex:/^(all|none|[1-9][0-9]*)$/'],
             'gym_id' => ['nullable', 'integer', 'exists:gyms,id'],
             'payment_status' => ['nullable', Rule::in(['paid', 'partial', 'unpaid', 'pending', 'cancelled', 'refunded'])],

@@ -209,6 +209,9 @@ class MembershipSaleHdmModeTest extends TestCase
     {
         $settings = app(SaleContractService::class)->settingsForGym(Gym::findOrFail($this->ids['gymId']));
         $settings->update(['enabled' => true, 'next_number' => 741,
+            'legal_name' => 'Example Gym',
+            'legal_form' => 'ԱՁ',
+            'director_name' => 'Example Director',
             'contract_title' => 'Անհատական անդամակցության պայմանագիր']);
 
         $sale = $this->service->store($this->payload(true));
@@ -226,6 +229,18 @@ class MembershipSaleHdmModeTest extends TestCase
         $this->assertStringContainsString('Անհատական անդամակցության պայմանագիր',
             view('contracts.sale', ['contract' => $contract, 'snapshot' => $contract->snapshot])->render());
         $renderedContract = view('contracts.sale', ['contract' => $contract, 'snapshot' => $contract->snapshot])->render();
+        $this->assertSame('Seller User', $contract->snapshot['seller_name']);
+        $this->assertSame('ԱՁ', $contract->snapshot['gym']['legal_form']);
+        $this->assertStringContainsString('«Example Gym» ԱՁ (այսուհետ՝ «Ակումբ», տնօրեն՝ Example Director)', $renderedContract);
+        $this->assertSame(2, substr_count($renderedContract, '«Example Gym» ԱՁ'));
+        $this->assertStringContainsString('ի դեմս լիազորված վաճառքի մենեջեր Seller User', $renderedContract);
+        $this->assertStringContainsString('Վաճառքի մենեջեր՝ Seller User', $renderedContract);
+        $this->assertSame(1, substr_count($renderedContract, 'Example Director'));
+        $legacySnapshot = $contract->snapshot;
+        unset($legacySnapshot['gym']['legal_form']);
+        $legacyHtml = view('contracts.sale', ['contract' => $contract, 'snapshot' => $legacySnapshot])->render();
+        $this->assertStringContainsString('Example Gym (այսուհետ՝ «Ակումբ», տնօրեն՝ Example Director)', $legacyHtml);
+        $this->assertStringNotContainsString('«Example Gym» ԱՁ', $legacyHtml);
         $this->assertStringContainsString('Վճարված է', $renderedContract);
         $this->assertStringContainsString('Մնացել է պարտք', $renderedContract);
         $this->assertNull($contract->pdf_path);
@@ -256,6 +271,7 @@ class MembershipSaleHdmModeTest extends TestCase
         $settings->update(['enabled' => true, 'contract_title' => 'Սկզբնական պայմանագիր']);
         $sale = $this->service->store($this->payload(true));
         $settings->update(['contract_title' => 'Փոփոխված ձևանմուշ']);
+        DB::table('users')->where('id', $sale->user_id)->update(['name' => 'Renamed']);
 
         $this->postJson(route('membership_sale.payments.store', ['locale' => 'hy', 'id' => $sale->id]), [
             'is_partial_payment' => true,
@@ -272,6 +288,7 @@ class MembershipSaleHdmModeTest extends TestCase
         $this->assertSame(['40.00', '60.00'], $contracts->pluck('paid_amount')->all());
         $this->assertSame(['40.00', '20.00'], $contracts->pluck('debt_amount')->all());
         $this->assertSame($contracts[0]->snapshot['contract_title'], $contracts[1]->snapshot['contract_title']);
+        $this->assertSame(['Seller User', 'Seller User'], $contracts->pluck('snapshot.seller_name')->all());
     }
 
     public function test_contract_financials_cover_unpaid_sale(): void
@@ -324,6 +341,7 @@ class MembershipSaleHdmModeTest extends TestCase
 
         app(SaleContractService::class)->render($contract->fresh());
         $snapshot = $contract->fresh()->snapshot;
+        $this->assertSame('Seller User', $snapshot['seller_name']);
         $this->assertSame('80.00', $snapshot['price']);
         $this->assertSame('40.00', $snapshot['paid_amount']);
         $this->assertSame('40.00', $snapshot['debt_amount']);

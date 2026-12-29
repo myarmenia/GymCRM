@@ -93,6 +93,7 @@ class SaleContractController extends Controller
             'next_number' => ['required', 'integer', 'min:1'],
             'contract_title' => ['required', 'string', 'max:255'],
             'legal_name' => ['required', 'string', 'max:255'],
+            'legal_form' => ['nullable', 'in:ՍՊԸ,ԱՁ'],
             'director_name' => ['nullable', 'string', 'max:255'],
             'tax_number' => ['nullable', 'string', 'max:255'],
             'registration_number' => ['nullable', 'string', 'max:255'],
@@ -126,7 +127,7 @@ class SaleContractController extends Controller
                 ]);
             }
 
-            $templateFields = ['contract_title', 'legal_name', 'director_name', 'tax_number', 'registration_number',
+            $templateFields = ['contract_title', 'legal_name', 'legal_form', 'director_name', 'tax_number', 'registration_number',
                 'legal_address', 'service_address', 'city', 'phone', 'bank_details', 'clauses', 'rules', 'rules_title', 'appendices'];
             $settings->fill($data);
             if ($settings->isDirty($templateFields)) {
