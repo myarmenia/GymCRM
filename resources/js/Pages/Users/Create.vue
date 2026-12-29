@@ -11,6 +11,7 @@ import TextInput from '@/Components/TextInput.vue';
 import { useTrans } from '/resources/js/trans';
 import axios from 'axios';
 import MultiSelect from '@/Components/MultiSelect.vue';
+import { useStaffRoleSelection } from '@/composables/useStaffRoleSelection.js';
 
 const translationPage = useTranslationPage()
 const t = (key, replacements = {}) => translate(translationPage.props.translations, `app.${key}`, replacements)
@@ -21,6 +22,12 @@ const currentLocale = page.props.locale ?? "en";
 
 const props = defineProps({
   roles: Array,
+  scopedRoleSelection: Boolean,
+  rolePublication: String,
+  staffGymId: Number,
+  staffGymName: String,
+  selectedRoleNames: Array,
+  roleSelectionLabels: Object,
   gyms: Array,
   canSelectGym: Boolean,
   entryCodes: Array,
@@ -47,6 +54,8 @@ const form = useForm({
     active: true,
     gym_id: null,
     entry_code_id: null,
+    role_publication: null,
+    staff_version: null,
 });
 
 // Watch for gym change to load entry codes dynamically
@@ -152,8 +161,10 @@ const onImageChange = (event) => {
 // });
 
 
+const { availableRoles, rolesLoading, roleSelectionBlocked, roleSelectionKey, reloadRoles } = useStaffRoleSelection(props, form, currentLocale);
+
 const roleOptions = computed(() => {
-    return props.roles.map(role => ({
+    return availableRoles.value.map(role => ({
         label: useTrans(`page.roles.${role.name}`),
         value: role.name,
     }));
@@ -195,6 +206,10 @@ const submit = () => {
                 <h6>{{ t('operations.1_account_details') }}</h6>
                 <div class="row g-6">
                     <!-- Gym selection (only for owner) -->
+                    <div v-if="scopedRoleSelection && !canSelectGym" class="col-md-12">
+                        <InputLabel class="form-label" :value="t('sidebar.gym')" />
+                        <p class="form-control-plaintext">{{ staffGymName }}</p>
+                    </div>
                     <div v-if="canSelectGym" class="col-md-12 select2-primary">
                         <InputLabel for="gyms" class="form-label" :value="t('sidebar.gym')" />
 
@@ -288,12 +303,20 @@ const submit = () => {
                                 {{ useTrans(`page.roles.${role.value}`) }}
                             </option>
                         </select> -->
+                        <p v-if="rolesLoading" class="text-muted">{{ roleSelectionLabels.loading }}</p>
+                        <p v-else-if="scopedRoleSelection && !form.gym_id" class="text-muted">{{ roleSelectionLabels.choose_gym }}</p>
                         <MultiSelect
+                            :key="roleSelectionKey"
+                            :disabled="roleSelectionBlocked"
                             v-model="form.roles"
                             :options="roleOptions"
                             :placeholder="t('operations.select_roles')"
                         />
                         <InputError class="mt-2" :message="form.errors.roles" />
+                        <button v-if="scopedRoleSelection && form.gym_id && !form.role_publication && !rolesLoading"
+                            type="button" class="btn btn-label-secondary mt-2" @click="reloadRoles">
+                            {{ roleSelectionLabels.retry }}
+                        </button>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">{{ t('status.active') }}</label>
@@ -343,7 +366,7 @@ const submit = () => {
                 </div>
 
                 <div class="pt-6 d-flex justify-content-end gap-2">
-                    <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
+                    <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing || roleSelectionBlocked">
                         {{ t('common.save') }}
                     </PrimaryButton>
                     <button type="reset" class="btn btn-label-secondary waves-effect">{{ t('confirm.cancel') }}</button>

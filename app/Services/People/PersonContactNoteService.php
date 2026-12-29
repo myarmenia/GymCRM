@@ -6,6 +6,7 @@ use App\Models\ContactNote;
 use App\Models\ContactProfile;
 use App\Models\Person;
 use App\Models\User;
+use App\Support\ListPagination;
 use App\Services\MembershipSales\ContactNoteOwnershipService;
 use App\Services\MembershipSales\ContactNotePhone;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,8 +20,12 @@ class PersonContactNoteService
         private readonly ContactNoteOwnershipService $ownership,
     ) {}
 
-    public function pageData(Person $person, User $viewer): array
+    public function pageData(Person $person, User $viewer, ?int $perPage = null): array
     {
+        if (config('permission.teams') && ! app(\App\Services\Access\SectionAccessService::class)->allows('contact_notes', $viewer)) {
+            return ['contactNotes' => $perPage === null ? collect() : ListPagination::collection(collect(), 'notes_page'), 'canAddContactNote' => false, 'contactNoteRequiresSalesManager' => false, 'contactNoteSalesManagers' => collect()];
+        }
+
         $variants = ContactNotePhone::variants((string) $person->phone);
         $canAccessGym = $viewer->gym_id !== null
             && $person->gyms->contains('id', $viewer->gym_id);
@@ -30,26 +35,31 @@ class PersonContactNoteService
             ->where('gym_id', $viewer->gym_id)
             ->where('phone_normalized', ContactNotePhone::canonical((string) $person->phone))
             ->first() : null;
-        $requiresSalesManager = $profile === null && ! $viewer->hasRole('sales_manager');
+        $canOwnContact = $viewer->hasMembershipSellerRole();
+        $requiresSalesManager = $profile === null && ! $canOwnContact;
         $salesManagers = $canAccessGym && $variants !== [] && $requiresSalesManager
-            ? User::query()->role('sales_manager')->where('gym_id', $viewer->gym_id)
+            ? User::query()->withMembershipSellerRole()->where('gym_id', $viewer->gym_id)
                 ->where('active', true)->orderBy('name')->orderBy('surname')
                 ->get(['id', 'name', 'surname'])
             : collect();
 
-        $notes = $variants === [] || $gymIds === [] ? collect() : $this->notesForPhones($variants, $gymIds)
-            ->with(['user:id,name,surname', 'writer:id,name,surname'])
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->get();
+        if ($variants === [] || $gymIds === []) {
+            $notes = $perPage === null ? collect() : ListPagination::collection(collect(), 'notes_page');
+        } else {
+            $notesQuery = $this->notesForPhones($variants, $gymIds)
+                ->with(['user:id,name,surname', 'writer:id,name,surname'])
+                ->orderByDesc('created_at')
+                ->orderByDesc('id');
+            $notes = $perPage === null ? $notesQuery->get() : $notesQuery->paginate($perPage, pageName: 'notes_page');
+        }
 
         return [
             'contactNotes' => $notes,
-            'canAddContactNote' => $canAccessGym && $variants !== []
+            'canAddContactNote' => (! config('permission.teams') || app(MemberAccessService::class)->capabilities($viewer, $person)['notes']) && $canAccessGym && $variants !== []
                 && ($profile !== null
-                    ? $profile->user?->hasRole('sales_manager')
+                    ? $profile->user?->hasMembershipSellerRole()
                         && (int) $profile->user->gym_id === (int) $viewer->gym_id
-                    : ($viewer->hasRole('sales_manager') || $salesManagers->isNotEmpty())),
+                    : ($canOwnContact || $salesManagers->isNotEmpty())),
             'contactNoteRequiresSalesManager' => $requiresSalesManager,
             'contactNoteSalesManagers' => $salesManagers,
         ];
@@ -58,6 +68,8 @@ class PersonContactNoteService
     public function loadLatestForPeople(EloquentCollection $people, User $viewer): void
     {
         $people->each(fn (Person $person) => $person->setAttribute('latest_contact_note', null));
+        if (config('permission.teams') && ! app(\App\Services\Access\SectionAccessService::class)->allows('contact_notes', $viewer)) return;
+
 
         $variants = $people->flatMap(fn (Person $person) => ContactNotePhone::variants((string) $person->phone))
             ->unique()->values()->all();
@@ -94,6 +106,7 @@ class PersonContactNoteService
 
     public function create(Person $person, User $viewer, string $note, ?int $salesManagerId = null): ContactNote
     {
+        app(MemberAccessService::class)->authorize($viewer, 'members.notes.create', $person);
         abort_unless($viewer->gym_id !== null
             && $person->gyms->contains('id', $viewer->gym_id), 403);
 
@@ -107,12 +120,12 @@ class PersonContactNoteService
             return $this->ownership->addToProfile($viewer, $profile, trim($note));
         }
 
-        $manager = $viewer->hasRole('sales_manager') ? $viewer : User::query()
-            ->role('sales_manager')->where('gym_id', $viewer->gym_id)
+        $manager = $viewer->hasMembershipSellerRole() ? $viewer : User::query()
+            ->withMembershipSellerRole()->where('gym_id', $viewer->gym_id)
             ->where('active', true)->find($salesManagerId);
         if (! $manager) {
             throw ValidationException::withMessages([
-                'sales_manager_id' => __('validation.required', ['attribute' => 'sales_manager_id']),
+                'sales_manager_id' => __('backend.contact_notes.invalid_contact_owner'),
             ]);
         }
 

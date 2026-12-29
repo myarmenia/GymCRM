@@ -25,7 +25,7 @@ class GuestMembershipSaleTypeTest extends TestCase
         Bus::fake();
         $gym = Gym::query()->create(['name' => 'Central']);
         $role = Role::query()->firstOrCreate([
-            'name' => 'manager', 'guard_name' => 'web', 'g_name' => 'manager',
+            'name' => 'sales_manager', 'guard_name' => 'web', 'g_name' => 'sales_manager',
         ]);
         $manager = User::factory()->create(['gym_id' => $gym->id, 'active' => true]);
         $manager->assignRole($role);
@@ -35,15 +35,19 @@ class GuestMembershipSaleTypeTest extends TestCase
             'gym_id' => $gym->id,
             'price' => 100,
             'price_value' => 10,
-            'duration_type' => 'month',
+            'duration_type' => 'visit',
+            'visits_limit' => 1,
             'duration_value' => 1,
             'active' => true,
         ]);
         $paymentMethod = PaymentMethod::query()->create(['slug' => 'cash']);
         $payload = [
+            'is_hdm' => true,
+            'sales_manager_id' => $manager->id,
             'membership_plan_id' => $plan->id,
             'start_date' => now()->toDateString(),
             'is_full_payment' => true,
+            'is_hdm' => true,
             'amount' => 100,
             'payment_method_id' => $paymentMethod->id,
         ];
@@ -73,7 +77,7 @@ class GuestMembershipSaleTypeTest extends TestCase
             'person_id' => $owner->id,
             'guest_id' => $guest->id,
         ]);
-        $this->postJson($route($guest), [...$payload, 'sales_manager_id' => $manager->id])
+        $this->postJson($route($guest), [...$payload, 'sales_manager_id' => $manager->id + 999])
             ->assertUnprocessable()->assertJsonValidationErrors('sales_manager_id');
         $this->assertSame('guest', $guest->fresh()->type);
 
@@ -87,7 +91,7 @@ class GuestMembershipSaleTypeTest extends TestCase
 
         $existingMember = $person('+37499123459', 'visitor');
         $this->postJson($route($existingMember), $payload)->assertCreated();
-        $existingMember->update(['type' => 'guest']);
+        $existingMember->gymLink($gym->id)->update(['type' => 'guest']);
         Guest::query()->create([
             'person_membership_id' => $ownerMembership->id,
             'person_id' => $owner->id,

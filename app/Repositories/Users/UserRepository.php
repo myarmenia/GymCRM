@@ -6,18 +6,23 @@ use App\Helpers\MyHelper;
 use App\Interfaces\Users\UserInterface;
 use App\Models\User;
 use App\Repositories\BaseRepository;
+use App\Services\Users\ScopedStaffReader;
+use Illuminate\Support\Facades\DB;
 
 class UserRepository extends BaseRepository implements UserInterface
 {
-
     public function __construct(User $model)
     {
         parent::__construct($model);
     }
 
-
     public function paginateForUser($user, int $perPage = 10, array $filters = [])
     {
+        if (config('permission.teams')) {
+            abort_unless($this->model->getConnection()->getName() === DB::getDefaultConnection(), 403);
+
+            return app(ScopedStaffReader::class)->paginate($user, $perPage, $this->normalizeFilters($filters));
+        }
         $relations = ['roles'];
 
         if ($user->hasRole('owner')) {
@@ -26,10 +31,11 @@ class UserRepository extends BaseRepository implements UserInterface
 
         return $this->query()
             ->with($relations)
-            ->when(!$user->hasRole('owner'), function ($q) {
+            ->when(! $user->hasRole('owner'), function ($q) {
                 $q->currentGym();
             })
             ->filter($this->normalizeFilters($filters))
+            ->orderBy('id')
             ->paginate($perPage)
             ->withQueryString();
     }
@@ -38,11 +44,11 @@ class UserRepository extends BaseRepository implements UserInterface
     {
         unset($filters['page'], $filters['per_page']);
 
-        if (!empty($filters['date_from'])) {
+        if (! empty($filters['date_from'])) {
             $filters['created_at_from'] = $filters['date_from'];
         }
 
-        if (!empty($filters['date_to'])) {
+        if (! empty($filters['date_to'])) {
             $filters['created_at_to'] = $filters['date_to'];
         }
 
@@ -54,6 +60,7 @@ class UserRepository extends BaseRepository implements UserInterface
     public function getCleanersWithCleaningsCount($gymId)
     {
         $status = null;
+
         return $this->query()
             ->with('roles')
             ->withCount([
@@ -62,12 +69,10 @@ class UserRepository extends BaseRepository implements UserInterface
                     if ($status !== null) {
                         $query->where('status', $status);
                     }
-                }
+                },
             ])
             ->where('gym_id', $gymId)
-            ->whereHas('roles', function ($query) {
-                $query->where('name', 'cleaner');
-            })
+            ->withStoredRoleNames(['cleaner'])
             ->get();
     }
 
@@ -77,9 +82,7 @@ class UserRepository extends BaseRepository implements UserInterface
 
         return $this->query()
             ->where('gym_id', $gymId)
-            ->whereHas('roles', function ($query) {
-                $query->where('id', 7);
-            })
+            ->withTrainerRole()
             ->with([
                 'scheduleNames:id,name',
             ])

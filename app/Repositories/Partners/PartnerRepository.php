@@ -16,6 +16,6 @@ class PartnerRepository extends BaseRepository implements PartnerInterface
 
     public function getByGymWithPagination(int $gymId, int $perPage = 10)
     {
-        return $this->model->where('gym_id', $gymId)->paginate($perPage);
+        return $this->model->where('gym_id', $gymId)->orderBy('id')->paginate($perPage);
     }
 }

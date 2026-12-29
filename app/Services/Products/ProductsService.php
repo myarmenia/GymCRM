@@ -17,7 +17,9 @@ class ProductsService
 
     public function getProducts(array $filters, string $locale, int $perPage = 10)
     {
-        return $this->productRepository->getProductsByFilter(
+        $access = app(\App\Services\Access\InventoryAccessService::class);
+        if (config('permission.teams')) $filters['gym_id'] = $access->catalogConditions('products')['gym_id'] ?? null;
+        $products = $this->productRepository->getProductsByFilter(
             $filters,
             [
                 'translations' => function ($query) use ($locale) {
@@ -37,6 +39,10 @@ class ProductsService
             ],
             $perPage
         );
+
+        if (config('permission.teams')) $products->setCollection($products->getCollection()->map(fn ($product) => $access->scopedProduct($product)));
+
+        return $products;
     }
 
     public function getCategoriesWithTranslations(string $locale, int $perPage = 100)
@@ -55,7 +61,10 @@ class ProductsService
     public function createProduct(array $data)
     {
         return DB::transaction(function () use ($data) {
-            $hotelId = auth()->user()->gym_id;
+            app(\App\Services\Access\InventoryAccessService::class)->authorize('products');
+            $hotelId = config('permission.teams')
+                ? app(\App\Services\Access\InventoryAccessService::class)->validateProductReferences($data)
+                : auth()->user()->gym_id;
             $product = $this->productRepository->create([
                 'gym_id' => $hotelId,
                 'category_id' => $data['category_id'],
@@ -118,12 +127,17 @@ class ProductsService
 
     public function getProductForEdit(int $id)
     {
-        return $this->productRepository->findProductForEdit($id);
+        if (config('permission.teams')) app(\App\Services\Access\InventoryAccessService::class)->record('products', $id);
+        $product = $this->productRepository->findProductForEdit($id);
+        if (config('permission.teams')) app(\App\Services\Access\InventoryAccessService::class)->scopedProduct($product);
+
+        return $product;
     }
 
     public function updateProduct(int $id, array $data)
     {
         return DB::transaction(function () use ($id, $data) {
+            if (config('permission.teams')) app(\App\Services\Access\InventoryAccessService::class)->record('products', $id);
             $product = $this->productRepository->findOrFail($id);
             $imagePath = $product->image;
 
@@ -167,7 +181,14 @@ class ProductsService
 
     public function delete(int $id)
     {
-        return $this->productRepository->delete($id);
+        return DB::transaction(function () use ($id) {
+            if (config('permission.teams')) app(\App\Services\Access\InventoryAccessService::class)->record('products', $id);
+            $product = $this->productRepository->findOrFail($id);
+
+            $deleted = $this->productRepository->delete($id);
+
+            return $deleted;
+        });
     }
 
     public function getAllTypes()

@@ -10,20 +10,27 @@ use Illuminate\Support\Facades\DB;
 
 class ContactNoteOwnerResolver
 {
-    public function forPerson(Person $person, int $gymId): ?User
+    /** @return array{owner: ?User, formerOwnerDeleted: bool} */
+    public function forPerson(Person $person, int $gymId): array
     {
-        return $this->forPhone((string) $person->phone, $gymId);
+        return $this->resolve((string) $person->phone, $gymId);
     }
 
     public function forPhone(string $phone, int $gymId, bool $lockForUpdate = false): ?User
     {
+        return $this->resolve($phone, $gymId, $lockForUpdate)['owner'];
+    }
+
+    /** @return array{owner: ?User, formerOwnerDeleted: bool} */
+    private function resolve(string $phone, int $gymId, bool $lockForUpdate = false): array
+    {
         $phones = ContactNotePhone::variants($phone);
         if ($phones === []) {
-            return null;
+            return ['owner' => null, 'formerOwnerDeleted' => false];
         }
 
         $profile = ContactProfile::query()
-            ->with('user')
+            ->with(['user' => fn ($users) => $users->withTrashed()])
             ->where('gym_id', $gymId)
             ->where('phone_normalized', ContactNotePhone::canonical($phone))
             ->when($lockForUpdate, fn ($query) => $query->lockForUpdate())
@@ -31,12 +38,13 @@ class ContactNoteOwnerResolver
         // A related phone shares the group's owner. The newest group note also
         // corrects profiles migrated from the old first-note ownership rule.
         $latestNote = ContactNote::query()
-            ->with('user')
+            ->with(['user' => fn ($users) => $users->withTrashed()])
             ->when($profile, fn ($query) => $query->whereHas('profile', fn ($profiles) => $profiles
                 ->where('gym_id', $gymId)->where('group_uuid', $profile->group_uuid)))
             ->when(! $profile, fn ($query) => $query
+                ->whereNull('contact_profile_id')
                 ->whereIn(DB::raw(ContactNotePhone::normalizedSql('phone_number')), $phones)
-                ->whereHas('user', fn ($users) => $users->where('gym_id', $gymId)))
+                ->whereHas('user', fn ($users) => $users->withTrashed()->where('gym_id', $gymId)))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->when($lockForUpdate, fn ($query) => $query->lockForUpdate())
@@ -44,7 +52,12 @@ class ContactNoteOwnerResolver
 
         $owner = $latestNote?->user ?? $profile?->user;
 
-        return $owner?->active && (int) $owner->gym_id === $gymId
-            && $owner->hasRole('sales_manager') ? $owner : null;
+        $belongsToGym = $owner !== null && (int) $owner->gym_id === $gymId;
+
+        return [
+            'owner' => $belongsToGym && ! $owner->trashed() && $owner->active
+                && $owner->hasMembershipSellerRole() ? $owner : null,
+            'formerOwnerDeleted' => $belongsToGym && $owner->trashed(),
+        ];
     }
 }

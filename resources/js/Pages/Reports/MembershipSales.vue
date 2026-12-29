@@ -1,8 +1,9 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, reactive, ref, watch } from 'vue'
-import { Head, Link, router, usePage } from '@inertiajs/vue3'
+import { Head, Link, usePage } from '@inertiajs/vue3'
 import Index from '@/Layouts/Index.vue'
 import Pagination from '@/Components/Pagination.vue'
 import TableFilter from '@/Components/TableFilter.vue'
@@ -103,7 +104,7 @@ const exportHref = computed(() => route('reports.membership-sales.export', {
 }))
 
 const applyFilters = () => {
-    router.get(route('reports.membership-sales', { locale: currentLocale.value }), cleanQuery({
+    visitList(route('reports.membership-sales', { locale: currentLocale.value }), cleanQuery({
         period: form.period,
         start_date: form.start_date,
         end_date: form.end_date,
@@ -117,7 +118,7 @@ const applyFilters = () => {
 
 const changePeriod = period => {
     form.period = period
-    router.get(route('reports.membership-sales', { locale: currentLocale.value }), cleanQuery({
+    visitList(route('reports.membership-sales', { locale: currentLocale.value }), cleanQuery({
         period,
         report_filter: form.report_filter,
     }), {
@@ -167,6 +168,7 @@ const statusClass = status => ({
     refunded: 'bg-label-secondary',
     cancelled: 'bg-label-danger',
 }[status] ?? 'bg-label-secondary')
+const tableTotals = computed(() => props.sales.selected_size === 'all' ? props.summary : props.totals)
 </script>
 
 <template>
@@ -242,7 +244,7 @@ const statusClass = status => ({
                 <h5 class="mb-0">{{ t('staff_reports.memberships_sold') }}</h5>
                 <span class="badge bg-label-primary">{{ t('staff_reports.records_count', { count: sales.total ?? sales.data.length }) }}</span>
             </div>
-            <div class="table-responsive text-nowrap">
+            <TableScroll class="text-nowrap">
                 <table class="table table-hover">
                     <thead>
                         <tr>
@@ -270,7 +272,7 @@ const statusClass = status => ({
                         >
                             <td>
                                 <Link
-                                    v-if="sale.person_id"
+                                    v-if="sale.person_id && page.props.canViewMemberProfile !== false"
                                     :href="route('person.profile', { locale: currentLocale, id: sale.person_id })"
                                     class="text-primary fw-semibold"
                                 >
@@ -328,33 +330,30 @@ const statusClass = status => ({
                     </tbody>
                     <tfoot v-if="sales.data.length">
                         <tr class="fw-semibold">
-                            <td colspan="4">{{ t('staff_reports.this_page_summary') }}</td>
-                            <td>{{ formatAmount(totals.total_amount) }}</td>
+                            <td colspan="4">{{ sales.selected_size === 'all' ? t('pagination.filtered_total') : t('staff_reports.this_page_summary') }}</td>
+                            <td>{{ formatAmount(tableTotals.total_amount) }}</td>
                             <td>
-                                <div>{{ t('staff_reports.manual_amount', { amount: formatAmount(totals.manual_discount_amount) }) }}</div>
-                                <div class="text-muted small">{{ t('staff_reports.membership_amount', { amount: formatAmount(totals.membership_discount_amount) }) }}</div>
+                                <div>{{ t('staff_reports.manual_amount', { amount: formatAmount(tableTotals.manual_discount_amount) }) }}</div>
+                                <div class="text-muted small">{{ t('staff_reports.membership_amount', { amount: formatAmount(tableTotals.membership_discount_amount) }) }}</div>
                             </td>
-                            <td>{{ formatAmount(totals.gross_final_amount) }}</td>
-                            <td>{{ formatAmount(totals.refunded_amount) }}</td>
-                            <td>{{ formatAmount(totals.cancelled_amount) }}</td>
-                            <td>{{ formatAmount(totals.final_amount) }}</td>
+                            <td>{{ formatAmount(tableTotals.gross_final_amount) }}</td>
+                            <td>{{ formatAmount(tableTotals.refunded_amount) }}</td>
+                            <td>{{ formatAmount(tableTotals.cancelled_amount) }}</td>
+                            <td>{{ formatAmount(tableTotals.final_amount) }}</td>
                             <td>
-                                <div>{{ formatAmount(totals.gross_paid_amount) }}</div>
-                                <div class="small text-muted">{{ t('sales.net_paid') }} {{ formatAmount(totals.paid_amount) }}</div>
+                                <div>{{ formatAmount(tableTotals.gross_paid_amount) }}</div>
+                                <div class="small text-muted">{{ t('sales.net_paid') }} {{ formatAmount(tableTotals.paid_amount) }}</div>
                             </td>
-                            <td>{{ formatAmount(totals.debt) }}</td>
-                            <td>{{ formatAmount(totals.refund_due_amount) }}</td>
+                            <td>{{ formatAmount(tableTotals.debt) }}</td>
+                            <td>{{ formatAmount(tableTotals.refund_due_amount) }}</td>
                             <td colspan="2"></td>
                         </tr>
                     </tfoot>
                 </table>
-            </div>
+            </TableScroll>
         </div>
 
-        <Pagination
-            v-if="sales.links?.length"
-            :links="sales.links"
-        />
+        <Pagination :paginator="sales" list="sales" />
     </Index>
 </template>
 

@@ -11,7 +11,7 @@ const t = (key, replacements = {}) => translate(page.props.translations, `app.sa
 const statusLabel = status => ['ready', 'pending', 'failed'].includes(status) ? t(`status.${status}`) : status
 const locale = computed(() => page.props.lang ?? page.props.locale ?? 'hy')
 const { hasAnyRole } = useAuth()
-const canManage = computed(() => hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager']))
+const canManage = computed(() => page.props.membershipCapabilities?.update ?? hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager']))
 const hasPending = computed(() => props.contracts.some(contract => contract.status === 'pending'))
 const refreshing = ref(false)
 const submitting = ref(false)

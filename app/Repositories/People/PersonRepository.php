@@ -3,6 +3,7 @@
 namespace App\Repositories\People;
 
 use App\Interfaces\People\PersonInterface;
+use App\Models\GymPerson;
 use App\Models\Person;
 use App\Repositories\BaseRepository;
 use Carbon\Carbon;
@@ -44,8 +45,12 @@ class PersonRepository extends BaseRepository implements PersonInterface
                 ->orWhere('visits_left', '<=', 2));
 
         $query = $this->query()
+            ->when(config('permission.teams'), fn ($q) => $q->select([
+                'people.id', 'people.name', 'people.surname', 'people.email', 'people.phone',
+                'people.birth_date', 'people.type', 'people.is_blocked', 'people.created_at',
+            ]))
             ->with([
-                'gyms',
+                'gyms' => fn ($query) => $query->when(! $user->hasRole('owner'), fn ($q) => $q->where('gyms.id', $user->gym_id)),
                 'memberships' => $currentMembership,
                 'memberships.membershipPlan.translations',
             ]);
@@ -57,10 +62,10 @@ class PersonRepository extends BaseRepository implements PersonInterface
         }
 
         if ($section === 'newcomers') {
-            $query->where('type', 'newcomer')
-                ->withExists('membershipSales');
+            $query->whereHas('gyms', fn ($gyms) => $gyms->where('gym_person.type', 'newcomer')->when(! $user->hasRole('owner'), fn ($q) => $q->where('gyms.id', $user->gym_id)))
+                ->withExists(['membershipSales' => fn ($sales) => $sales->when(! $user->hasRole('owner'), fn ($q) => $q->where('gym_id', $user->gym_id))]);
         } else {
-            $query->whereIn('type', ['visitor', 'guest'])
+            $query->whereHas('gyms', fn ($gyms) => $gyms->whereIn('gym_person.type', ['visitor', 'guest'])->when(! $user->hasRole('owner'), fn ($q) => $q->where('gyms.id', $user->gym_id)))
                 ->withExists([
                     'memberships as has_current_membership' => $currentMembership,
                     'memberships as has_expiring_membership' => $expiringMembership,
@@ -74,15 +79,28 @@ class PersonRepository extends BaseRepository implements PersonInterface
         }
 
         if ($membershipFilter === 'with') {
-            $query->has('activeMemberships');
+            $query->whereHas('activeMemberships', fn ($memberships) => $memberships->when(! $user->hasRole('owner'), fn ($q) => $q->where('gym_id', $user->gym_id)));
         }
 
         if ($membershipFilter === 'without') {
-            $query->doesntHave('activeMemberships');
+            $query->whereDoesntHave('activeMemberships', fn ($memberships) => $memberships->when(! $user->hasRole('owner'), fn ($q) => $q->where('gym_id', $user->gym_id)));
+        }
+
+        $filters = $this->normalizeFilters($filters);
+        foreach (['created_at_from' => '>=', 'created_at_to' => '<='] as $field => $operator) {
+            if (! empty($filters[$field])) {
+                $date = $filters[$field];
+                $query->whereHas('gyms', fn ($gyms) => $gyms->whereDate('gym_person.created_at', $operator, $date)
+                    ->when(! $user->hasRole('owner'), fn ($q) => $q->where('gyms.id', $user->gym_id)));
+                unset($filters[$field]);
+            }
+        }
+        if (! $user->hasRole('owner')) {
+            $query->orderByDesc(GymPerson::select('created_at')->whereColumn('person_id', 'people.id')->where('gym_id', $user->gym_id)->limit(1));
         }
 
         $page = $query
-            ->filter($this->normalizeFilters($filters))
+            ->filter($filters)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate($perPage)
@@ -142,7 +160,7 @@ class PersonRepository extends BaseRepository implements PersonInterface
     public function getByType($type)
     {
         return $this->query()
-            ->where('type', $type)
+            ->whereHas('gyms', fn ($gyms) => $gyms->where('gym_person.type', $type)->when(auth()->user() && ! auth()->user()->hasRole('owner'), fn ($query) => $query->where('gyms.id', auth()->user()->gym_id)))
             ->get();
     }
 

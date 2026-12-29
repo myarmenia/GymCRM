@@ -2,6 +2,7 @@
 
 namespace App\Services\Finance;
 
+use App\Support\ListPagination;
 use App\Models\FinancialCategory;
 use App\Models\FinancialTransaction;
 use App\Models\Gym;
@@ -9,19 +10,25 @@ use App\Models\HdmOperation;
 use App\Models\MembershipPlanPayment;
 use App\Models\MembershipSale;
 use App\Models\PaymentMethod;
+use App\Models\Person;
 use App\Models\Purchase;
 use App\Models\PurchaseRefund;
 use App\Models\SalaryPayout;
 use App\Models\SalaryPayoutRefund;
 use App\Models\User;
+use App\Services\Access\FinanceAccessService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class FinancialLedgerService
 {
+    private const MEMBERSHIP_CATEGORIES = ['membership_payment', 'membership_refund'];
+
     private const MANAGER_ROLES = ['owner', 'admin', 'super_admin', 'accountant', 'manager'];
 
     public function recordMembershipPayment(MembershipPlanPayment $payment, ?int $createdBy = null): FinancialTransaction
@@ -242,9 +249,10 @@ class FinancialLedgerService
 
     public function createManual(User $actor, array $data): FinancialTransaction
     {
-        $this->authorizeManager($actor);
-        $gymId = $actor->hasRole('owner') ? (int) $data['gym_id'] : (int) $actor->gym_id;
-        $this->ensureGymAccess($actor, $gymId);
+        $actor = app(FinanceAccessService::class)->authorize($actor, 'create');
+        if (! config('permission.teams')) $this->authorizeManager($actor);
+        $gymId = app(FinanceAccessService::class)->isOwner($actor) ? (int) $data['gym_id'] : (int) $actor->gym_id;
+        $this->ensureGymAccess($actor, $gymId, 'create');
 
         $paymentMethod = PaymentMethod::query()
             ->with('cardTypes')
@@ -275,7 +283,7 @@ class FinancialLedgerService
             'source_type' => 'manual',
             'occurred_at' => ! empty($data['occurred_at']) ? Carbon::parse($data['occurred_at']) : now(),
             'created_by' => $actor->id,
-            'description' => $data['description'],
+            'description' => $data['description'] ?? null,
             'reference' => $data['reference'] ?? null,
             'idempotency_key' => 'manual:'.Str::uuid(),
         ]));
@@ -283,9 +291,10 @@ class FinancialLedgerService
 
     public function createCategory(User $actor, array $data): FinancialCategory
     {
-        $this->authorizeManager($actor);
-        $gymId = $actor->hasRole('owner') ? (int) $data['gym_id'] : (int) $actor->gym_id;
-        $this->ensureGymAccess($actor, $gymId);
+        $actor = app(FinanceAccessService::class)->authorize($actor, 'categories');
+        if (! config('permission.teams')) $this->authorizeManager($actor);
+        $gymId = app(FinanceAccessService::class)->isOwner($actor) ? (int) $data['gym_id'] : (int) $actor->gym_id;
+        $this->ensureGymAccess($actor, $gymId, 'categories');
 
         return FinancialCategory::query()->create([
             'gym_id' => $gymId,
@@ -299,11 +308,12 @@ class FinancialLedgerService
 
     public function reverse(User $actor, FinancialTransaction $transaction, string $reason): FinancialTransaction
     {
-        $this->authorizeManager($actor);
-        $this->ensureGymAccess($actor, (int) $transaction->gym_id);
+        $actor = app(FinanceAccessService::class)->authorize($actor, 'reverse');
+        if (! config('permission.teams')) $this->authorizeManager($actor);
 
         return DB::transaction(function () use ($actor, $transaction, $reason) {
             $locked = FinancialTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
+            $this->ensureGymAccess($actor, (int) $locked->gym_id, 'reverse');
 
             if ($locked->reversal_of_id || $locked->reversal()->exists() || $locked->source_type !== 'manual') {
                 throw ValidationException::withMessages([
@@ -338,13 +348,8 @@ class FinancialLedgerService
 
     public function pageData(User $actor, array $filters): array
     {
-        $filters = collect($filters)->only([
-            'gym_id', 'direction', 'payment_method_id', 'category_id', 'creator_id', 'start_date', 'end_date', 'search',
-        ])->filter(fn ($value) => $value !== null && $value !== '')->all();
-
-        if (! $actor->hasRole('owner')) {
-            $filters['gym_id'] = $actor->gym_id;
-        }
+        $filters = $this->filtersFor($actor, $filters);
+        $owner = app(FinanceAccessService::class)->isOwner($actor);
 
         $base = FinancialTransaction::query()
             ->with(['gym:id,name', 'category:id,code,name,direction', 'paymentMethod.translations', 'cardType:id,name', 'creator:id,name,surname'])
@@ -367,12 +372,15 @@ class FinancialLedgerService
         $transactions = $filtered
             ->latest('occurred_at')
             ->latest('id')
-            ->paginate(25)
+            ->paginate(ListPagination::size())
             ->withQueryString();
+
+        app(MembershipSaleLedgerDetails::class)->attach($transactions->getCollection());
 
         return [
             'transactions' => $transactions,
             'filters' => $filters,
+            'selectedCustomer' => $this->selectedCustomer($filters),
             'summary' => [
                 'balance' => round((float) $balanceRow->total_balance, 2),
                 'cash_balance' => round((float) $balanceRow->cash_balance, 2),
@@ -406,20 +414,14 @@ class FinancialLedgerService
                 ->orderBy('name')
                 ->orderBy('surname')
                 ->get(['id', 'name', 'surname']),
-            'gyms' => $actor->hasRole('owner') ? Gym::query()->orderBy('name')->get(['id', 'name']) : [],
-            'canManage' => $actor->hasAnyRole(self::MANAGER_ROLES),
+            'gyms' => $owner ? Gym::query()->orderBy('name')->get(['id', 'name']) : [],
+            'canManage' => config('permission.teams') ? false : $actor->hasAnyRole(self::MANAGER_ROLES),
         ];
     }
 
     public function reportData(User $actor, array $filters): array
     {
-        $filters = collect($filters)->only([
-            'gym_id', 'direction', 'payment_method_id', 'category_id', 'creator_id', 'start_date', 'end_date', 'search',
-        ])->filter(fn ($value) => $value !== null && $value !== '')->all();
-
-        if (! $actor->hasRole('owner')) {
-            $filters['gym_id'] = $actor->gym_id;
-        }
+        $filters = $this->filtersFor($actor, $filters);
 
         $transactions = $this->applyFilters(
             FinancialTransaction::query()
@@ -467,7 +469,7 @@ class FinancialLedgerService
                 ['key' => 'expense', 'title' => __('backend_messages.exit')],
                 ['key' => 'creator', 'title' => __('backend_messages.recorded_by')],
             ],
-            'filters' => $this->reportFilterLabels($filters),
+            'filters' => $this->reportFilterLabels($filters, $this->selectedCustomer($filters)),
             'summary' => [
                 'title' => __('backend_messages.summary'),
                 'rows' => [
@@ -575,12 +577,129 @@ class FinancialLedgerService
             );
     }
 
+    public function searchMembershipCustomers(User $actor, array $filters, string $search): Collection
+    {
+        $filters = $this->filtersFor($actor, $filters);
+
+        if (! $this->supportsCustomerFilter($filters)) {
+            return collect();
+        }
+
+        $people = $this->searchCustomerNames($this->membershipCustomers($filters), $search);
+
+        return $people->orderBy('name')->orderBy('surname')->orderBy('id')
+            ->limit(20)->get(['id', 'name', 'surname'])
+            ->map(fn (Person $person): array => $this->customerOption($person));
+    }
+
+    private function filtersFor(User $actor, array $filters): array
+    {
+        $actor = app(FinanceAccessService::class)->authorize($actor, 'view');
+        $filters = collect($filters)->only([
+            'gym_id', 'direction', 'payment_method_id', 'category_id', 'creator_id', 'start_date', 'end_date', 'search',
+            'person_id', 'customer_search',
+        ])->filter(fn ($value) => $value !== null && $value !== '')->all();
+
+        if (! $actor->hasRole('owner')) {
+            $filters['gym_id'] = $actor->gym_id;
+        }
+
+        if (isset($filters['person_id']) && ! filter_var($filters['person_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) {
+            unset($filters['person_id']);
+        }
+
+        $search = $filters['customer_search'] ?? null;
+        unset($filters['customer_search']);
+        if (is_string($search) && trim($search) !== '') {
+            $filters['customer_search'] = mb_substr(trim($search), 0, 100);
+        }
+
+        if ((isset($filters['person_id']) || isset($filters['customer_search'])) && ! $this->supportsCustomerFilter($filters)) {
+            unset($filters['person_id'], $filters['customer_search']);
+        }
+
+        return $filters;
+    }
+
+    private function supportsCustomerFilter(array $filters): bool
+    {
+        $categoryId = $filters['category_id'] ?? null;
+
+        return filter_var($categoryId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            && FinancialCategory::query()->whereKey($categoryId)
+                ->whereIn('code', self::MEMBERSHIP_CATEGORIES)->exists();
+    }
+
+    private function membershipMovements(): QueryBuilder
+    {
+        return DB::table('financial_transactions')
+            ->join('membership_plan_payments', 'membership_plan_payments.id', '=', 'financial_transactions.source_id')
+            ->join('membership_sales', function ($join) {
+                $join->on('membership_sales.id', '=', 'membership_plan_payments.membership_sale_id')
+                    ->on('membership_sales.gym_id', '=', 'financial_transactions.gym_id');
+            })
+            ->whereIn('financial_transactions.source_type', ['membership_plan_payment', 'membership_payment_correction']);
+    }
+
+    private function searchCustomerNames(Builder $people, string $search): Builder
+    {
+        foreach (preg_split('/\s+/u', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            $pattern = '%'.strtr($word, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $people->where(fn (Builder $query) => $query
+                ->whereRaw("people.name LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("people.surname LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("people.phone LIKE ? ESCAPE '!'", [$pattern]));
+        }
+
+        return $people;
+    }
+
+    private function membershipCustomers(array $filters): Builder
+    {
+        $sales = $this->membershipMovements()
+            ->where('financial_transactions.financial_category_id', $filters['category_id'])
+            ->when(array_key_exists('gym_id', $filters), fn (QueryBuilder $query) => $query
+                ->where('financial_transactions.gym_id', $filters['gym_id']))
+            ->select('membership_sales.person_id');
+
+        return Person::withTrashed()->whereIn('people.id', $sales);
+    }
+
+    private function selectedCustomer(array $filters): ?array
+    {
+        if (! isset($filters['person_id'])) {
+            return null;
+        }
+
+        $person = $this->membershipCustomers($filters)->find($filters['person_id'], ['id', 'name', 'surname']);
+
+        return $person ? $this->customerOption($person) : null;
+    }
+
+    private function customerOption(Person $person): array
+    {
+        return ['id' => $person->id, 'name' => trim($person->name.' '.$person->surname)];
+    }
+
     protected function applyFilters(Builder $query, array $filters): Builder
     {
         return $query
             ->when($filters['direction'] ?? null, fn (Builder $q, $value) => $q->where('direction', $value))
             ->when($filters['payment_method_id'] ?? null, fn (Builder $q, $value) => $q->where('payment_method_id', $value))
             ->when($filters['category_id'] ?? null, fn (Builder $q, $value) => $q->where('financial_category_id', $value))
+            ->when(isset($filters['person_id']) || isset($filters['customer_search']), fn (Builder $q) => $q->whereIn(
+                'financial_transactions.id',
+                $this->membershipMovements()
+                    ->when(array_key_exists('gym_id', $filters), fn (QueryBuilder $movements) => $movements
+                        ->where('financial_transactions.gym_id', $filters['gym_id']))
+                    ->when(isset($filters['person_id']), fn (QueryBuilder $movements) => $movements
+                        ->where('membership_sales.person_id', $filters['person_id']))
+                    ->when(isset($filters['customer_search']), fn (QueryBuilder $movements) => $movements->whereIn(
+                        'membership_sales.person_id',
+                        $this->searchCustomerNames(Person::withTrashed(), $filters['customer_search'])->select('people.id'),
+                    ))
+                    ->select('financial_transactions.id'),
+            ))
             ->when($filters['creator_id'] ?? null, fn (Builder $q, $value) => $q->where('created_by', $value))
             ->when($filters['start_date'] ?? null, fn (Builder $q, $value) => $q->whereDate('occurred_at', '>=', $value))
             ->when($filters['end_date'] ?? null, fn (Builder $q, $value) => $q->whereDate('occurred_at', '<=', $value))
@@ -592,7 +711,7 @@ class FinancialLedgerService
             });
     }
 
-    protected function reportFilterLabels(array $filters): array
+    protected function reportFilterLabels(array $filters, ?array $customer): array
     {
         $labels = [];
 
@@ -608,10 +727,18 @@ class FinancialLedgerService
                 ->find($paymentMethodId)?->name;
         }
         if ($categoryId = $filters['category_id'] ?? null) {
-            $labels[__('backend_messages.category')] = FinancialCategory::query()->find($categoryId)?->name;
+            $labels[__('backend_messages.category')] = FinancialCategory::query()
+                ->when($filters['gym_id'] ?? null, fn ($q, $gymId) => $q->where(fn ($nested) => $nested->whereNull('gym_id')->orWhere('gym_id', $gymId)))
+                ->find($categoryId)?->name;
+        }
+        if (isset($filters['customer_search']) || $customer !== null) {
+            $labels[__('backend_messages.customer')] = $filters['customer_search'] ?? $customer['name'];
         }
         if ($creatorId = $filters['creator_id'] ?? null) {
-            $creator = User::query()->find($creatorId);
+            $creator = User::query()
+                ->whereIn('id', FinancialTransaction::query()->select('created_by')
+                    ->when($filters['gym_id'] ?? null, fn ($q, $gymId) => $q->where('gym_id', $gymId)))
+                ->find($creatorId);
             $labels[__('backend_messages.recorded_by')] = $creator
                 ? trim("{$creator->name} {$creator->surname}")
                 : null;
@@ -649,8 +776,12 @@ class FinancialLedgerService
         abort_unless($actor->hasAnyRole(self::MANAGER_ROLES), 403);
     }
 
-    protected function ensureGymAccess(User $actor, int $gymId): void
+    protected function ensureGymAccess(User $actor, int $gymId, string $action): void
     {
+        if (config('permission.teams')) {
+            app(FinanceAccessService::class)->authorize($actor, $action, $gymId);
+            return;
+        }
         if (! $actor->hasRole('owner') && (int) $actor->gym_id !== $gymId) {
             abort(403);
         }

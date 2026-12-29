@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { computed } from 'vue'
 import { useConfirm } from '@/composables/useConfirm'
@@ -15,12 +16,13 @@ const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? 'hy
 const { confirm } = useConfirm()
 
 const props = defineProps({
+    freezePeriods: { type: Array, required: true },
     membershipSale: Object,
     personMembership: Object,
     membershipStartMode: { type: String, default: 'sale_date' },
     freezes: {
-        type: Array,
-        default: () => [],
+        type: Object,
+        required: true,
     },
     allowedFreezeCount: {
         type: [Number, String],
@@ -92,7 +94,7 @@ const freezePeriodOverlaps = (startValue, endValue) => {
     const selectedStartDate = String(startValue).slice(0, 10)
     const selectedEndDate = String(endValue).slice(0, 10)
 
-    return props.freezes.some(freeze => {
+    return props.freezePeriods.some(freeze => {
         const startDate = freeze.start_date ? String(freeze.start_date).slice(0, 10) : null
         const endDate = freeze.end_date ? String(freeze.end_date).slice(0, 10) : null
         const cancelEffectiveDate = freeze.cancel_effective_date
@@ -233,29 +235,25 @@ const cancelFreeze = async freeze => {
                         <h5 class="mb-0">{{ t('sales.previous_freezes') }}</h5>
                     </div>
                     <div class="card-body">
-                        <div
-                            v-if="freezes.length"
-                            class="table-responsive text-nowrap"
+                        <TableScroll
+                            v-if="freezes.data.length"
+                            class="text-nowrap"
                         >
                             <table class="table table-bordered">
                                 <thead>
                                     <tr>
+                                        <th>{{ t('sales.actions') }}</th>
                                         <th>{{ t('membership.start') }}</th>
                                         <th>{{ t('membership.end') }}</th>
                                         <th v-if="hasDayBudget">{{ t('sales.used_freeze_days') }}</th>
                                         <th>{{ t('people.notes') }}</th>
-                                        <th>{{ t('sales.actions') }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <tr
-                                        v-for="freeze in freezes"
+                                        v-for="freeze in freezes.data"
                                         :key="freeze.id"
                                     >
-                                        <td>{{ formatDate(freeze.start_date) }}</td>
-                                        <td>{{ formatDate(freeze.end_date) }}</td>
-                                        <td v-if="hasDayBudget">{{ freeze.counted_days ?? '-' }}</td>
-                                        <td>{{ freeze.notes ?? '-' }}</td>
                                         <td>
                                             <span
                                                 v-if="freeze.cancelled_at"
@@ -277,16 +275,21 @@ const cancelFreeze = async freeze => {
                                                 {{ t('sales.cancel_freeze') }}
                                             </button>
                                         </td>
+                                        <td>{{ formatDate(freeze.start_date) }}</td>
+                                        <td>{{ formatDate(freeze.end_date) }}</td>
+                                        <td v-if="hasDayBudget">{{ freeze.counted_days ?? '-' }}</td>
+                                        <td>{{ freeze.notes ?? '-' }}</td>
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
                         <div
                             v-else
                             class="text-muted"
                         >
                             {{ t('sales.no_freezes_yet') }}
                         </div>
+                        <Pagination :paginator="freezes" list="freezes" />
                     </div>
                 </div>
             </div>

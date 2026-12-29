@@ -26,7 +26,7 @@ class ContactNoteTest extends TestCase
         $outside = app(ContactNoteOwnershipService::class)->create($outsideSeller, '098765432', 'Other contact');
         $outside->profile->update(['group_uuid' => $owned->profile->group_uuid]);
 
-        foreach (['manager', 'admin', 'super_admin', 'owner', 'founder', 'trainer'] as $role) {
+        foreach (['admin', 'super_admin', 'owner', 'founder', 'trainer'] as $role) {
             $viewer = $this->userWithRole($role, $gym->id);
             $this->actingAs($viewer)->get(route('contact-notes.index', ['locale' => 'en']))
                 ->assertInertia(fn (Assert $page) => $page
@@ -35,7 +35,7 @@ class ContactNoteTest extends TestCase
                     ->has('contacts.data.0.members', 1)
                     ->where('canCreate', false)
                     ->where('canAddNote', true)
-                    ->where('canShowPersonActions', in_array($role, ['manager', 'admin', 'super_admin'], true))
+                    ->where('canShowPersonActions', in_array($role, ['admin', 'super_admin'], true))
                     ->etc());
 
             $this->post(route('contact-notes.add-profile-note', [

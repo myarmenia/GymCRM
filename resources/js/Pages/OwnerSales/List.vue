@@ -1,4 +1,5 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { computed, reactive } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import Index from '@/Layouts/Index.vue';
@@ -37,7 +38,7 @@ const summaryCards = computed(() => [
     { label: trans('page.archived_count'), value: props.summary?.archived_count ?? 0, icon: 'tabler-archive', class: 'bg-label-secondary text-secondary' },
 ]);
 
-const applyFilters = () => router.get(route('owner-sales.index', { locale: locale.value }), filter, {
+const applyFilters = () => visitList(route('owner-sales.index', { locale: locale.value }), filter, {
     preserveState: true,
     preserveScroll: true,
     replace: true,
@@ -124,26 +125,19 @@ const badgeClass = (status) => ({
                     <div class="col-sm-6 col-md-3"><label class="form-label small">{{ trans('page.date_to') }}</label><input v-model="filter.date_to" type="date" class="form-control form-control-sm" @change="applyFilters"></div>
                     <div class="col-auto"><button type="button" class="btn btn-sm btn-outline-secondary" :disabled="!filter.date_from && !filter.date_to" @click="resetDates">{{ trans('page.reset_dates') }}</button></div>
                 </div>
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table table-bordered align-middle">
                         <thead><tr>
                             <th style="width: 70px">№</th>
-                            <th>{{ trans('page.gym') }}</th><th>{{ trans('page.amount') }}</th>
-                            <th>{{ trans('page.payment_type') }}</th><th>{{ trans('page.payment_status') }}</th>
-                            <th>{{ trans('page.access_status') }}</th>
-                            <th>{{ trans('page.period') }}</th><th>{{ trans('page.period_status') }}</th>
-                            <th>{{ trans('page.actions') }}</th>
+                            <th>{{ trans('page.actions') }}</th><th>{{ trans('page.gym') }}</th>
+                            <th>{{ trans('page.amount') }}</th><th>{{ trans('page.payment_type') }}</th>
+                            <th>{{ trans('page.payment_status') }}</th>
+                            <th>{{ trans('page.access_status') }}</th><th>{{ trans('page.period') }}</th>
+                            <th>{{ trans('page.period_status') }}</th>
                         </tr></thead>
                         <tbody>
                             <tr v-for="(sale, index) in sales.data" :key="sale.id">
-                                <td>{{ ((sales.current_page ?? 1) - 1) * (sales.per_page ?? 10) + index + 1 }}</td>
-                                <td class="fw-semibold">{{ sale.gym?.name ?? '—' }}</td>
-                                <td>{{ formatAmount(sale.amount) }}</td>
-                                <td>{{ ['cash', 'transfer'].includes(sale.payment_type) ? trans(`page.${sale.payment_type}`) : '—' }}</td>
-                                <td><span class="badge" :class="sale.payment_status === 'paid' ? 'bg-label-success' : 'bg-label-danger'">{{ trans(`page.${sale.payment_status}`) }}</span></td>
-                                <td><span class="badge" :class="sale.status === 'active' ? 'bg-label-success' : 'bg-label-secondary'">{{ trans(sale.status === 'active' ? 'page.status_active' : sale.status === 'inactive' ? 'page.status_inactive' : sale.status === 'archived' ? 'page.archived' : 'page.cancelled') }}</span></td>
-                                <td>{{ formatDate(sale.starts_at) }} – {{ formatDate(sale.ends_at) }}</td>
-                                <td><span class="badge" :class="badgeClass(sale.period_status)">{{ trans(`page.${sale.period_status}`) }}</span></td>
+                                <td>{{ (sales.selected_size === 'all' ? 0 : (sales.current_page ?? 1) - 1) * (sales.per_page ?? 10) + index + 1 }}</td>
                                 <td>
                                     <div class="dropdown">
                                         <button type="button" class="btn p-0 dropdown-toggle hide-arrow" data-bs-toggle="dropdown">
@@ -166,12 +160,19 @@ const badgeClass = (status) => ({
                                         </div>
                                     </div>
                                 </td>
+                                <td class="fw-semibold">{{ sale.gym?.name ?? '—' }}</td>
+                                <td>{{ formatAmount(sale.amount) }}</td>
+                                <td>{{ ['cash', 'transfer'].includes(sale.payment_type) ? trans(`page.${sale.payment_type}`) : '—' }}</td>
+                                <td><span class="badge" :class="sale.payment_status === 'paid' ? 'bg-label-success' : 'bg-label-danger'">{{ trans(`page.${sale.payment_status}`) }}</span></td>
+                                <td><span class="badge" :class="sale.status === 'active' ? 'bg-label-success' : 'bg-label-secondary'">{{ trans(sale.status === 'active' ? 'page.status_active' : sale.status === 'inactive' ? 'page.status_inactive' : sale.status === 'archived' ? 'page.archived' : 'page.cancelled') }}</span></td>
+                                <td>{{ formatDate(sale.starts_at) }} – {{ formatDate(sale.ends_at) }}</td>
+                                <td><span class="badge" :class="badgeClass(sale.period_status)">{{ trans(`page.${sale.period_status}`) }}</span></td>
                             </tr>
                             <tr v-if="!sales.data?.length"><td colspan="9" class="text-center text-muted py-5">{{ trans('page.no_records') }}</td></tr>
                         </tbody>
                     </table>
-                </div>
-                <Pagination v-if="sales.links?.length > 3" :links="sales.links" />
+                </TableScroll>
+                <Pagination :paginator="sales" list="sales" />
             </div>
         </div>
     </Index>

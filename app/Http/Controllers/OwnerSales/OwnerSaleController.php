@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\OwnerSales;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\OwnerSales\StoreOwnerSaleRequest;
 use App\Http\Requests\OwnerSales\UpdateOwnerSaleRequest;
@@ -26,12 +27,12 @@ class OwnerSaleController extends Controller
             'date_to' => ['nullable', 'date'],
         ]);
 
-        return Inertia::render('OwnerSales/List', [
-            'sales' => $this->ownerSales->paginate($filters),
+        return ListPagination::render('OwnerSales/List', [
+            'sales' => $this->ownerSales->paginate($filters, ListPagination::size()),
             'summary' => $this->ownerSales->summary($filters),
             'gyms' => $this->gyms(),
             'filters' => $filters,
-        ]);
+        ], 'sales');
     }
 
     public function create(Request $request): Response

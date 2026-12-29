@@ -5,6 +5,7 @@ namespace App\Services\Users;
 use App\Models\AttendanceSheet;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class StaffAttendanceService
@@ -23,6 +24,16 @@ class StaffAttendanceService
     }
 
     public function store(User $user, string $action, string $manualDateTime): AttendanceSheet
+    {
+        if (config('permission.teams')) {
+            return DB::transaction(fn () => app(ScopedStaffRoleService::class)->mutate(auth()->user(), $user,
+                'staff.attendance.record', fn (User $current) => $this->record($current, $action, $manualDateTime)));
+        }
+
+        return $this->record($user, $action, $manualDateTime);
+    }
+
+    private function record(User $user, string $action, string $manualDateTime): AttendanceSheet
     {
         $date = Carbon::createFromFormat('Y-m-d\TH:i', $manualDateTime, self::LOCAL_TIMEZONE);
         $lastAttendance = $this->lastAttendance($user);

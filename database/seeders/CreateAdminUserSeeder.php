@@ -3,8 +3,10 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Services\Access\RoleIdentityResolver;
 use App\Support\StableUuid;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -15,6 +17,7 @@ class CreateAdminUserSeeder extends Seeder
      */
     public function run(): void
     {
+        app(RoleIdentityResolver::class)->assertLegacy(DB::connection());
         $ownerEmail = (string) env('OWNER_EMAIL');
 
         $user = User::updateOrCreate(['email' => $ownerEmail], [

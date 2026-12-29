@@ -1,10 +1,11 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
-import { Link, router, usePage } from "@inertiajs/vue3";
+import { Link, usePage } from "@inertiajs/vue3";
 import { useTrans } from "/resources/js/trans";
 import ToggleStatus from "@/Components/ToggleStatus.vue";
 import DeleteButton from "@/Components/DeleteButton.vue";
@@ -17,6 +18,7 @@ const t = (key, replacements = {}) => translate(translationPage.props.translatio
 
 const props = defineProps({
     users: Object,
+    staffCapabilities: Object,
     roles: {
         type: Array,
         default: () => [],
@@ -39,6 +41,11 @@ const canManageUsers = computed(() =>
 const canViewUsers = computed(() =>
     hasAnyRole(["owner", "admin", "super_admin", "sales_manager", "manager", "founder"]),
 );
+const canCreateStaff = computed(() => props.staffCapabilities?.create ?? canManageUsers.value);
+const canAct = (user, action) => user.staffActions
+    ? Boolean(user.staffActions[action])
+    : (action === 'view' ? canViewUsers.value : canManageUsers.value);
+const hasActions = (user) => ['view', 'update', 'status', 'delete'].some(action => canAct(user, action));
 const filters = ref({
     date_field: "created_at",
     ...Object.fromEntries(new URLSearchParams(window.location.search)),
@@ -65,7 +72,7 @@ watch(
 );
 
 const applyFilters = (payload) => {
-    router.get(
+    visitList(
         route("user.list", { locale: currentLocale.value }),
         payload,
         {
@@ -81,7 +88,7 @@ const resetFilters = () => {
         date_field: "created_at",
     };
 
-    router.get(
+    visitList(
         route("user.list", { locale: currentLocale.value }),
         {},
         {
@@ -121,7 +128,7 @@ const resetFilters = () => {
             >
                 <h5 class="mb-0">{{ t('operations.user_list') }}</h5>
                 <Link
-                    v-if="canManageUsers"
+                    v-if="canCreateStaff"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     aria-controls="DataTables_Table_0"
@@ -139,11 +146,12 @@ const resetFilters = () => {
                 </Link>
             </div>
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('action.action') }}</th>
                                 <th>{{ t('auth.name') }}</th>
                                 <th>{{ t('filter.surname') }}</th>
                                 <th>{{ t('filter.phone') }}</th>
@@ -151,49 +159,13 @@ const resetFilters = () => {
                                 <th>{{ t('staff_reports.roles') }}</th>
                                 <th v-if="canViewGymColumn">{{ t('filter.gym') }}</th>
                                 <th>{{ t('status.status') }}</th>
-                                <th>{{ t('action.action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="user in usersList" :key="user.id">
                                 <td>{{ user.id }}</td>
-                                <td>{{ user.name }}</td>
-                                <td>{{ user.surname }}</td>
-                                <td>{{ user.phone }}</td>
-                                <td>{{ user.email }}</td>
                                 <td>
-                                    <span
-                                        v-for="role in user.roles"
-                                        :key="role.id"
-                                        class="badge bg-label-primary"
-                                    >
-                                        {{useTrans(`page.roles.${role.name}`) }}
-                                    </span>
-                                </td>
-                                <td v-if="canViewGymColumn">
-                                    {{ user.gym?.name ?? '—' }}
-                                </td>
-
-                                <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="
-                                            user.active
-                                                ? 'bg-label-success'
-                                                : 'bg-label-danger'
-                                        "
-                                    >
-                                        {{
-                                            user.active
-                                                ? useTrans("app.status.active")
-                                                : useTrans(
-                                                      "app.status.inactive",
-                                                  )
-                                        }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div class="dropdown">
+                                    <div v-if="hasActions(user)" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"
@@ -205,7 +177,7 @@ const resetFilters = () => {
                                         </button>
                                         <div class="dropdown-menu">
                                             <a
-                                                v-if="canManageUsers"
+                                                v-if="canAct(user, 'status')"
                                                 class="dropdown-item waves-effect"
                                                 href="javascript:void(0);"
                                             >
@@ -225,7 +197,7 @@ const resetFilters = () => {
                                                 />
                                             </a>
                                             <Link
-                                                v-if="canManageUsers"
+                                                v-if="canAct(user, 'update')"
                                                 class="dropdown-item waves-effect"
                                                 :href="
                                                     route('user.edit', {
@@ -240,7 +212,7 @@ const resetFilters = () => {
                                                 {{ t('action.edit') }}
                                             </Link>
                                             <Link
-                                                v-if="canViewUsers"
+                                                v-if="canAct(user, 'view')"
                                                 class="dropdown-item waves-effect"
                                                 :href="route('user.show', { locale: currentLocale, id: user.id })"
                                             >
@@ -251,7 +223,7 @@ const resetFilters = () => {
                                             </Link>
                                            
                                             <a
-                                                v-if="canManageUsers"
+                                                v-if="canAct(user, 'delete')"
                                                 class="dropdown-item waves-effect"
                                                 href="javascript:void(0);"
                                             >
@@ -272,14 +244,49 @@ const resetFilters = () => {
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ user.name }}</td>
+                                <td>{{ user.surname }}</td>
+                                <td>{{ user.phone }}</td>
+                                <td>{{ user.email }}</td>
+                                <td>
+                                    <span
+                                        v-for="role in user.roles"
+                                        :key="role.name"
+                                        class="badge bg-label-primary"
+                                    >
+                                        {{useTrans(`page.roles.${role.name}`) }}
+                                    </span>
+                                </td>
+
+                                <td v-if="canViewGymColumn">
+                                    {{ user.gym?.name ?? '—' }}
+                                </td>
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="
+                                            user.active
+                                                ? 'bg-label-success'
+                                                : 'bg-label-danger'
+                                        "
+                                    >
+                                        {{
+                                            user.active
+                                                ? useTrans("app.status.active")
+                                                : useTrans(
+                                                      "app.status.inactive",
+                                                  )
+                                        }}
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="users" />
             </div>
         </div>
     </Index>

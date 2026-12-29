@@ -1,14 +1,18 @@
 <script setup>
+import { useMembershipAccess } from '@/composables/useMembershipAccess'
+import Pagination from '@/Components/Pagination.vue';
 import { computed, nextTick, ref } from 'vue'
 import Index from '@/Layouts/Index.vue'
 import PaymentReminderModal from '@/Components/PaymentReminderModal.vue'
 import PersonContactNotes from './PersonContactNotes.vue'
 import { translate } from '/resources/js/trans'
-import { Head, Link, useForm, usePage } from '@inertiajs/vue3'
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { formatDateTimeInYerevan, todayInYerevan } from '@/utils/yerevanDate'
 
 const page = usePage()
+const membershipCan = useMembershipAccess()
 const t = (key, replacements = {}) => translate(page.props.translations, `app.people.${key}`, replacements)
+const canViewServices = computed(() => page.props.visitorServiceCapabilities?.view ?? true)
 const serviceT = key => translate(page.props.translations, `app.visitor_services.${key}`)
 const serviceUsageLabel = sale => {
     if (sale.pricing_type === 'minute' || (sale.pricing_type == null && sale.duration_minutes != null && sale.visits_limit == null)) {
@@ -24,8 +28,13 @@ const isFounder = computed(() =>
 
 const props = defineProps({
     person: Object,
-    visitorServiceSales: { type: Array, default: () => [] },
-    contactNotes: { type: Array, default: () => [] },
+    profileGyms: { type: Array, default: () => [] },
+    selectedGymId: Number,
+    blockInfo: { type: Object, default: () => ({}) },
+    membershipHistory: Object,
+    paymentHistory: Object,
+    serviceHistory: Object,
+    contactNotes: { type: Object, required: true },
     canAddContactNote: { type: Boolean, default: false },
     contactNoteRequiresSalesManager: { type: Boolean, default: false },
     contactNoteSalesManagers: { type: Array, default: () => [] },
@@ -46,6 +55,8 @@ const props = defineProps({
         default: () => [],
     },
 })
+
+const selectGym = event => router.get(route('person.profile', { locale: currentLocale.value, id: props.person.id }), { gym_id: event.target.value })
 
 const activeTab = ref('memberships')
 const membershipsSection = ref(null)
@@ -70,6 +81,15 @@ const transactions = computed(() => sales.value.flatMap(sale => (sale.payments ?
     ...payment,
     membership_sale: sale,
 }))))
+
+const visibleMemberships = computed(() => {
+    const byId = new Map(memberships.value.map(membership => [membership.id, membership]));
+    return props.membershipHistory.data.map(({ id }) => byId.get(id)).filter(Boolean);
+});
+const visibleTransactions = computed(() => {
+    const byId = new Map(transactions.value.map(payment => [payment.id, payment]));
+    return props.paymentHistory.data.map(({ id }) => byId.get(id)).filter(Boolean);
+});
 
 const translatedName = item => item?.translations?.find(translation => translation.locale === currentLocale.value)?.name
     ?? item?.name
@@ -190,7 +210,7 @@ const isMembershipCurrentlyValid = membership => {
     return true
 }
 const canFreezeMembership = membership => {
-    return !isFounder.value
+    return membershipCan('freeze', !isFounder.value)
         && (membership?.gym?.setting?.membership_start_mode !== 'first_entry' || membership?.status === 'active')
         && Boolean(membershipSaleId(membership))
         && Number(membership?.freeze_left || 0) > 0
@@ -199,7 +219,7 @@ const canFreezeMembership = membership => {
         && (!membership?.valid_at || dateValue(membership.valid_at) >= todayInYerevan())
 }
 const canAddGuest = membership => {
-    return !isFounder.value
+    return membershipCan('update', !isFounder.value)
         && Boolean(membershipSaleId(membership))
         && membership?.status === 'active'
         && isMembershipCurrentlyValid(membership)
@@ -371,6 +391,7 @@ const secondaryInfoItems = computed(() => [
                     </div>
                 </div>
                 <Link
+                    v-if="page.props.canViewMembers !== false"
                     class="btn btn-secondary"
                     :href="route('person.list', { locale: currentLocale })"
                 >
@@ -379,6 +400,16 @@ const secondaryInfoItems = computed(() => [
             </div>
         </template>
 
+        <div v-if="profileGyms.length" class="card mb-4 p-3">
+            <label class="form-label">{{ t('gym') }}</label>
+            <select class="form-select" :value="selectedGymId" @change="selectGym">
+                <option v-for="gym in profileGyms" :key="gym.id" :value="gym.id">{{ gym.name }}</option>
+            </select>
+        </div>
+        <div v-if="person.is_blocked && blockInfo.blocked_at" class="alert alert-secondary">
+            {{ t('blocked_at') }}: {{ formatDateTimeInYerevan(blockInfo.blocked_at) }}
+            <span v-if="blockInfo.blocked_by"> · {{ t('blocked_by') }}: {{ fullName(blockInfo.blocked_by) }}</span>
+        </div>
         <div class="card mb-4 overflow-hidden">
             <div class="card-body p-4">
                 <div class="d-flex align-items-center gap-4 flex-wrap">
@@ -528,7 +559,7 @@ const secondaryInfoItems = computed(() => [
                             {{ t('financial') }}
                         </button>
                     </li>
-                    <li class="nav-item">
+                    <li v-if="canViewServices" class="nav-item">
                         <button
                             type="button"
                             class="nav-link"
@@ -545,11 +576,11 @@ const secondaryInfoItems = computed(() => [
             <div class="card-body pt-4">
                 <div v-if="activeTab === 'memberships'">
                     <div
-                        v-if="memberships.length"
+                        v-if="visibleMemberships.length"
                         class="d-flex flex-column gap-4"
                     >
                         <div
-                            v-for="membership in memberships"
+                            v-for="membership in visibleMemberships"
                             :key="membership.id"
                             class="membership-card"
                         >
@@ -582,7 +613,7 @@ const secondaryInfoItems = computed(() => [
                                             {{ membershipPaymentStatusLabel(membership) }}
                                         </span>
                                         <Link
-                                            v-if="membershipSaleId(membership) && !isFounder"
+                                            v-if="membershipSaleId(membership) && membershipCan('profile', !isFounder)"
                                             class="btn btn-sm btn-outline-primary"
                                             :href="route('membership_sale.payments', {
                                                 locale: currentLocale,
@@ -720,9 +751,8 @@ const secondaryInfoItems = computed(() => [
                                                 {{ t('freeze_membership') }}
                                             </Link>
                                         </div>
-                                        <div
+                                        <TableScroll
                                             v-if="membership.freezes?.length"
-                                            class="table-responsive"
                                         >
                                             <table class="table table-sm table-bordered mb-0">
                                                 <thead>
@@ -743,7 +773,7 @@ const secondaryInfoItems = computed(() => [
                                                     </tr>
                                                 </tbody>
                                             </table>
-                                        </div>
+                                        </TableScroll>
                                         <div
                                             v-else
                                             class="empty-state"
@@ -769,9 +799,8 @@ const secondaryInfoItems = computed(() => [
                                                 {{ t('add_guest') }}
                                             </Link>
                                         </div>
-                                        <div
+                                        <TableScroll
                                             v-if="membership.guests?.length"
-                                            class="table-responsive"
                                         >
                                             <table class="table table-sm table-bordered mb-0">
                                                 <thead>
@@ -792,7 +821,7 @@ const secondaryInfoItems = computed(() => [
                                                     </tr>
                                                 </tbody>
                                             </table>
-                                        </div>
+                                        </TableScroll>
                                         <div
                                             v-else
                                             class="empty-state"
@@ -810,6 +839,7 @@ const secondaryInfoItems = computed(() => [
                     >
                         {{ t('no_memberships') }}
                     </div>
+                    <Pagination :paginator="membershipHistory" list="membershipHistory" />
                 </div>
 
                 <div v-else-if="activeTab === 'finance'">
@@ -846,7 +876,7 @@ const secondaryInfoItems = computed(() => [
                         </div>
                     </div>
 
-                    <div class="table-responsive">
+                    <TableScroll>
                         <table class="table table-bordered align-middle">
                             <thead>
                                 <tr>
@@ -862,7 +892,7 @@ const secondaryInfoItems = computed(() => [
                             </thead>
                             <tbody>
                                 <tr
-                                    v-for="payment in transactions"
+                                    v-for="payment in visibleTransactions"
                                     :key="payment.id"
                                     :class="{ 'table-danger': payment.type === 'refund' }"
                                 >
@@ -875,7 +905,7 @@ const secondaryInfoItems = computed(() => [
                                     <td>{{ formatDate(payment.created_at) }}</td>
                                     <td>{{ payment.notes || '-' }}</td>
                                 </tr>
-                                <tr v-if="!transactions.length">
+                                <tr v-if="!visibleTransactions.length">
                                     <td
                                         colspan="8"
                                         class="text-center text-muted"
@@ -885,11 +915,12 @@ const secondaryInfoItems = computed(() => [
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
+                    <Pagination :paginator="paymentHistory" list="paymentHistory" />
                 </div>
 
-                <div v-else>
-                    <div v-if="visitorServiceSales.length" class="table-responsive">
+                <div v-else-if="canViewServices && activeTab === 'services'">
+                    <TableScroll v-if="serviceHistory.data.length">
                         <table class="table table-bordered align-middle mb-0">
                             <thead>
                                 <tr>
@@ -902,7 +933,7 @@ const secondaryInfoItems = computed(() => [
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="sale in visitorServiceSales" :key="sale.id">
+                                <tr v-for="sale in serviceHistory.data" :key="sale.id">
                                     <td>{{ sale.name }}</td>
                                     <td>{{ formatAmount(sale.price) }}</td>
                                     <td>{{ formatDate(sale.starts_on) }}</td>
@@ -916,8 +947,9 @@ const secondaryInfoItems = computed(() => [
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                     <div v-else class="empty-state py-5">{{ serviceT('no_sales') }}</div>
+                    <Pagination :paginator="serviceHistory" list="serviceHistory" />
                 </div>
             </div>
         </div>

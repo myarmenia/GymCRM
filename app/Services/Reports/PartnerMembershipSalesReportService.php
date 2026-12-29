@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Support\ListPagination;
 use App\Models\Gym;
 use App\Models\MembershipSale;
 use App\Models\Partner;
@@ -30,10 +31,12 @@ class PartnerMembershipSalesReportService
 
     public function report(User $user, array $filters): array
     {
+        $access = app(\App\Services\Access\SectionAccessService::class);
+        $user = $access->reportActor($user, 'partner_reports');
         $filters = $this->filters($filters);
         $query = $this->repository->query($user, $filters);
         $allRows = (clone $query)->get()->map(fn ($sale) => $this->row($sale));
-        $sales = $query->orderByDesc('sold_at')->orderByDesc('id')->paginate(20)->withQueryString();
+        $sales = $query->orderByDesc('sold_at')->orderByDesc('id')->paginate(ListPagination::size())->withQueryString();
         $sales->getCollection()->transform(fn ($sale) => $this->row($sale));
 
         return [
@@ -42,9 +45,9 @@ class PartnerMembershipSalesReportService
             'summary' => $this->summary($allRows),
             'invoiceForm' => $this->invoices->form($user, $filters),
             'partners' => Partner::withTrashed()
-                ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
+                ->when(! $access->isOwner($user), fn ($query) => $query->where('gym_id', $user->gym_id))
                 ->orderBy('name')->get(['id', 'name', 'gym_id']),
-            'gyms' => $user->hasRole('owner') ? Gym::orderBy('name')->get(['id', 'name']) : [],
+            'gyms' => $access->isOwner($user) ? Gym::orderBy('name')->get(['id', 'name']) : [],
         ];
     }
 

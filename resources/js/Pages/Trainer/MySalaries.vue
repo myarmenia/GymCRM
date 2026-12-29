@@ -80,7 +80,7 @@ const statusClass = (status) =>
                     {{ t('staff_reports.there_are_no_salary_records_yet') }}
                 </div>
 
-                <div v-else class="table-responsive">
+                <TableScroll v-else>
                     <table class="table table-bordered align-middle mb-0">
                         <thead>
                             <tr>
@@ -105,11 +105,11 @@ const statusClass = (status) =>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div v-if="salaries.links?.length" class="card-footer">
-                <Pagination :links="salaries.links" />
+                <Pagination :paginator="salaries" list="salaries" />
             </div>
         </div>
     </Index>

@@ -1,11 +1,12 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { computed, ref } from 'vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 import { translate } from '/resources/js/trans'
 
 const props = defineProps({
     person: { type: Object, required: true },
-    notes: { type: Array, default: () => [] },
+    notes: { type: Object, required: true },
     canAdd: { type: Boolean, default: false },
     requiresSalesManager: { type: Boolean, default: false },
     salesManagers: { type: Array, default: () => [] },
@@ -66,8 +67,8 @@ const saveNote = () => form.post(route('person.profile.notes.store', {
                     <button class="btn btn-primary" type="submit" :disabled="form.processing">{{ t('save') }}</button>
                 </div>
             </form>
-            <div v-if="notes.length" class="d-flex flex-column gap-3">
-                <div v-for="note in notes" :key="note.id" class="border rounded p-3">
+            <div v-if="notes.data.length" class="d-flex flex-column gap-3">
+                <div v-for="note in notes.data" :key="note.id" class="border rounded p-3">
                     <div class="small text-muted mb-2">
                         {{ formatNoteDate(note.created_at) }}
                         <span v-if="authorName(note.writer)" class="ms-2">{{ authorName(note.writer) }}</span>
@@ -76,6 +77,7 @@ const saveNote = () => form.post(route('person.profile.notes.store', {
                 </div>
             </div>
             <div v-else class="text-muted">{{ t('empty') }}</div>
+            <Pagination :paginator="notes" list="contactNotes" />
         </div>
     </div>
 </template>

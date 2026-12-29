@@ -1,6 +1,6 @@
 <script setup>
 import { translate } from '/resources/js/trans'
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
 import { Link, usePage } from "@inertiajs/vue3";
@@ -20,7 +20,6 @@ const isFounder = computed(() =>
     page.props.auth?.user?.roles?.some((role) => role.name === "founder"),
 );
 const membershipPlansList = ref(props.membershipPlans.data);
-const pagination = ref(props.membershipPlans);
 const durationTypes = computed(() => [
     { value: 'day', label: t('day') },
     { value: 'month', label: t('month') },
@@ -34,6 +33,7 @@ function findingDurationType(value) {
     const type = durationTypes.value.find(type => type.value === value);
     return type ? type.label : value;
 }
+watch(() => props.membershipPlans.data, rows => { membershipPlansList.value = [...rows] })
 </script>
 
 <template>
@@ -52,7 +52,7 @@ function findingDurationType(value) {
             >
                 <h5 class="mb-0">{{ t('list') }}</h5>
                 <Link
-                    v-if="!isFounder"
+                    v-if="(page.props.membershipCapabilities?.plans ?? !isFounder)"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     aria-controls="DataTables_Table_0"
@@ -70,64 +70,25 @@ function findingDurationType(value) {
                 </Link>
             </div>
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('actions') }}</th>
                                 <th>{{ t('name') }}</th>
                                 <th>{{ t('category') }}</th>
                                 <th>{{ t('cost') }}</th>
                                 <th>{{ t('duration') }}</th>
                                 <th>{{ t('linked_to_client') }}</th>
                                 <th>{{ t('status') }}</th>
-                                <th>{{ t('actions') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="membershipPlan in membershipPlansList" :key="membershipPlan.id">
                                 <td>{{ membershipPlan.id }}</td>
-                                <td>{{ membershipPlan.name }}</td>
-                                <td>{{ membershipPlan.membership_category?.name }}</td>
-                                <td>{{ membershipPlan.price }}</td>
-                                <td>{{ membershipPlan.duration_value }} {{ findingDurationType(membershipPlan.duration_type) }}</td>
                                 <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="
-                                            membershipPlan.is_locked
-                                                ? 'bg-label-success'
-                                                : 'bg-label-danger'
-                                        "
-                                    >
-                                        {{
-                                            membershipPlan.is_locked
-                                                ? t('yes')
-                                                : t('no')
-                                        }}
-                                    </span>
-                                </td>
-
-                                <td>
-                                    <span
-                                        class="badge me-1"
-                                        :class="
-                                            membershipPlan.active
-                                                ? 'bg-label-success'
-                                                : 'bg-label-danger'
-                                        "
-                                    >
-                                        {{
-                                            membershipPlan.active
-                                                ? useTrans("app.status.active")
-                                                : useTrans(
-                                                      "app.status.inactive",
-                                                  )
-                                        }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div v-if="!isFounder" class="dropdown">
+                                    <div v-if="(page.props.membershipCapabilities?.plans ?? !isFounder)" class="dropdown">
                                         <button
                                             type="button"
                                             class="btn p-0 dropdown-toggle hide-arrow"
@@ -194,14 +155,53 @@ function findingDurationType(value) {
                                         </div>
                                     </div>
                                 </td>
+                                <td>{{ membershipPlan.name }}</td>
+                                <td>{{ membershipPlan.membership_category?.name }}</td>
+                                <td>{{ membershipPlan.price }}</td>
+                                <td>{{ membershipPlan.duration_value }} {{ findingDurationType(membershipPlan.duration_type) }}</td>
+
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="
+                                            membershipPlan.is_locked
+                                                ? 'bg-label-success'
+                                                : 'bg-label-danger'
+                                        "
+                                    >
+                                        {{
+                                            membershipPlan.is_locked
+                                                ? t('yes')
+                                                : t('no')
+                                        }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span
+                                        class="badge me-1"
+                                        :class="
+                                            membershipPlan.active
+                                                ? 'bg-label-success'
+                                                : 'bg-label-danger'
+                                        "
+                                    >
+                                        {{
+                                            membershipPlan.active
+                                                ? useTrans("app.status.active")
+                                                : useTrans(
+                                                      "app.status.inactive",
+                                                  )
+                                        }}
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="membershipPlans" list="membershipPlans" />
             </div>
         </div>
     </Index>

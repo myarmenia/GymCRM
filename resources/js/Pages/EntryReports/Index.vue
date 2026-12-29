@@ -184,14 +184,6 @@ const accessClass = (report) => {
     return report.access_allowed ? "bg-label-success" : "bg-label-danger";
 };
 
-const formatPayload = (payload) => {
-    if (!payload) {
-        return "{}";
-    }
-
-    return JSON.stringify(payload, null, 2);
-};
-
 const exportHref = computed(() => {
     return route("entry-reports.export", {
         locale: currentLocale.value,
@@ -374,11 +366,12 @@ const exportHref = computed(() => {
         </div>
 
         <div class="card">
-            <div class="table-responsive">
+            <TableScroll>
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
                             <th>#</th>
+                            <th class="text-end">{{ t('ui.details') }}</th>
                             <th>{{ t('staff_reports.time') }}</th>
                             <th>{{ t('ui.owner') }}</th>
                             <th>{{ t('people.type') }}</th>
@@ -388,12 +381,21 @@ const exportHref = computed(() => {
                             <th>{{ t('inventory.reason') }}</th>
                             <th>{{ t('ui.access') }}</th>
                             <th>MAC</th>
-                            <th class="text-end">{{ t('ui.details') }}</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr v-for="report in reports.data" :key="report.id">
                             <td>{{ report.id }}</td>
+                            <td class="text-end">
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary"
+                                    @click="openDetails(report)"
+                                >
+                                    <i class="icon-base ti tabler-eye me-1"></i>
+                                    {{ t('staff_reports.view') }}
+                                </button>
+                            </td>
                             <td>
                                 <div class="fw-medium">{{ report.detected_at || report.created_at }}</div>
                                 <small class="text-muted">{{ report.device_time }}</small>
@@ -447,16 +449,6 @@ const exportHref = computed(() => {
                                 </span>
                             </td>
                             <td>{{ report.mac || "-" }}</td>
-                            <td class="text-end">
-                                <button
-                                    type="button"
-                                    class="btn btn-sm btn-outline-primary"
-                                    @click="openDetails(report)"
-                                >
-                                    <i class="icon-base ti tabler-eye me-1"></i>
-                                    {{ t('staff_reports.view') }}
-                                </button>
-                            </td>
                         </tr>
 
                         <tr v-if="!reports.data.length">
@@ -467,7 +459,7 @@ const exportHref = computed(() => {
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </TableScroll>
 
             <div class="card-body">
                 <Pagination :links="reports.links" />
@@ -477,13 +469,16 @@ const exportHref = computed(() => {
         <div
             v-if="showDetailsModal && selectedReport"
             class="modal fade show d-block"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="entry-report-details-title"
             tabindex="-1"
             style="background: rgba(0, 0, 0, 0.5)"
         >
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title">
+                        <h5 id="entry-report-details-title" class="modal-title">
                             {{ t('ui.report_number', { id: selectedReport.id }) }}
                         </h5>
                         <button type="button" class="btn-close" @click="closeDetails"></button>
@@ -569,7 +564,7 @@ const exportHref = computed(() => {
                             </div>
                         </div>
 
-                        <div class="border rounded p-3 mb-4">
+                        <div class="border rounded p-3">
                             <h6 class="mb-3">{{ t('sidebar.membership_plans') }}</h6>
 
                             <div
@@ -604,13 +599,17 @@ const exportHref = computed(() => {
                                 {{ t('staff_reports.this_entry_or_exit_is_not_linked_to_a_membership') }}
                             </div>
                         </div>
-
-                        <h6>{{ t('ui.payload_json') }}</h6>
-                        <pre class="bg-light border rounded p-3 mb-0"><code>{{ formatPayload(selectedReport.payload) }}</code></pre>
                     </div>
 
                     <div class="modal-footer">
-                        <button class="btn btn-secondary" @click="closeDetails">
+                        <Link
+                            v-if="selectedReport.owner_type === 'person' && selectedReport.owner?.id"
+                            :href="route('person.profile', { locale: currentLocale, id: selectedReport.owner.id })"
+                            class="btn btn-outline-primary"
+                        >
+                            {{ t('people.view_profile') }}
+                        </Link>
+                        <button type="button" class="btn btn-secondary" @click="closeDetails">
                             {{ t('confirm.close') }}
                         </button>
                     </div>

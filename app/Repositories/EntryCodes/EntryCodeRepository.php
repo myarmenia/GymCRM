@@ -16,9 +16,25 @@ class EntryCodeRepository implements EntryCodeInterface
     public function paginate(int $perPage = 10, array $filters = [])
     {
         $user = auth()->user();
-        $query = EntryCode::orderBy('id', 'desc');
+        $query = EntryCode::query();
 
-        if (! $user->hasRole('owner')) {
+        // Compare digit-only tokens by magnitude without casting long card numbers.
+        $numericToken = match ($query->getConnection()->getDriverName()) {
+            'mysql', 'mariadb' => "CASE WHEN token <> '' AND token NOT REGEXP '[^0-9]' THEN TRIM(LEADING '0' FROM token) END",
+            'sqlite' => "CASE WHEN token <> '' AND token NOT GLOB '*[^0-9]*' THEN LTRIM(token, '0') END",
+            default => null,
+        };
+
+        if ($numericToken !== null) {
+            $query->orderByRaw("LENGTH({$numericToken}) DESC")
+                ->orderByRaw("{$numericToken} DESC");
+        }
+
+        $query->orderByDesc('token')->orderByDesc('id');
+
+        $owner = config('permission.teams')
+            ? app(\App\Services\Access\GymPermissionContext::class)->isPlatformOwner($user) : $user->hasRole('owner');
+        if (! $owner) {
             $userGymId = $user->gym_id ?? null;
             if ($userGymId) {
                 $query->where('gym_id', $userGymId);

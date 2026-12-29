@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Hdm;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Hdm\StoreHdmCashierRequest;
 use App\Http\Requests\Hdm\StoreHdmConfigRequest;
@@ -20,20 +21,24 @@ class HdmConfigurationController extends Controller
 {
     public function index(): Response
     {
+        $this->authorizeOwner();
         $configs = HdmConfig::query()
             ->with('gym:id,name')
             ->withCount('cashiers')
             ->latest('id')
-            ->paginate(10)
+            ->paginate(ListPagination::size())
             ->withQueryString();
 
-        return Inertia::render('HdmConfigurations/Index', [
+        return ListPagination::render('HdmConfigurations/Index', [
             'configs' => $configs,
-        ]);
+            'canManage' => true,
+        ], 'configs');
     }
 
     public function create(): Response
     {
+        $this->authorizeOwner();
+
         return Inertia::render('HdmConfigurations/Create', [
             'gyms' => Gym::query()->orderBy('name')->get(['id', 'name']),
         ]);
@@ -41,6 +46,7 @@ class HdmConfigurationController extends Controller
 
     public function store(StoreHdmConfigRequest $request): RedirectResponse
     {
+        $this->authorizeOwner();
         $config = HdmConfig::query()->create($request->validated());
 
         return redirect()
@@ -53,6 +59,8 @@ class HdmConfigurationController extends Controller
 
     public function edit(string $locale, HdmConfig $hdmConfig): Response
     {
+        $this->authorizeOwner();
+
         $hdmConfig->load([
             'gym:id,name',
             'cashiers' => fn ($query) => $query
@@ -62,6 +70,7 @@ class HdmConfigurationController extends Controller
 
         return Inertia::render('HdmConfigurations/Edit', [
             'config' => $hdmConfig,
+            'canManage' => true,
             'users' => User::query()
                 ->where('gym_id', $hdmConfig->gym_id)
                 ->orderBy('name')
@@ -75,6 +84,7 @@ class HdmConfigurationController extends Controller
         string $locale,
         HdmConfig $hdmConfig,
     ): RedirectResponse {
+        $this->authorizeOwner();
         $data = $request->validated();
 
         if (empty($data['password'])) {
@@ -88,6 +98,7 @@ class HdmConfigurationController extends Controller
 
     public function destroy(string $locale, HdmConfig $hdmConfig): RedirectResponse
     {
+        $this->authorizeOwner();
         if ($hdmConfig->operations()->exists()) {
             return back()->with('error', __('backend_messages.hdm_config_has_operations'));
         }
@@ -104,6 +115,7 @@ class HdmConfigurationController extends Controller
 
     public function toggleStatus(string $locale, HdmConfig $hdmConfig): RedirectResponse
     {
+        $this->authorizeOwner();
         $hdmConfig->update(['status' => ! $hdmConfig->status]);
 
         return back()->with('success', __('backend_messages.hdm_config_status_updated'));
@@ -114,6 +126,7 @@ class HdmConfigurationController extends Controller
         string $locale,
         HdmConfig $hdmConfig,
     ): RedirectResponse {
+        $this->authorizeOwner();
         $hdmConfig->cashiers()->create([
             ...$request->validated(),
             'gym_id' => $hdmConfig->gym_id,
@@ -128,6 +141,7 @@ class HdmConfigurationController extends Controller
         HdmConfig $hdmConfig,
         HdmCashier $cashier,
     ): RedirectResponse {
+        $this->authorizeOwner();
         $this->ensureCashierBelongsToConfig($hdmConfig, $cashier);
         $data = $request->validated();
 
@@ -145,10 +159,17 @@ class HdmConfigurationController extends Controller
         HdmConfig $hdmConfig,
         HdmCashier $cashier,
     ): RedirectResponse {
+        $this->authorizeOwner();
         $this->ensureCashierBelongsToConfig($hdmConfig, $cashier);
         $cashier->delete();
 
         return back()->with('success', __('backend_messages.hdm_cashier_deleted'));
+    }
+
+    private function authorizeOwner(): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor !== null && app(\App\Services\Access\GymPermissionContext::class)->isPlatformOwner($actor), 403);
     }
 
     private function ensureCashierBelongsToConfig(HdmConfig $config, HdmCashier $cashier): void

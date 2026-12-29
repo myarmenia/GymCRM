@@ -10,9 +10,11 @@ class TrainerOccupancyCalendarService
     public function data(array $filters = []): array
     {
         $user = auth()->user();
+        app(\App\Services\Access\SectionAccessService::class)->authorize('trainer_occupancy');
         $selectedTrainerId = !empty($filters['trainer_id'])
             ? (int) $filters['trainer_id']
             : null;
+        if (app(\App\Services\Access\SectionAccessService::class)->trainerOnly($user)) $selectedTrainerId = (int) $user->id;
         $weekStart = !empty($filters['week'])
             ? Carbon::parse($filters['week'])->startOfWeek(Carbon::MONDAY)
             : now()->startOfWeek(Carbon::MONDAY);
@@ -28,6 +30,7 @@ class TrainerOccupancyCalendarService
                 'membershipPlan.schedules.schedule_details',
             ])
             ->whereNotNull('membership_sale_id')
+            ->when(app(\App\Services\Access\SectionAccessService::class)->trainerOnly($user), fn ($q) => $q->where('trainer_id', $user->id))
             ->when(!$user->hasRole('owner'), function ($query) use ($user) {
                 $query->where('gym_id', $user->gym_id);
             })
@@ -63,6 +66,7 @@ class TrainerOccupancyCalendarService
             $membershipPlanName = $membershipPlan->name ?? $membershipPlan->translations->first()?->name ?? "#{$membershipPlan->id}";
 
             foreach ($membershipPlan->trainers as $planTrainer) {
+                if (app(\App\Services\Access\SectionAccessService::class)->trainerOnly($user) && (int) $planTrainer->id !== (int) $user->id) continue;
                 $planTrainerName = $this->trainerName($planTrainer);
                 $this->addTrainerToMap($trainerOptionsMap, $planTrainer, $planTrainerName);
                 $trainerOptionsMap[$planTrainer->id]['membership_plans'][$membershipPlan->id] = $membershipPlanName;

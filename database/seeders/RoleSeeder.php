@@ -2,7 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Services\Access\RoleIdentityResolver;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 
 class RoleSeeder extends Seeder
@@ -12,6 +14,7 @@ class RoleSeeder extends Seeder
      */
     public function run(): void
     {
+        app(RoleIdentityResolver::class)->assertLegacy(DB::connection());
         $roles = [
             [
                 'name' => 'super_admin',
@@ -46,11 +49,10 @@ class RoleSeeder extends Seeder
                 'g_name' => 'owner',
             ],
             [
-                'name'=> 'sales_manager',
+                'name' => 'sales_manager',
                 'g_name' => 'super_admin',
-            ]
+            ],
         ];
-
 
         foreach ($roles as $role) {
             Role::updateOrCreate(['name' => $role['name']], $role);

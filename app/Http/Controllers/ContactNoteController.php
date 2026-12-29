@@ -2,17 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ListPagination;
 use App\Models\ContactNote;
 use App\Models\ContactProfile;
 use App\Models\Person;
 use App\Models\User;
+use App\Rules\PersonPhone;
 use App\Services\MembershipSales\ContactNoteOwnershipService;
 use App\Services\MembershipSales\ContactNotePhone;
 use App\Services\MembershipSales\ContactProfileService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Inertia\Inertia;
 
 class ContactNoteController extends Controller
 {
@@ -31,13 +32,14 @@ class ContactNoteController extends Controller
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
         ]);
-        $managers = User::query()->role('sales_manager')->where('gym_id', $viewer->gym_id)
+        $managers = User::withTrashed()->withMembershipSellerRole()->where('gym_id', $viewer->gym_id)
             ->orderBy('name')->orderBy('surname')->get(['id', 'name', 'surname']);
 
         $query = ContactProfile::query()->with([
             'members' => fn ($members) => $members->where('gym_id', $viewer->gym_id)
                 ->whereIn('user_id', $managers->modelKeys()),
-            'user:id,name,surname', 'members.creator:id,name,surname',
+            'user' => fn ($owner) => $owner->withTrashed()->select('id', 'name', 'surname'),
+            'members.creator:id,name,surname',
             'members.editor:id,name,surname', 'members.notes.writer:id,name,surname',
             'members.notes.user:id,name,surname',
         ])
@@ -68,7 +70,7 @@ class ContactNoteController extends Controller
                 ->whereColumn('member_profiles.gym_id', 'contact_profiles.gym_id')
                 ->whereColumn('member_profiles.user_id', 'contact_profiles.user_id'))
                 ->orderByDesc('contact_profiles.created_at')->orderByDesc('contact_profiles.id')
-                ->paginate(15)->withQueryString();
+                ->paginate(ListPagination::size())->withQueryString();
         $members = $contacts->getCollection()->flatMap(fn (ContactProfile $group) => $group->members);
         $phoneVariants = $members->flatMap(fn (ContactProfile $member) => ContactNotePhone::variants($member->phone_number))
             ->unique()->values()->all();
@@ -89,20 +91,24 @@ class ContactNoteController extends Controller
             $group->setAttribute('existing_person_blocked', $primary?->existing_person_blocked ?? false);
         });
 
-        return Inertia::render('ContactNotes/Index', [
+        return ListPagination::render('ContactNotes/Index', [
             'contacts' => $contacts,
             'salesManagers' => $managers,
             'filters' => $filters,
-            'canCreate' => $viewer->hasRole('sales_manager'),
+            'canCreate' => $viewer->hasMembershipSellerRole(),
             'canAddNote' => true,
-            'canShowPersonActions' => $viewer->hasAnyRole(['sales_manager', 'manager', 'admin', 'super_admin']),
-            'canSellMembership' => $viewer->hasAnyRole(['sales_manager', 'manager']),
-        ]);
+            'canShowPersonActions' => config('permission.teams')
+                ? collect(app(\App\Services\People\MemberAccessService::class)->capabilities($viewer))->contains(true)
+                : $viewer->hasAnyRole(['sales_manager', 'manager', 'admin', 'super_admin']),
+            'canSellMembership' => config('permission.teams')
+                ? app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($viewer)['sell']
+                : $viewer->hasAnyRole(['sales_manager', 'manager']),
+        ], 'contacts');
     }
 
     public function store(Request $request)
     {
-        abort_unless($request->user()->hasRole('sales_manager'), 403);
+        abort_unless($request->user()->hasMembershipSellerRole(), 403);
         $data = $request->validate([
             'phone_number' => ['required', 'string', 'max:32'],
             'note' => ['required', 'string', 'max:10000'],
@@ -154,7 +160,7 @@ class ContactNoteController extends Controller
     {
         abort_unless($request->user()->gym_id !== null
             && (int) ($contactNote->profile?->gym_id ?? $contactNote->user?->gym_id) === (int) $request->user()->gym_id
-            && ($contactNote->profile !== null || $request->user()->hasRole('sales_manager')), 403);
+            && ($contactNote->profile !== null || $request->user()->hasMembershipSellerRole()), 403);
         $data = $request->validate(['note' => ['required', 'string', 'max:10000']]);
         if ($contactNote->profile) {
             $this->ownership->addToProfile($request->user(), $contactNote->profile, trim($data['note']));
@@ -166,16 +172,15 @@ class ContactNoteController extends Controller
 
     public function lookup(Request $request): JsonResponse
     {
-        abort_unless($request->user()->hasAnyRole(['manager', 'sales_manager', 'super_admin', 'admin']), 403);
-        $data = $request->validate(['phone' => ['required', 'string', 'max:50']]);
+        abort_unless(config('permission.teams') || $request->user()->hasAnyRole(['manager', 'sales_manager', 'super_admin', 'admin']), 403);
+        $data = $request->validate(['phone' => ['required', 'string', 'max:50', new PersonPhone]]);
         $gymId = (int) $request->user()->gym_id;
         $phone = $data['phone'];
         $profile = $this->profiles->forPhone($gymId, $phone);
         $variants = ContactNotePhone::variants($phone);
         $person = $variants === [] ? null : Person::query()
-            ->whereHas('gyms', fn ($query) => $query->where('gyms.id', $gymId))
             ->whereIn(DB::raw(ContactNotePhone::normalizedSql('phone')), $variants)
-            ->first(['id', 'phone']);
+            ->first();
 
         return response()->json([
             'profile' => $profile ? [
@@ -183,6 +188,8 @@ class ContactNoteController extends Controller
                 'birth_date' => $profile->birth_date?->format('Y-m-d'),
             ] : null,
             'existing_person_id' => $person?->id,
+            'already_linked' => $person?->gyms()->where('gyms.id', $gymId)->exists() ?? false,
+            'person' => $person?->only(['name', 'surname', 'phone', 'email', 'birth_date', 'gender', 'passport_series', 'passport_issued_by', 'passport_issued_at', 'address']),
         ]);
     }
 

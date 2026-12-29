@@ -82,7 +82,7 @@ const formatDate = value => value ? String(value).slice(0, 10) : "-";
             </div>
 
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
@@ -139,11 +139,11 @@ const formatDate = value => value ? String(value).slice(0, 10) : "-";
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="commissions" />
             </div>
         </div>
     </Index>

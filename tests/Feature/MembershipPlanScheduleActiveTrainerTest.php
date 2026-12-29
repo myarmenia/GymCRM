@@ -27,7 +27,7 @@ class MembershipPlanScheduleActiveTrainerTest extends TestCase
             'g_name' => 'admin',
         ]);
         $trainerRole = Role::query()->forceCreate([
-            'id' => 7,
+            'id' => 42,
             'name' => 'trainer',
             'guard_name' => 'web',
             'g_name' => 'trainer',

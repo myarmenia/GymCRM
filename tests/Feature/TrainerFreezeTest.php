@@ -298,8 +298,9 @@ class TrainerFreezeTest extends TestCase
         $gym = Gym::query()->create(['name' => 'Trainer Freeze Gym']);
         $ownerRole = Role::query()->create(['name' => 'owner', 'guard_name' => 'web', 'g_name' => 'owner']);
         $trainerRole = Role::query()->create(['name' => 'trainer', 'guard_name' => 'web', 'g_name' => 'trainer']);
-        $trainerRole->id = 7;
+        $trainerRole->id = 42;
         $trainerRole->save();
+        Role::query()->forceCreate(['id' => 7, 'name' => 'accountant', 'guard_name' => 'web', 'g_name' => 'super_admin']);
         $owner = User::query()->create([
             'gym_id' => $gym->id, 'name' => 'Owner', 'surname' => 'One', 'email' => Str::uuid().'@example.test',
             'password' => Hash::make('password'),

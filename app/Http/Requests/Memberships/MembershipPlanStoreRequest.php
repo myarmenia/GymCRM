@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Memberships;
 
 use App\Models\MembershipPlan;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -10,7 +11,19 @@ class MembershipPlanStoreRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->input('allowed_seller_uuids') === null || $this->user()->canAssignMembershipSellers();
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->isSingleVisit()) {
+            $this->merge(['duration_value' => 0]);
+        }
+    }
+
+    private function isSingleVisit(): bool
+    {
+        return $this->input('duration_type') === 'visit' && $this->integer('visits_limit') === 1;
     }
 
     public function rules(): array
@@ -37,7 +50,7 @@ class MembershipPlanStoreRequest extends FormRequest
             'duration_value' => [
                 'nullable',
                 'integer',
-                'min:1',
+                $this->isSingleVisit() ? 'min:0' : 'min:1',
             ],
 
             'visits_limit' => [
@@ -100,6 +113,8 @@ class MembershipPlanStoreRequest extends FormRequest
                 'nullable',
                 'string',
             ],
+            'allowed_seller_uuids' => ['nullable', 'array', 'list'],
+            'allowed_seller_uuids.*' => ['required', 'uuid', 'distinct'],
             'trainers' => [
                 'nullable',
                 'array',
@@ -118,6 +133,23 @@ class MembershipPlanStoreRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+            $sellerUuids = $this->input('allowed_seller_uuids');
+            if (! empty($sellerUuids)
+                && ! $validator->errors()->has('allowed_seller_uuids')
+                && ! $validator->errors()->has('allowed_seller_uuids.*')) {
+                $gymId = $this->isMethod('post')
+                    ? $this->user()->gym_id
+                    : MembershipPlan::query()->whereKey($this->route('id'))->value('gym_id');
+                $validUuids = User::query()
+                    ->membershipSellers($gymId)
+                    ->whereIn('uuid', $sellerUuids)
+                    ->pluck('uuid')
+                    ->all();
+
+                if (array_diff($sellerUuids, $validUuids) !== []) {
+                    $validator->errors()->add('allowed_seller_uuids', __('membership.invalid_sellers'));
+                }
+            }
 
             switch ($this->duration_type) {
 
@@ -143,7 +175,7 @@ class MembershipPlanStoreRequest extends FormRequest
                         );
                     }
 
-                    if (! $this->duration_value) {
+                    if (! $this->filled('duration_value')) {
                         $validator->errors()->add(
                             'duration_value',
                             __('membership.membership_period_required')
@@ -212,6 +244,8 @@ class MembershipPlanStoreRequest extends FormRequest
             'translations' => __('backend_messages.translations'),
             'translations.*.name' => __('backend_messages.first_name'),
             'translations.*.description' => __('backend_messages.description_lowercase'),
+            'allowed_seller_uuids' => __('membership.allowed_sellers'),
+            'allowed_seller_uuids.*' => __('membership.allowed_sellers'),
             'trainers' => __('backend_messages.trainers'),
             'schedule_name_id' => __('backend_messages.schedule'),
             'trainers.*.trainer_id' => __('backend_messages.trainer_lowercase'),

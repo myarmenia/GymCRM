@@ -35,7 +35,7 @@ class InactiveTrainerMembershipSaleTest extends TestCase
             'guard_name' => 'web',
             'g_name' => 'trainer',
         ]);
-        $trainerRole->id = 7;
+        $trainerRole->id = 42;
         $trainerRole->save();
         $trainer = User::query()->create([
             'gym_id' => $gym->id,

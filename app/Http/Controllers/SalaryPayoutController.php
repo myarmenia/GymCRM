@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ListPagination;
 use App\Http\Requests\SalaryPayouts\StoreSalaryPayoutRequest;
 use App\Models\SalaryPayableAssignment;
 use App\Models\SalaryPayout;
@@ -9,7 +10,6 @@ use App\Services\Exports\ReportExcelExportService;
 use App\Services\SalaryPayouts\SalaryPayoutService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -31,9 +31,10 @@ class SalaryPayoutController extends Controller
             'payable_range_end' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
-        return Inertia::render(
+        return ListPagination::render(
             'SalaryPayouts/Index',
             $this->salaryPayoutService->pageData($request->user(), $request->query()),
+            'payables', 'payouts',
         );
     }
 

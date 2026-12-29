@@ -47,7 +47,7 @@ class MembershipCategoryService
 
         $gymId = $user->hasRole('owner')
             ? $dto->gym_id
-            : ($dto->gym_id ?? $user->gym_id);
+            : (config('permission.teams') ? $user->gym_id : ($dto->gym_id ?? $user->gym_id));
 
         if (!$gymId && !$user->hasRole('owner')) {
             throw new \Exception(__('backend_messages.gym_required'));

@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { translate } from '/resources/js/trans'
@@ -9,9 +10,10 @@ import {
 } from "@/utils/yerevanDate";
 
 const props = defineProps({
+    canViewMembers: { type: Boolean, default: null },
     person: Object,
     memberships: Array,
-    recentAttendances: Array,
+    recentAttendances: Object,
     lastAttendance: {
         type: Object,
         default: null,
@@ -184,13 +186,13 @@ const submitEntry = (membershipId) => {
                 <div class="d-flex gap-2 flex-wrap">
                     <Link
                         class="btn btn-label-secondary"
-                        :href="route('person.profile', { locale: currentLocale, id: person.id })"
+                        v-if="page.props.canViewMemberProfile !== false" :href="route('person.profile', { locale: currentLocale, id: person.id })"
                     >
                         {{ t('profile_short') }}
                     </Link>
                     <Link
                         class="btn btn-secondary"
-                        :href="route('person.list', { locale: currentLocale })"
+                        v-if="canViewMembers !== false" :href="route('person.list', { locale: currentLocale })"
                     >
                         {{ t('back') }}
                     </Link>
@@ -422,9 +424,8 @@ const submitEntry = (membershipId) => {
                         <h5 class="mb-0">{{ t('recent_visits') }}</h5>
                     </div>
                     <div class="card-body">
-                        <div
-                            v-if="recentAttendances.length"
-                            class="table-responsive"
+                        <TableScroll
+                            v-if="recentAttendances.data.length"
                         >
                             <table class="table table-bordered align-middle mb-0">
                                 <thead>
@@ -436,7 +437,7 @@ const submitEntry = (membershipId) => {
                                 </thead>
                                 <tbody>
                                     <tr
-                                        v-for="attendance in recentAttendances"
+                                        v-for="attendance in recentAttendances.data"
                                         :key="attendance.id"
                                     >
                                         <td>{{ formatDateTime(attendance.date) }}</td>
@@ -454,7 +455,7 @@ const submitEntry = (membershipId) => {
                                     </tr>
                                 </tbody>
                             </table>
-                        </div>
+                        </TableScroll>
 
                         <div
                             v-else
@@ -462,6 +463,7 @@ const submitEntry = (membershipId) => {
                         >
                             {{ t('no_visits') }}
                         </div>
+                        <Pagination :paginator="recentAttendances" list="recentAttendances" />
                     </div>
                 </div>
             </div>

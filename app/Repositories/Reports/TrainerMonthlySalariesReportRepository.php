@@ -36,7 +36,7 @@ class TrainerMonthlySalariesReportRepository implements TrainerMonthlySalariesRe
         return User::query()
             ->whereIn('id', SalaryPayableAssignment::query()
                 ->where('source_type', 'trainer_monthly_salary')
-                ->when(! $user->hasRole('owner'), fn ($query) => $query->where('gym_id', $user->gym_id))
+                ->when(! app(\App\Services\Access\SectionAccessService::class)->isOwner($user), fn (Builder $query) => $this->scopeByGym($query, $user))
                 ->select('payee_id'))
             ->orderBy('name')
             ->orderBy('surname')
@@ -143,7 +143,7 @@ class TrainerMonthlySalariesReportRepository implements TrainerMonthlySalariesRe
                 "(salary_payable_assignments.available_amount + {$netPaidSql} > 0
                 OR {$transferredOutSql} > 0)"
             )
-            ->when(! $user->hasRole('owner'), fn (Builder $query) => $query->where('gym_id', $user->gym_id))
+            ->when(! app(\App\Services\Access\SectionAccessService::class)->isOwner($user), fn (Builder $query) => $this->scopeByGym($query, $user))
             ->when($filters['start_date'] ?? null, fn (Builder $query, $startDate) => $query->whereHas(
                 'trainerMonthlySalary',
                 fn (Builder $salaryQuery) => $salaryQuery->whereDate('salary_month', '>=', $startDate)
@@ -185,5 +185,15 @@ class TrainerMonthlySalariesReportRepository implements TrainerMonthlySalariesRe
                     ),
                 };
             });
+    }
+
+    protected function scopeByGym(Builder $query, User $user): void
+    {
+        $query->where('gym_id', $user->gym_id);
+        if (config('permission.teams')) {
+            $query->whereHas('trainerMonthlySalary.personMembership', fn (Builder $membership) => $membership
+                ->where('gym_id', $user->gym_id)
+                ->whereHas('membershipSale', fn (Builder $sale) => $sale->where('gym_id', $user->gym_id)));
+        }
     }
 }

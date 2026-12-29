@@ -20,20 +20,20 @@ class CategoryRepository extends BaseRepository implements CategoryInterface
         parent::__construct($model);
     }
 
-    public function wherePaginateCategory(array $conditions, array $with = [], int $perPage = 10): LengthAwarePaginator
+    public function wherePaginateCategory(array $conditions, array $with = [], int $perPage = 10, string $pageName = 'page'): LengthAwarePaginator
     {
         return $this->query()
             ->with($with)
             ->where($conditions)
             ->whereNull('parent_id')
             ->orderBy('id', 'asc')
-            ->paginate($perPage);
+            ->paginate($perPage, pageName: $pageName);
     }
 
-    public function getParentCategories(string $locale): Collection
+    public function getParentCategories(string $locale, ?int $gymId = null): Collection
     {
         return $this->query()
-            ->where('gym_id', auth()->user()->gym_id)
+            ->where('gym_id', $gymId ?? auth()->user()->gym_id)
             ->whereNull('parent_id')
             ->with([
                 'translations' => function ($query) use ($locale) {
@@ -63,7 +63,7 @@ class CategoryRepository extends BaseRepository implements CategoryInterface
             ->first();
     }
 
-    public function getParentCategoriesWithChildren(string $locale)
+    public function getParentCategoriesWithChildren(string $locale, ?int $gymId = null)
     {
         return $this->model->query()
             ->with([
@@ -75,6 +75,9 @@ class CategoryRepository extends BaseRepository implements CategoryInterface
                 },
             ])
             ->whereNull('parent_id')
+            ->when($gymId !== null, fn ($query) => $query->where('gym_id', $gymId)->with([
+                'children' => fn ($children) => $children->where('gym_id', $gymId),
+            ]))
             ->get()
             ->map(function ($category) {
                 return [

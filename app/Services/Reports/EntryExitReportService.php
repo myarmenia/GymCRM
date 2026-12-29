@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Support\ListPagination;
 use App\Interfaces\Reports\EntryExitReportRepositoryInterface;
 use App\Models\AttendanceSheet;
 use App\Models\Gym;
@@ -19,9 +20,10 @@ class EntryExitReportService
 
     public function report(User $user, array $filters = []): array
     {
+        if (config('permission.teams')) abort_unless(app(\App\Services\Access\SectionAccessService::class)->allows('entry_reports', $user), 403);
         $filters = $this->reportFilters($filters);
         $entries = $this->entryExitReportRepository->entriesForSummary($user, $filters);
-        $paginatedEntries = $this->entryExitReportRepository->paginatedEntries($user, $filters);
+        $paginatedEntries = $this->entryExitReportRepository->paginatedEntries($user, $filters, ListPagination::size());
 
         $this->transformPaginator($paginatedEntries);
 
@@ -35,6 +37,7 @@ class EntryExitReportService
 
     public function exportData(User $user, array $filters = []): array
     {
+        if (config('permission.teams')) abort_unless(app(\App\Services\Access\SectionAccessService::class)->allows('entry_reports', $user), 403);
         $filters = $this->reportFilters($filters);
         $entries = $this->entryExitReportRepository->entriesForExport($user, $filters);
         $rows = $this->transformEntries($entries);
@@ -270,10 +273,10 @@ class EntryExitReportService
                 ['value' => 'visitor', 'label' => __('backend_messages.client')],
                 ['value' => 'guest', 'label' => __('backend_messages.guest')],
             ],
-            'clients' => $user->hasAnyRole(['owner', 'founder'])
+            'clients' => $user->hasRole('owner')
                 ? Gym::query()->orderBy('name')->get(['id', 'name'])
                 : [],
-            'canSelectClient' => $user->hasAnyRole(['owner', 'founder']),
+            'canSelectClient' => $user->hasRole('owner'),
         ];
     }
 

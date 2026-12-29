@@ -103,5 +103,21 @@ class PeopleMembershipAlertTest extends TestCase
                 ->component('People/List')
                 ->where('people.total', 2)
                 ->etc());
+
+        $otherGym = Gym::create(['name' => 'Other gym']);
+        $manager = User::factory()->create(['gym_id' => $otherGym->id]);
+        $manager->assignRole(Role::create(['name' => 'manager', 'guard_name' => 'web', 'g_name' => 'manager']));
+        $nearDate->gyms()->attach($otherGym->id, ['type' => 'guest']);
+        $healthy->gyms()->attach($otherGym->id, ['type' => 'newcomer']);
+
+        $this->actingAs($manager)->get(route('person.list', ['locale' => 'hy', 'membership_alert' => 'expired']))
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->where('people.total', 1)
+                ->where('people.data.0.id', $nearDate->id)
+                ->where('people.data.0.type', 'guest')
+                ->where('people.data.0.membership_alert', 'expired')
+                ->has('people.data.0.memberships', 0)
+                ->has('people.data.0.gyms', 1));
+        $this->assertSame(0, $repository->paginateForUser($manager, 10, ['membership_alert' => 'expiring'])->total());
     }
 }

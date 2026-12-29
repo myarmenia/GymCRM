@@ -321,29 +321,19 @@ const updateTotal = () => {
                     </h6>
                 </div>
                 <div class="card-body p-0">
-                    <div class="table-responsive">
+                    <TableScroll>
                         <table class="table table-sm mb-0">
                             <thead>
                                 <tr>
+                                    <th style="width: 50px" class="text-center"></th>
                                     <th>Service</th>
                                     <th style="width: 80px" class="text-center">Qty</th>
                                     <th style="width: 130px" class="text-end">Price/Unit</th>
                                     <th style="width: 130px" class="text-end">Total</th>
-                                    <th style="width: 50px" class="text-center"></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr v-for="service in group.services" :key="service.id">
-                                    <td>
-                                        <div>
-                                            <i class="ti tabler-settings text-info me-2"></i>
-                                            <span>{{ service.name }}</span>
-                                        </div>
-                                        <small class="text-muted" v-if="service.meta">{{ service.meta }}</small>
-                                    </td>
-                                    <td class="text-center">{{ service.quantity }}</td>
-                                    <td class="text-end">{{ formatCurrency(service.price_per_unit) }}</td>
-                                    <td class="text-end fw-bold">{{ formatCurrency(service.total_price) }}</td>
                                     <td class="text-center">
                                         <button
                                             type="button"
@@ -355,6 +345,16 @@ const updateTotal = () => {
                                             <i class="ti tabler-trash"></i>
                                         </button>
                                     </td>
+                                    <td>
+                                        <div>
+                                            <i class="ti tabler-settings text-info me-2"></i>
+                                            <span>{{ service.name }}</span>
+                                        </div>
+                                        <small class="text-muted" v-if="service.meta">{{ service.meta }}</small>
+                                    </td>
+                                    <td class="text-center">{{ service.quantity }}</td>
+                                    <td class="text-end">{{ formatCurrency(service.price_per_unit) }}</td>
+                                    <td class="text-end fw-bold">{{ formatCurrency(service.total_price) }}</td>
                                 </tr>
                                 <tr v-if="!group.services.length">
                                     <td colspan="5" class="text-center text-muted py-3">
@@ -364,7 +364,7 @@ const updateTotal = () => {
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
                 </div>
             </div>
         </div>

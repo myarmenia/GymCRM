@@ -53,7 +53,7 @@ class SaleContractController extends Controller
     public function reissue(string $locale, int $sale)
     {
         $membershipSale = $this->sale($sale);
-        abort_unless(auth()->user()->hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager']), 403);
+        abort_unless(config('permission.teams') || auth()->user()->hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager']), 403);
         abort_if(SaleContract::query()->where('membership_sale_id', $sale)->where('status', 'pending')->exists(), 409);
         $contract = $this->contracts->issueForSale($membershipSale, forceRevision: true);
         abort_if($contract === null, 422, 'Enable this gym\'s contract settings first.');
@@ -64,7 +64,7 @@ class SaleContractController extends Controller
     public function retry(string $locale, int $sale, int $contract)
     {
         $membershipSale = $this->sale($sale);
-        abort_unless(auth()->user()->hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager']), 403);
+        abort_unless(config('permission.teams') || auth()->user()->hasAnyRole(['owner', 'admin', 'super_admin', 'sales_manager']), 403);
         $document = SaleContract::query()
             ->where('membership_sale_id', $membershipSale->id)
             ->findOrFail($contract);

@@ -39,4 +39,3 @@ class VisitorServiceSessionExpired implements ShouldBroadcastNow
         ];
     }
 }
-

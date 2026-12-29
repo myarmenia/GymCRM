@@ -6,6 +6,7 @@ import { Head, useForm, usePage } from "@inertiajs/vue3";
 import InputError from "@/Components/InputError.vue";
 import InputLabel from "@/Components/InputLabel.vue";
 import PrimaryButton from "@/Components/PrimaryButton.vue";
+import SellerSelection from "./SellerSelection.vue";
 import {
     existingSalaryPercentage,
     fixedSalaryForPrice,
@@ -22,6 +23,7 @@ const props = defineProps({
     membershipPlan: Object,
     membershipCategories: Array,
     scheduleNames: Array,
+    sellerOptions: { type: Array, default: null },
     langs: {
         type: Array,
         default: null,
@@ -52,6 +54,7 @@ const initialSalaryPercentage = existingSalaryPercentage(
 );
 
 const form = useForm({
+    allowed_seller_uuids: null,
     membership_category_id: props.membershipPlan.membership_category_id ?? "",
 
     price: props.membershipPlan.price ?? 0,
@@ -130,6 +133,15 @@ const showDurationValue = computed(() =>
 );
 
 const showVisitFields = computed(() => form.duration_type === "visit");
+const isEditableSingleVisit = computed(() =>
+    !isPlanLocked.value && showVisitFields.value && Number(form.visits_limit) === 1,
+);
+
+watch(isEditableSingleVisit, (singleVisit, wasSingleVisit) => {
+    if (!isPlanLocked.value && (singleVisit || wasSingleVisit)) {
+        form.duration_value = singleVisit ? 0 : null;
+    }
+}, { immediate: true });
 
 const showPeriodFields = computed(() => form.duration_type === "period");
 
@@ -281,6 +293,10 @@ watch(
         }
     },
 );
+
+form.transform(({ allowed_seller_uuids, ...data }) => (
+    allowed_seller_uuids === null ? data : { ...data, allowed_seller_uuids }
+));
 
 const submit = () => {
     form.put(
@@ -487,7 +503,7 @@ const submit = () => {
                             v-model="form.duration_value"
                             type="number"
                             class="form-control"
-                            :disabled="isPlanLocked"
+                            :disabled="isPlanLocked || isEditableSingleVisit"
                         />
 
                         <InputError :message="form.errors.duration_value" />
@@ -747,6 +763,15 @@ const submit = () => {
                         <InputError :message="form.errors.trainers" />
                     </div>
                 </div>
+
+                <SellerSelection
+                    v-if="sellerOptions !== null"
+                    :model-value="form.allowed_seller_uuids ?? membershipPlan.allowed_seller_uuids ?? []"
+                    :sellers="sellerOptions"
+                    :errors="form.errors"
+                    :uses-legacy-rules="form.allowed_seller_uuids === null && membershipPlan.allowed_seller_uuids === null"
+                    @update:model-value="form.allowed_seller_uuids = $event"
+                />
 
                 <div class="mt-4">
                     <label class="form-check">

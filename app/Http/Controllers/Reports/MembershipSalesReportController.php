@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\Reports;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Services\Exports\ReportExcelExportService;
 use App\Services\Reports\MembershipSalesReportService;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MembershipSalesReportController extends Controller
@@ -28,12 +28,13 @@ class MembershipSalesReportController extends Controller
 
     public function index(Request $request)
     {
-        return Inertia::render(
+        return ListPagination::render(
             'Reports/MembershipSales',
             $this->membershipSalesReportService->report(
                 $request->user(),
                 $this->filters($request)
-            )
+            ),
+            'sales',
         );
     }
 

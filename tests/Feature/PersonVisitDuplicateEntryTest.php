@@ -15,6 +15,7 @@ use App\Events\TurnstileEntryDetected;
 use App\Interfaces\AttendanceSheets\AttendanceSheetInterface;
 use App\Interfaces\Turnstile\CheckEntryCodeInterface;
 use App\Interfaces\Turnstile\ClientIdFromTurnstileInterface;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
@@ -125,8 +126,8 @@ class PersonVisitDuplicateEntryTest extends TestCase
             $entryCodeChecker,
             app(AttendanceSheetInterface::class),
         ))->ees((object) [
-            'mac' => [],
-            'entry_code' => 'CARD-1',
+            'mac' => 'TEST-MAC',
+            'entry_code' => 'CARD-1#'.Carbon::parse('2026-09-25 10:00:00', 'Asia/Yerevan')->timestamp,
             'entry_code_type' => 'standart',
         ]);
 

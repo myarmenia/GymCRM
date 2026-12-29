@@ -1,4 +1,5 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed } from "vue";
@@ -10,8 +11,8 @@ const t = (key, replacements = {}) => translate(translationPage.props.translatio
 
 const props = defineProps({
     schedules: {
-        type: Array,
-        default: () => [],
+        type: Object,
+        required: true,
     },
 });
 
@@ -25,7 +26,7 @@ const weekdays = {
     Sunday: t('staff_reports.sunday'),
 };
 
-const normalizedSchedules = computed(() => props.schedules ?? []);
+const normalizedSchedules = computed(() => props.schedules.data ?? []);
 
 const time = (value) => (value ? String(value).slice(0, 5) : "-");
 const weekday = (value) => weekdays[value] ?? value ?? "-";
@@ -60,9 +61,9 @@ const sessionType = (value) =>
 
             <div class="card-body">
                 <h6 class="mb-3">{{ t('staff_reports.working_hours') }}</h6>
-                <div
+                <TableScroll
                     v-if="trainerSchedule.schedule?.schedule_details?.length"
-                    class="table-responsive mb-4"
+                    class="mb-4"
                 >
                     <table class="table table-sm table-bordered mb-0">
                         <thead>
@@ -94,7 +95,7 @@ const sessionType = (value) =>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
                 <p v-else class="text-muted mb-4">
                     {{ t('staff_reports.no_hours_are_specified_in_this_schedule') }}
                 </p>
@@ -134,5 +135,6 @@ const sessionType = (value) =>
                 </p>
             </div>
         </div>
+        <Pagination :paginator="schedules" list="schedules" />
     </Index>
 </template>

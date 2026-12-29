@@ -3,7 +3,8 @@ import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { Head, useForm, usePage } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/Index.vue";
-import { nextTick } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import axios from "axios";
 
 const translationPage = useTranslationPage()
 const t = (key, replacements = {}) => translate(translationPage.props.translations, `app.${key}`, replacements)
@@ -17,11 +18,10 @@ const props = defineProps({
 
 const page = usePage();
 const currentLocale = page.props.locale ?? "en";
-const form = useForm({
-    products: props.products.map((product) => ({
+const productRow = product => ({
         id: product.id,
-        name: product.translations[0].name,
-        measurement_unit: product.measurement_unit.name,
+        name: product.translations[0]?.name ?? product.sku,
+        measurement_unit: product.measurement_unit?.name ?? "—",
         default_purchase_price: product.default_purchase_price,
         default_sale_price: product.default_sale_price,
         available_quantity: Number(product.warehouse_stocks[0]?.quantity ?? 0) +
@@ -32,8 +32,45 @@ const form = useForm({
         description: "",
         purchase_price: 0,
         sale_price: 0,
-    })),
+    });
+const form = useForm({
+    products: props.products.map(productRow),
 });
+
+const search = ref("");
+const options = ref([]);
+const selectedId = ref("");
+const lookupBusy = ref(false);
+const lookupError = ref("");
+const selectableOptions = computed(() => options.value.filter(product => !form.products.some(row => row.id === product.id)));
+let lookupSequence = 0;
+let searchTimer;
+const loadProducts = async () => {
+    const sequence = ++lookupSequence;
+    lookupBusy.value = true;
+    lookupError.value = "";
+    try {
+        const response = await axios.get(route("product-consumptions.lookup", { locale: currentLocale }), { params: { search: search.value } });
+        if (sequence !== lookupSequence) return;
+        options.value = response.data;
+        selectedId.value = "";
+    } catch {
+        if (sequence === lookupSequence) lookupError.value = t("inventory.product_lookup_failed");
+    } finally {
+        if (sequence === lookupSequence) lookupBusy.value = false;
+    }
+};
+const addProduct = () => {
+    const product = selectableOptions.value.find(product => Number(product.id) === Number(selectedId.value));
+    if (product) form.products.push(productRow(product));
+    selectedId.value = "";
+};
+watch(search, () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadProducts, 250);
+});
+onMounted(loadProducts);
+onBeforeUnmount(() => { clearTimeout(searchTimer); lookupSequence++; });
 
 const isInvalidQuantity = (product) => {
     return (
@@ -49,7 +86,7 @@ const isInvalidQuantity = (product) => {
 };
 
 const hasInvalidProducts = () => {
-    return form.products.some((product) => isInvalidQuantity(product));
+    return !form.products.length || form.products.some((product) => isInvalidQuantity(product));
 };
 
 const calculatePrices = (product) => {
@@ -86,8 +123,23 @@ const submit = () => {
             </div>
 
             <div class="card-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-5">
+                        <input v-model="search" class="form-control" :aria-label="t('inventory.search_by_product_name')" :placeholder="t('inventory.search_by_product_name')" />
+                    </div>
+                    <div class="col-md-5">
+                        <select v-model="selectedId" class="form-select" :disabled="lookupBusy" :aria-label="t('inventory.select_product_for_consumption')">
+                            <option value="">{{ t('inventory.select_product_for_consumption') }}</option>
+                            <option v-for="product in selectableOptions" :key="product.id" :value="product.id">{{ product.translations[0]?.name ?? product.sku }} — {{ product.sku }}</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="button" class="btn btn-outline-primary" :disabled="lookupBusy || !selectedId" @click="addProduct">{{ t('inventory.add_product') }}</button>
+                    </div>
+                    <div v-if="lookupError" class="text-danger" role="alert">{{ lookupError }}</div>
+                </div>
                 <form @submit.prevent="submit">
-                    <div class="table-responsive">
+                    <TableScroll>
                         <table class="table table-bordered align-middle">
                             <thead class="table-light">
                                 <tr>
@@ -98,6 +150,7 @@ const submit = () => {
                                     <th>{{ t('people.description') }}</th>
                                     <th>{{ t('inventory.at_purchase_price') }}</th>
                                     <th>{{ t('inventory.at_sale_price') }}</th>
+                                    <th>{{ t('people.action') }}</th>
                                 </tr>
                             </thead>
 
@@ -195,16 +248,19 @@ const submit = () => {
                                     <td>
                                         {{ product.sale_price ?? 0 }}
                                     </td>
+                                    <td>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="form.processing" :aria-label="t('action.delete')" @click="form.products.splice(index, 1)"><i class="icon-base ti tabler-x"></i></button>
+                                    </td>
                                 </tr>
 
                                 <tr v-if="!form.products.length">
-                                    <td colspan="5" class="text-center">
+                                    <td colspan="8" class="text-center">
                                         {{ t('inventory.no_products_selected') }}
                                     </td>
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </TableScroll>
 
                     <div v-if="form.errors.products" class="text-danger mt-2">
                         {{ form.errors.products }}

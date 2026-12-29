@@ -20,7 +20,11 @@ const props = defineProps({
     roles: Array,
     selectedEntryCodeId: Number,
     lastAttendance: Object,
+    canViewStaffList: Boolean,
+    canRecordStaffAttendance: { type: Boolean, default: null },
 });
+
+const canRecordAttendance = computed(() => props.canRecordStaffAttendance ?? !isFounder.value);
 
 const localDateTime = () => {
     const date = new Date();
@@ -37,7 +41,7 @@ const staffAttendanceForm = useForm({
 const staffInside = () => props.lastAttendance?.direction === 'entry';
 
 const recordAttendance = (action) => {
-    if (isFounder.value) {
+    if (!canRecordAttendance.value) {
         return;
     }
 
@@ -99,7 +103,7 @@ const recordAttendance = (action) => {
                 </div>
             </div>
             <div class="card-footer">
-                <div class="border rounded p-3 mb-3">
+                <div v-if="canRecordStaffAttendance !== false" class="border rounded p-3 mb-3">
                     <div class="fw-semibold mb-2">{{ t('operations.staff_entry_exit') }}</div>
                     <input
                         v-model="staffAttendanceForm.manual_datetime"
@@ -113,7 +117,7 @@ const recordAttendance = (action) => {
                         <button
                             type="button"
                             class="btn btn-success"
-                            :disabled="isFounder || staffAttendanceForm.processing || staffInside()"
+                            :disabled="!canRecordAttendance || staffAttendanceForm.processing || staffInside()"
                             @click="recordAttendance('entry')"
                         >
                             {{ t('operations.record_entry') }}
@@ -121,7 +125,7 @@ const recordAttendance = (action) => {
                         <button
                             type="button"
                             class="btn btn-outline-secondary"
-                            :disabled="isFounder || staffAttendanceForm.processing || !staffInside()"
+                            :disabled="!canRecordAttendance || staffAttendanceForm.processing || !staffInside()"
                             @click="recordAttendance('exit')"
                         >
                             {{ t('operations.record_exit') }}
@@ -129,7 +133,7 @@ const recordAttendance = (action) => {
                     </div>
                 </div>
 
-                <Link :href="route('user.list', { locale: currentLocale })" class="btn btn-secondary">
+                <Link v-if="canViewStaffList" :href="route('user.list', { locale: currentLocale })" class="btn btn-secondary">
                     {{ t('staff_reports.return_to_list') }}
                 </Link>
             </div>

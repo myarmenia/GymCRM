@@ -21,6 +21,23 @@ class UpdateOperationStatusRequest extends FormRequest
         }
 
         $user = $this->user();
+        if (config('permission.teams') && ($operation->operationable instanceof \App\Models\Purchase
+            || $operation->operationable instanceof \App\Models\PurchaseRefund)) {
+            $refund = $operation->operationable instanceof \App\Models\PurchaseRefund;
+            $purchase = $refund ? $operation->operationable->purchase : $operation->operationable;
+            $action = $refund ? 'refund' : 'sell';
+            $access = app(\App\Services\Access\PurchaseAccessService::class);
+            return $purchase !== null && $operation->transaction_type === ($refund ? 'refund' : 'sale')
+                && $access->gymId($user, $action) === (int) $purchase->gym_id
+                && (int) $operation->config?->gym_id === (int) $purchase->gym_id;
+        }
+        if (config('permission.teams') && $operation->operationable instanceof \App\Models\VisitorServiceSale) {
+            $access = app(\App\Services\Access\VisitorServiceAccessService::class);
+            $sale = $operation->operationable;
+            return $access->gymId($user) === (int) $sale->gym_id
+                && (int) $operation->config?->gym_id === (int) $sale->gym_id
+                && $access->capabilities($user)[$operation->transaction_type === 'refund' ? 'cancel' : 'sell'];
+        }
         $gymId = $operation->operationable?->membershipSale?->gym_id ?? $operation->config?->gym_id;
 
         return $user && ($user->hasRole('owner') || ($gymId && (int) $user->gym_id === (int) $gymId));

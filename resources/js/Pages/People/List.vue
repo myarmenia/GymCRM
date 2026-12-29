@@ -1,4 +1,6 @@
 <script setup>
+import { useMembershipAccess } from '@/composables/useMembershipAccess'
+import { visitList } from '@/utils/listPagination';
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
@@ -13,18 +15,19 @@ import { useConfirm } from '@/composables/useConfirm';
 
 const props = defineProps({
     people: Object,
+    memberCapabilities: { type: Object, default: null },
     section: { type: String, default: 'clients' },
     entryCodeType: String,
 });
 
-const page = usePage();
+const page = usePage()
+const membershipCan = useMembershipAccess();
 const t = (key, replacements = {}) => translate(page.props.translations, `app.people.${key}`, replacements);
 const contactNoteText = key => translate(page.props.translations, `app.contact_notes.${key}`);
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? "hy");
-const { hasRole, hasAnyRole, roleNames } = useAuth();
-const isSoleManager = computed(() => roleNames.value.length === 1 && roleNames.value[0] === 'manager');
+const { hasRole, hasAnyRole } = useAuth();
 const canManagePeople = computed(() =>
-    hasAnyRole(["sales_manager", "super_admin","manager","admin"]),
+    props.memberCapabilities?.create ?? hasAnyRole(["sales_manager", "super_admin","manager","admin"]),
 );
 const canManagePeopleAction = computed(() =>
     hasAnyRole(["sales_manager", "super_admin","admin"]),
@@ -36,7 +39,7 @@ const canManagePersonVisits = computed(() =>
     hasAnyRole(["manager", "sales_manager", "super_admin","admin"]),
 );
 const canManualScan = computed(() =>
-    hasRole("manager") &&
+    (props.memberCapabilities?.visits ?? hasRole("manager")) &&
     Boolean(page.props.auth?.user?.gym_id) &&
     props.entryCodeType === "rfId",
 );
@@ -99,6 +102,8 @@ const peopleFilterDateFields = computed(() => [
     { value: "birth_date", label: t('birth_date') },
     { value: "created_at", label: t('created_at') },
 ]);
+const canViewServices = computed(() => page.props.visitorServiceCapabilities?.view ?? true);
+const canSellServices = computed(() => page.props.visitorServiceCapabilities?.sell ?? canSalesPersonVisitsForManager.value);
 const personTypeLabel = type => ({
     visitor: t('visitor'),
     guest: t('guest'),
@@ -158,7 +163,7 @@ watch(
 );
 
 const applyFilters = (payload) => {
-    router.get(
+    visitList(
         route("person.list", { locale: currentLocale.value }),
         { ...payload, section: props.section },
         {
@@ -174,7 +179,7 @@ const resetFilters = () => {
         date_field: "created_at",
     };
 
-    router.get(
+    visitList(
         route("person.list", { locale: currentLocale.value }),
         { section: props.section },
         {
@@ -331,11 +336,12 @@ const submitManualScan = async () => {
                 </Link>
             </div>
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('actions') }}</th>
                                 <th>{{ t('name') }}</th>
                                 <th>{{ t('surname') }}</th>
                                 <th>{{ t('email') }}</th>
@@ -344,11 +350,10 @@ const submitManualScan = async () => {
                                 <th>{{ t('birth_date') }}</th>
                                 <th>{{ t('type') }}</th>
                                 <th>{{ t('membership') }}</th>
-                                <th v-if="section === 'clients'">{{ t('active_visitor_services') }}</th>
+                                <th v-if="section === 'clients' && canViewServices">{{ t('active_visitor_services') }}</th>
                                 <th v-if="hasRole('owner')">
                                     {{ t('gyms') }}
                                 </th>
-                                <th>{{ t('actions') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -357,6 +362,125 @@ const submitManualScan = async () => {
                                 'membership-alert-expiring': person.membership_alert === 'expiring',
                             }">
                                 <td>{{ person.id }}</td>
+                                <td>
+                                    <div class="dropdown">
+                                        <button
+                                            type="button"
+                                            class="btn p-0 dropdown-toggle hide-arrow"
+                                            data-bs-toggle="dropdown"
+                                        >
+                                            <i class="icon-base ti tabler-dots-vertical"></i>
+                                        </button>
+                                        <div class="dropdown-menu">
+                                            <Link
+                                                v-if="person.memberActions?.profile ?? true"
+                                                class="dropdown-item waves-effect"
+                                                :href="
+                                                    route('person.profile', {
+                                                        locale: currentLocale,
+                                                        id: person.id,
+                                                    })
+                                                "
+                                            >
+                                                <i class="icon-base ti tabler-eye me-1"></i>
+                                                {{ t('view_profile') }}
+                                            </Link>
+                                            <Link
+                                                v-if="membershipCan('sell', canSalesPersonVisitsForManager)"
+                                                class="dropdown-item waves-effect"
+                                                :href="
+                                                    route('membership_sale.create', {
+                                                        locale: currentLocale,
+                                                        person: person.id,
+                                                    })
+                                                "
+                                            >
+                                                <i class="icon-base ti tabler-credit-card-pay me-1"></i>
+                                                {{ t('sell_membership') }}
+                                            </Link>
+                                            <Link
+                                                v-if="canSellServices && section === 'clients' && person.type !== 'guest'"
+                                                class="dropdown-item waves-effect"
+                                                :href="route('visitor-services.sales.create', {
+                                                    locale: currentLocale,
+                                                    person: person.id,
+                                                })"
+                                            >
+                                                <i class="icon-base ti tabler-clock-dollar me-1"></i>
+                                                {{ translate(page.props.translations, 'app.visitor_services.sell') }}
+                                            </Link>
+                                            <Link
+                                                v-if="membershipCan('sell', canSalesPersonVisitsForManager) && section === 'newcomers'"
+                                                class="dropdown-item waves-effect"
+                                                :href="
+                                                    route('membership_sale.create', {
+                                                        locale: currentLocale,
+                                                        person: person.id,
+                                                        single_visit: 1,
+                                                    })
+                                                "
+                                            >
+                                                <i class="icon-base ti tabler-ticket me-1"></i>
+                                                {{ contactNoteText('single_visit_sale') }}
+                                            </Link>
+                                            <Link
+                                                v-if="person.memberActions?.visits ?? canManagePersonVisits"
+                                                class="dropdown-item waves-effect"
+                                                :href="
+                                                    route('person.visits', {
+                                                        locale: currentLocale,
+                                                        id: person.id,
+                                                    })
+                                                "
+                                            >
+                                                <i class="icon-base ti tabler-walk me-1"></i>
+                                                {{ t('visits_management') }}
+                                            </Link>
+                                            <Link
+                                                v-if="person.memberActions?.update ?? canEditPeople"
+                                                class="dropdown-item waves-effect"
+                                                :href="
+                                                    route('person.edit', {
+                                                        locale: currentLocale,
+                                                        id: person.id,
+                                                    })
+                                                "
+                                            >
+                                                <i class="icon-base ti tabler-pencil me-1"></i>
+                                                {{ t('edit') }}
+                                            </Link>
+                                            <button
+                                                v-if="(person.memberActions?.block ?? canManagePeopleAction) && !person.is_blocked"
+                                                type="button"
+                                                class="dropdown-item waves-effect text-danger"
+                                                :disabled="blockingPersonId === person.id"
+                                                @click="blockPerson(person)"
+                                            >
+                                                <i class="icon-base ti tabler-ban me-1"></i>
+                                                {{ t('block_user') }}
+                                            </button>
+                                            <a
+                                                v-if="person.memberActions?.delete ?? canManagePeopleAction"
+                                                class="dropdown-item waves-effect"
+                                                href="javascript:void(0);"
+                                            >
+                                                <DeleteButton
+                                                    :model="'people'"
+                                                    :prefix="'tables'"
+                                                    :model-id="person.id"
+                                                    @deleted="
+                                                        peopleList =
+                                                            peopleList.filter(
+                                                                (p) =>
+                                                                    p.id !==
+                                                                    $event,
+                                                            )
+                                                    "
+                                                />
+                                            </a>
+                                        </div>
+                                    </div>
+                                </td>
                                 <td>
                                     {{ person.name || '-' }}
                                     <span
@@ -400,7 +524,7 @@ const submitManualScan = async () => {
                                     </div>
                                     <span v-else>{{ t('no') }}</span>
                                 </td>
-                                <td v-if="section === 'clients'" style="min-width: 180px; white-space: normal">
+                                <td v-if="section === 'clients' && canViewServices" style="min-width: 180px; white-space: normal">
                                     <div v-if="person.active_visitor_services?.length" class="d-flex flex-wrap gap-1">
                                         <span v-for="service in person.active_visitor_services" :key="service.id" class="badge bg-label-primary">
                                             {{ service.name }}
@@ -414,132 +538,14 @@ const submitManualScan = async () => {
                                     </span>
                                     <span v-else>-</span>
                                 </td>
-                                <td>
-                                    <div class="dropdown">
-                                        <button
-                                            type="button"
-                                            class="btn p-0 dropdown-toggle hide-arrow"
-                                            data-bs-toggle="dropdown"
-                                        >
-                                            <i class="icon-base ti tabler-dots-vertical"></i>
-                                        </button>
-                                        <div class="dropdown-menu">
-                                            <Link
-                                                class="dropdown-item waves-effect"
-                                                :href="
-                                                    route('person.profile', {
-                                                        locale: currentLocale,
-                                                        id: person.id,
-                                                    })
-                                                "
-                                            >
-                                                <i class="icon-base ti tabler-eye me-1"></i>
-                                                {{ t('view_profile') }}
-                                            </Link>
-                                            <Link
-                                                v-if="canSalesPersonVisitsForManager && (section !== 'newcomers' || !isSoleManager)"
-                                                class="dropdown-item waves-effect"
-                                                :href="
-                                                    route('membership_sale.create', {
-                                                        locale: currentLocale,
-                                                        person: person.id,
-                                                    })
-                                                "
-                                            >
-                                                <i class="icon-base ti tabler-credit-card-pay me-1"></i>
-                                                {{ t('sell_membership') }}
-                                            </Link>
-                                            <Link
-                                                v-if="canSalesPersonVisitsForManager && section === 'clients' && person.type !== 'guest'"
-                                                class="dropdown-item waves-effect"
-                                                :href="route('visitor-services.sales.create', {
-                                                    locale: currentLocale,
-                                                    person: person.id,
-                                                })"
-                                            >
-                                                <i class="icon-base ti tabler-clock-dollar me-1"></i>
-                                                {{ translate(page.props.translations, 'app.visitor_services.sell') }}
-                                            </Link>
-                                            <Link
-                                                v-if="canSalesPersonVisitsForManager && section === 'newcomers'"
-                                                class="dropdown-item waves-effect"
-                                                :href="
-                                                    route('membership_sale.create', {
-                                                        locale: currentLocale,
-                                                        person: person.id,
-                                                        single_visit: 1,
-                                                    })
-                                                "
-                                            >
-                                                <i class="icon-base ti tabler-ticket me-1"></i>
-                                                {{ contactNoteText('single_visit_sale') }}
-                                            </Link>
-                                            <Link
-                                                v-if="canManagePersonVisits"
-                                                class="dropdown-item waves-effect"
-                                                :href="
-                                                    route('person.visits', {
-                                                        locale: currentLocale,
-                                                        id: person.id,
-                                                    })
-                                                "
-                                            >
-                                                <i class="icon-base ti tabler-walk me-1"></i>
-                                                {{ t('visits_management') }}
-                                            </Link>
-                                            <Link
-                                                v-if="canEditPeople"
-                                                class="dropdown-item waves-effect"
-                                                :href="
-                                                    route('person.edit', {
-                                                        locale: currentLocale,
-                                                        id: person.id,
-                                                    })
-                                                "
-                                            >
-                                                <i class="icon-base ti tabler-pencil me-1"></i>
-                                                {{ t('edit') }}
-                                            </Link>
-                                            <button
-                                                v-if="canManagePeopleAction && !person.is_blocked"
-                                                type="button"
-                                                class="dropdown-item waves-effect text-danger"
-                                                :disabled="blockingPersonId === person.id"
-                                                @click="blockPerson(person)"
-                                            >
-                                                <i class="icon-base ti tabler-ban me-1"></i>
-                                                {{ t('block_user') }}
-                                            </button>
-                                            <a
-                                                v-if="canManagePeopleAction"
-                                                class="dropdown-item waves-effect"
-                                                href="javascript:void(0);"
-                                            >
-                                                <DeleteButton
-                                                    :model="'people'"
-                                                    :prefix="'tables'"
-                                                    :model-id="person.id"
-                                                    @deleted="
-                                                        peopleList =
-                                                            peopleList.filter(
-                                                                (p) =>
-                                                                    p.id !==
-                                                                    $event,
-                                                            )
-                                                    "
-                                                />
-                                            </a>
-                                        </div>
-                                    </div>
-                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="people" />
             </div>
         </div>
     </Index>

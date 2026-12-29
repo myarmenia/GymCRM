@@ -27,6 +27,7 @@ class CommissionsReportService
 
     public function report(User $user, array $filters = []): array
     {
+        $user = app(\App\Services\Access\SectionAccessService::class)->reportActor($user, 'salary_reports');
         $filters = $this->reportFilters($filters);
 
         $trainerCommissions = $this->commissionsReportRepository->paginatedTrainerCommissions($user, $filters);
@@ -73,6 +74,7 @@ class CommissionsReportService
 
     public function exportData(User $user, array $filters = []): array
     {
+        $user = app(\App\Services\Access\SectionAccessService::class)->reportActor($user, 'salary_reports');
         $resolvedFilters = $this->reportFilters($filters);
         $tab = ($filters['tab'] ?? null) === 'salesperson' ? 'salesperson' : 'trainer';
 

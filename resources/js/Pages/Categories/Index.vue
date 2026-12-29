@@ -1,7 +1,8 @@
 <script setup>
+import Pagination from '@/Components/Pagination.vue';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head, Link, usePage } from "@inertiajs/vue3";
 import DeleteButton from "@/Components/DeleteButton.vue";
@@ -23,7 +24,6 @@ const props = defineProps({
 });
 
 const categories = ref([...(props.categories.data ?? [])]);
-console.log("categories", props.categories.data);
 const openedCategory = ref(null);
 const errorModalMessage = ref("");
 const showDeleteError = (message) => {
@@ -42,6 +42,8 @@ const page = usePage();
 const isFounder = computed(() =>
     page.props.auth?.user?.roles?.some((role) => role.name === "founder"),
 );
+
+const canManageCategories = computed(() => page.props.inventoryCapabilities?.categories ?? !isFounder.value);
 
 const currentLocale = page.props.locale ?? "en";
 
@@ -64,6 +66,7 @@ const removeSubCategory = (categoryId, subId) => {
         (sub) => sub.id !== subId,
     );
 };
+watch(() => props.categories.data, rows => { categories.value = [...rows] })
 </script>
 
 <template>
@@ -80,7 +83,7 @@ const removeSubCategory = (categoryId, subId) => {
                 </div>
 
                 <Link
-                    v-if="!isFounder"
+                    v-if="canManageCategories"
                     :href="
                         route('categories.create', { locale: currentLocale })
                     "
@@ -92,15 +95,15 @@ const removeSubCategory = (categoryId, subId) => {
             </div>
 
             <div class="card border-0 shadow-sm">
-                <div class="table-responsive">
+                <TableScroll>
                     <table class="table align-middle mb-0">
                         <thead class="table-light">
                             <tr>
+                                <th class="text-end">{{ t('people.action') }}</th>
                                 <th width="60"></th>
                                 <th>{{ t('people.category') }}</th>
-                                <th>{{ t('inventory.subcategory') }}</th>
                                 <!-- <th>Status</th> -->
-                                <th class="text-end">{{ t('people.action') }}</th>
+                                <th>{{ t('inventory.subcategory') }}</th>
                             </tr>
                         </thead>
 
@@ -114,47 +117,8 @@ const removeSubCategory = (categoryId, subId) => {
                                     style="cursor: pointer"
                                     @click="toggleCategory(category.id)"
                                 >
-                                    <td>
-                                        <button class="btn btn-sm btn-icon">
-                                            <i
-                                                class="icon-base ti tabler-chevron-down transition-icon"
-                                                :class="{
-                                                    rotated:
-                                                        openedCategory ===
-                                                        category.id,
-                                                }"
-                                            ></i>
-                                        </button>
-                                    </td>
-
-                                    <td>
-                                        <div
-                                            class="d-flex align-items-center gap-3"
-                                        >
-                                            <div>
-                                                <h6 class="mb-0 fw-semibold">
-                                                    {{ category.name }}
-                                                </h6>
-                                            </div>
-                                        </div>
-                                    </td>
-
-                                    <td>
-                                        <span class="badge bg-label-primary">
-                                            {{ t('inventory.available_units', {
-                                                count: category.subcategories?.length ?? 0,
-                                            }) }}
-                                        </span>
-                                    </td>
-
-                                    <!-- <td>
-                                        <span class="badge bg-label-success">
-                                            Active
-                                        </span>
-                                    </td> -->
-
                                     <td class="text-end">
-                                        <div v-if="!isFounder" class="dropdown">
+                                        <div v-if="canManageCategories" class="dropdown">
                                             <button
                                                 class="btn btn-sm btn-icon"
                                                 data-bs-toggle="dropdown"
@@ -166,7 +130,7 @@ const removeSubCategory = (categoryId, subId) => {
                                             </button>
 
                                             <div
-                                                class="dropdown-menu dropdown-menu-end"
+                                                class="dropdown-menu"
                                             >
                                                 <Link
                                                     class="product-action-item"
@@ -237,6 +201,45 @@ const removeSubCategory = (categoryId, subId) => {
                                             </div>
                                         </div>
                                     </td>
+
+                                    <td>
+                                        <button class="btn btn-sm btn-icon">
+                                            <i
+                                                class="icon-base ti tabler-chevron-down transition-icon"
+                                                :class="{
+                                                    rotated:
+                                                        openedCategory ===
+                                                        category.id,
+                                                }"
+                                            ></i>
+                                        </button>
+                                    </td>
+
+                                    <td>
+                                        <div
+                                            class="d-flex align-items-center gap-3"
+                                        >
+                                            <div>
+                                                <h6 class="mb-0 fw-semibold">
+                                                    {{ category.name }}
+                                                </h6>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <!-- <td>
+                                        <span class="badge bg-label-success">
+                                            Active
+                                        </span>
+                                    </td> -->
+
+                                    <td>
+                                        <span class="badge bg-label-primary">
+                                            {{ t('inventory.available_units', {
+                                                count: category.subcategories?.length ?? 0,
+                                            }) }}
+                                        </span>
+                                    </td>
                                 </tr>
 
                                 <!-- SUBCATEGORIES -->
@@ -289,7 +292,7 @@ const removeSubCategory = (categoryId, subId) => {
                                                         </div>
 
                                                         <div
-                                                            v-if="!isFounder"
+                                                            v-if="canManageCategories"
                                                             class="d-flex align-items-center gap-2"
                                                         >
                                                             <Link
@@ -338,7 +341,10 @@ const removeSubCategory = (categoryId, subId) => {
                             </template>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
+                    <div class="card-footer">
+                        <Pagination :paginator="props.categories" list="categories" />
+                    </div>
             </div>
         </div>
         <div

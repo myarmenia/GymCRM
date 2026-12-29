@@ -12,9 +12,17 @@ class EnsureVisitorServiceEditor
     {
         $user = $request->user();
 
-        $allowed = $area === 'catalog'
+        if (config('permission.teams')) {
+            $access = app(\App\Services\Access\VisitorServiceAccessService::class);
+            $access->authorize($user, $access->action($request->route()->getActionMethod()));
+            return $next($request);
+        }
+
+        $allowed = $area === 'view'
+            ? $user?->hasAnyRole(['super_admin', 'sales_manager', 'manager'])
+            : ($area === 'catalog'
             ? $user?->hasAnyRole(['super_admin', 'sales_manager'])
-            : ($user?->hasAnyRole(['sales_manager', 'manager']) && ! $user->hasRole('super_admin'));
+            : ($user?->hasAnyRole(['sales_manager', 'manager']) && ! $user->hasRole('super_admin')));
 
         abort_unless($allowed, 403);
 

@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Membership;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Models\TrainerCommission;
 use Illuminate\Support\Facades\Auth;
-use Inertia\Inertia;
 
 class TrainerCommissionController extends Controller
 {
@@ -25,11 +25,11 @@ class TrainerCommissionController extends Controller
                 });
             })
             ->orderByDesc('id')
-            ->paginate(10)
+            ->paginate(ListPagination::size())
             ->withQueryString();
 
-        return Inertia::render('TrainerCommissions/List', [
+        return ListPagination::render('TrainerCommissions/List', [
             'commissions' => $commissions,
-        ]);
+        ], 'commissions');
     }
 }

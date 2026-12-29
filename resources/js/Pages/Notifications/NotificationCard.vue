@@ -91,7 +91,7 @@ const formatDate = value => value ? String(value).slice(0, 16).replace('T', ' ')
                         {{ t('sales.client') }}
                     </span>
                     <Link
-                        v-if="notification.about"
+                        v-if="notification.about && page.props.canViewMemberProfile !== false"
                         class="fw-medium person-link"
                         :href="route('person.profile', {
                             locale: currentLocale,
@@ -104,7 +104,7 @@ const formatDate = value => value ? String(value).slice(0, 16).replace('T', ' ')
                         v-else
                         class="text-muted"
                     >
-                        -
+                        {{ notification.about ? personName(notification.about) : '-' }}
                     </span>
                 </div>
                 <div class="text-muted small">

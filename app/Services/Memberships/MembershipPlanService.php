@@ -4,6 +4,7 @@ namespace App\Services\Memberships;
 
 use App\Interfaces\Memberships\MembershipPlanInterface;
 use App\Models\MembershipPlan;
+use App\Models\User;
 use App\Repositories\Memberships\MembershipCategoryRepository;
 use App\Repositories\ScheduleName\ScheduleNameRepository;
 use Illuminate\Support\Facades\DB;
@@ -17,10 +18,10 @@ class MembershipPlanService
         protected MembershipSalaryCalculator $salaryCalculator,
     ) {}
 
-    public function getAllPaginated()
+    public function getAllPaginated(int $perPage = 10)
     {
         return $this->membershipPlanRepository->paginate(
-            10,
+            $perPage,
             ['gym_id' => auth()->user()->gym_id],
             ['translations', 'MembershipCategory'],
         );
@@ -31,13 +32,14 @@ class MembershipPlanService
     {
         return [
             'membershipCategories' => $this->membershipPlanRepository->getCreateData(),
+            'sellerOptions' => $this->sellerOptions(auth()->user()->gym_id),
             'scheduleNames' => $this->scheduleNameRepository->getAllWithTrainerByGym(),
         ];
     }
 
     public function store(array $data): MembershipPlan
     {
-        $data = $this->normalizeSalaryData($data);
+        $data = $this->normalizePlanData($data);
 
         return DB::transaction(function () use ($data): MembershipPlan {
             /** @var MembershipPlan $membershipPlan */
@@ -54,8 +56,11 @@ class MembershipPlanService
     /** @return array<string, mixed> */
     public function edit(string $locale, int $id): array
     {
+        $membershipPlan = $this->membershipPlanRepository->findForEdit($id, $locale);
+
         return [
-            'membershipPlan' => $this->membershipPlanRepository->findForEdit($id, $locale),
+            'membershipPlan' => $membershipPlan,
+            'sellerOptions' => $this->sellerOptions($membershipPlan['gym_id']),
             'membershipCategories' => $this->membershipCategoryRepository->getAllForSelectByGymId(),
             'scheduleNames' => $this->scheduleNameRepository->getAllWithTrainerByGym(),
         ];
@@ -65,8 +70,8 @@ class MembershipPlanService
     {
         DB::transaction(function () use ($id, $data): void {
             /** @var MembershipPlan $membershipPlan */
-            $membershipPlan = $this->membershipPlanRepository->findOrFail($id);
-            $data = $this->normalizeSalaryData(
+            $membershipPlan = $this->membershipPlanRepository->query()->lockForUpdate()->findOrFail($id);
+            $data = $this->normalizePlanData(
                 $data,
                 $membershipPlan->is_locked ? $membershipPlan->price : null,
             );
@@ -92,11 +97,38 @@ class MembershipPlanService
                 $data['trainers'] ?? [],
             ) || $aggregateChanged;
 
+            if (isset($data['allowed_seller_uuids'])) {
+                $membershipPlan->allowed_seller_uuids = $data['allowed_seller_uuids'];
+                $aggregateChanged = $membershipPlan->isDirty('allowed_seller_uuids') || $aggregateChanged;
+            }
+
             if ($aggregateChanged) {
                 $membershipPlan->version = $startingVersion + 1;
                 $membershipPlan->save();
             }
         });
+    }
+
+    private function sellerOptions(?int $gymId): ?array
+    {
+        if (! auth()->user()->canAssignMembershipSellers()) {
+            return null;
+        }
+
+        return User::query()
+            ->membershipSellers($gymId)
+            ->orderBy('name')
+            ->orderBy('surname')
+            ->orderBy('id')
+            ->get(['id', 'uuid', 'name', 'surname'])
+            ->map(fn (User $seller): array => [
+                'uuid' => $seller->uuid,
+                'name' => $seller->name,
+                'surname' => $seller->surname,
+                'roles' => array_values(array_filter(User::MEMBERSHIP_SELLER_ROLES,
+                    fn (string $role): bool => $seller->hasStoredRoleName($role))),
+            ])
+            ->all();
     }
 
     /** @return array<string, mixed> */
@@ -201,10 +233,14 @@ class MembershipPlanService
     }
 
     /** @return array<string, mixed> */
-    private function normalizeSalaryData(
+    private function normalizePlanData(
         array $data,
         int|float|string|null $priceOverride = null,
     ): array {
+        if (isset($data['allowed_seller_uuids'])) {
+            sort($data['allowed_seller_uuids'], SORT_STRING);
+        }
+
         $price = (float) ($priceOverride ?? $data['price'] ?? 0);
 
         $data['price_type'] = 'percent';

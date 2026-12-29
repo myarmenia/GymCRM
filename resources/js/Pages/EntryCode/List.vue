@@ -1,10 +1,11 @@
 <script setup>
+import { visitList } from '@/utils/listPagination';
 import { translate } from '/resources/js/trans'
 import { usePage as useTranslationPage } from '@inertiajs/vue3'
 import { computed, ref, watch } from "vue";
 import Index from "@/Layouts/Index.vue";
 import { Head } from "@inertiajs/vue3";
-import { Link, router, usePage } from "@inertiajs/vue3";
+import { Link, usePage } from "@inertiajs/vue3";
 import { useTrans } from "/resources/js/trans";
 import ToggleStatus from "@/Components/ToggleStatus.vue";
 import DeleteButton from "@/Components/DeleteButton.vue";
@@ -26,6 +27,10 @@ const props = defineProps({
 const page = usePage();
 const currentLocale = computed(() => page.props.lang ?? page.props.locale ?? "hy");
 const { hasRole } = useAuth();
+
+const codeCapabilities = computed(() => page.props.entryCodeCapabilities ?? {
+    create: !hasRole('founder'), update: !hasRole('founder'), delete: !hasRole('founder'),
+});
 
 const entryCodesList = ref(props.entryCodes.data);
 const pagination = ref(props.entryCodes);
@@ -75,7 +80,7 @@ watch(
 );
 
 const applyFilters = (payload) => {
-    router.get(
+    visitList(
         route("entry-code.list", { locale: currentLocale.value }),
         payload,
         {
@@ -89,7 +94,7 @@ const applyFilters = (payload) => {
 const resetFilters = () => {
     filters.value = {};
 
-    router.get(
+    visitList(
         route("entry-code.list", { locale: currentLocale.value }),
         {},
         {
@@ -127,7 +132,7 @@ const resetFilters = () => {
             >
                 <h5 class="mb-0">{{ t('operations.entry_code_list') }}</h5>
                 <Link
-                    v-if="!hasRole('founder')"
+                    v-if="codeCapabilities.create"
                     class="btn create-new btn-primary"
                     tabindex="0"
                     type="button"
@@ -144,26 +149,77 @@ const resetFilters = () => {
                 </Link>
             </div>
             <div class="card-body">
-                <div class="table-responsive text-nowrap">
+                <TableScroll class="text-nowrap">
                     <table class="table table-bordered">
                         <thead>
                             <tr>
                                 <th>ID</th>
+                                <th>{{ t('action.action') }}</th>
                                 <th>{{ t('operations.token') }}</th>
                                 <th>{{ t('people.type') }}</th>
                                 <th>{{ t('people.gym') }}</th>
                                 <th>{{ t('status.status') }}</th>
                                 <th>{{ t('operations.activation') }}</th>
-                                <th>{{ t('action.action') }}</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="code in entryCodesList" :key="code.id">
                                 <td>{{ code.id }}</td>
+                                <td>
+                                    <div v-if="codeCapabilities.update || codeCapabilities.delete" class="dropdown">
+                                        <button
+                                            type="button"
+                                            class="btn p-0 dropdown-toggle hide-arrow"
+                                            data-bs-toggle="dropdown"
+                                        >
+                                            <i class="icon-base ti tabler-dots-vertical"></i>
+                                        </button>
+                                        <div class="dropdown-menu">
+                                            <a v-if="codeCapabilities.update" class="dropdown-item waves-effect" href="javascript:void(0);">
+                                              <ToggleStatus
+                                                    :model="'entry-codes'"
+                                                    :model-id="code.id"
+                                                    :prefix="'entry-code'"
+                                                    :locale="currentLocale"
+                                                    :active="Boolean(code.status)"
+                                                    :column="'status'"
+                                                    :label="''"
+                                                    @update="code.status = $event"
+                                                />
+                                            </a>
+                                            <Link
+                                                v-if="codeCapabilities.update"
+                                                class="dropdown-item waves-effect"
+                                                :href="
+                                                    route('entry-code.edit', {
+                                                        locale: currentLocale,
+                                                        id: code.id,
+                                                    })
+                                                "
+                                            >
+                                                <i class="icon-base ti tabler-pencil me-1"></i>
+                                                {{ t('action.edit') }}
+                                            </Link>
+                                            <a v-if="codeCapabilities.delete" class="dropdown-item waves-effect" href="javascript:void(0);">
+                                                <DeleteButton
+                                                    :model="'entry-codes'"
+                                                    :prefix="'tables'"
+                                                    :model-id="code.id"
+                                                    @deleted="
+                                                        entryCodesList = entryCodesList.filter(
+                                                            (c) => c.id !== $event
+                                                        )
+                                                    "
+                                                />
+                                            </a>
+                                        </div>
+                                    </div>
+                                </td>
                                 <td>{{ code.token }}</td>
                                 <td>{{ code.type }}</td>
-                                <td>{{ code.gym?.name ?? '-' }}</td>
                                 <!-- Status (active/inactive) -->
+                                <td>{{ code.gym?.name ?? '-' }}</td>
+                                <!-- Activation (additional flag) -->
                                 <td>
                                     <span
                                         class="badge me-1"
@@ -180,7 +236,7 @@ const resetFilters = () => {
                                         }}
                                     </span>
                                 </td>
-                                <!-- Activation (additional flag) -->
+                                <!-- Actions -->
                                 <td>
                                     <span
                                         class="badge me-1"
@@ -193,64 +249,14 @@ const resetFilters = () => {
                                         {{ code.activation ? t('operations.activated') : t('operations.not_activated') }}
                                     </span>
                                 </td>
-                                <!-- Actions -->
-                                <td>
-                                    <div v-if="!hasRole('founder')" class="dropdown">
-                                        <button
-                                            type="button"
-                                            class="btn p-0 dropdown-toggle hide-arrow"
-                                            data-bs-toggle="dropdown"
-                                        >
-                                            <i class="icon-base ti tabler-dots-vertical"></i>
-                                        </button>
-                                        <div class="dropdown-menu">
-                                            <a class="dropdown-item waves-effect" href="javascript:void(0);">
-                                              <ToggleStatus
-                                                    :model="'entry-codes'"
-                                                    :model-id="code.id"
-                                                    :prefix="'entry-code'"
-                                                    :locale="currentLocale"
-                                                    :active="Boolean(code.status)"
-                                                    :column="'status'"
-                                                    :label="''"
-                                                    @update="code.status = $event"
-                                                />
-                                            </a>
-                                            <Link
-                                                class="dropdown-item waves-effect"
-                                                :href="
-                                                    route('entry-code.edit', {
-                                                        locale: currentLocale,
-                                                        id: code.id,
-                                                    })
-                                                "
-                                            >
-                                                <i class="icon-base ti tabler-pencil me-1"></i>
-                                                {{ t('action.edit') }}
-                                            </Link>
-                                            <a class="dropdown-item waves-effect" href="javascript:void(0);">
-                                                <DeleteButton
-                                                    :model="'entry-codes'"
-                                                    :prefix="'tables'"
-                                                    :model-id="code.id"
-                                                    @deleted="
-                                                        entryCodesList = entryCodesList.filter(
-                                                            (c) => c.id !== $event
-                                                        )
-                                                    "
-                                                />
-                                            </a>
-                                        </div>
-                                    </div>
-                                </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
+                </TableScroll>
             </div>
 
             <div class="card-footer">
-                <Pagination :links="pagination.links" />
+                <Pagination :paginator="pagination" list="entryCodes" />
             </div>
         </div>
     </Index>

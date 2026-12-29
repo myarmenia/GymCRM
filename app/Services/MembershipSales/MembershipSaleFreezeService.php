@@ -271,6 +271,7 @@ class MembershipSaleFreezeService
     protected function getById(int $id): MembershipSale
     {
         $user = Auth::user();
+        app(MembershipAccessService::class)->authorize('freeze', MembershipSale::query()->findOrFail($id));
 
         return $this->membershipSaleRepository
             ->query()

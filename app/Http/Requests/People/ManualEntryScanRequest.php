@@ -9,6 +9,11 @@ class ManualEntryScanRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        if (config('permission.teams')) {
+            $user = $this->user();
+            return app(\App\Services\People\MemberAccessService::class)->capabilities($user)['visits']
+                || app(\App\Services\Access\AccessService::class)->allows($user, 'staff.attendance.record', $user?->gym);
+        }
         return $this->user()?->hasRole('manager') ?? false;
     }
 

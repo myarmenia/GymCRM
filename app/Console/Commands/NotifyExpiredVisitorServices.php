@@ -17,6 +17,7 @@ class NotifyExpiredVisitorServices extends Command
 
     public function handle(NotificationService $notifications): int
     {
+        $recipientsByGym = [];
         VisitorServiceUse::query()
             ->with('sale.person')
             ->whereNotNull('expires_at')
@@ -24,16 +25,21 @@ class NotifyExpiredVisitorServices extends Command
             ->whereNull('notification_sent_at')
             ->where('expiry_alerts_enabled', true)
             ->orderBy('id')
-            ->chunkById(100, function ($uses) use ($notifications) {
+            ->chunkById(100, function ($uses) use ($notifications, &$recipientsByGym) {
                 foreach ($uses as $use) {
                     $sale = $use->sale;
                     if (! $sale || ! $sale->person) {
                         continue;
                     }
-                    $recipients = User::query()
-                        ->role(['sales_manager', 'manager'])
-                        ->where('gym_id', $sale->gym_id)
-                        ->pluck('id');
+                    if (config('permission.teams')) {
+                        $recipients = $recipientsByGym[$sale->gym_id] ??= User::query()
+                            ->where('gym_id', $sale->gym_id)->where('active', true)->get()
+                            ->filter(fn (User $user) => app(\App\Services\Access\VisitorServiceAccessService::class)->capabilities($user)['view'])
+                            ->pluck('id');
+                    } else {
+                        $recipients = User::query()->role(['sales_manager', 'manager'])
+                            ->where('gym_id', $sale->gym_id)->pluck('id');
+                    }
                     if ($recipients->isEmpty()) {
                         continue;
                     }

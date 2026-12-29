@@ -7,6 +7,7 @@ return [
         'cannot_cancel' => 'This freeze has already been cancelled or ended.',
     ],
     'contact_notes' => [
+        'invalid_contact_owner' => 'Select a manager or sales manager from this gym.',
         'already_linked' => 'This phone is already linked to the selected main contact.',
         'standalone_required' => 'Only a standalone main contact can be linked here.',
     ],
@@ -60,7 +61,7 @@ return [
         'card_receipt_check_unavailable' => 'This receipt cannot be checked. Review the original device, cashier and operation status.',
         'hdm_operation_exists' => 'An HDM operation already exists for this payment. Check its result before sending again.',
         'current_hdm_cashier_missing' => 'The current CRM user has no active cashier assigned to this HDM device. Configure the assignment in HDM settings.',
-        'contact_note_manager_required' => 'This contact note belongs to another sales manager.',
+        'contact_note_manager_required' => 'This contact belongs to another staff member.',
         'invalid_sales_manager' => 'Select a sales manager from this gym.',
         'discount_type_required' => 'The discount type is required.',
         'discount_value_required' => 'The discount value is required.',

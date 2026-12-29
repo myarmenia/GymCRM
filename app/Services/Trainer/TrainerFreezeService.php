@@ -25,6 +25,8 @@ class TrainerFreezeService
 
     public function freeze(int $trainerId, array $data): TrainerFreeze
     {
+        if (config('permission.teams')) app(\App\Services\Access\SectionAccessService::class)->trainer($trainerId);
+
         $start = Carbon::parse($data['start_date'])->startOfDay();
         $end = Carbon::parse($data['end_date'])->startOfDay();
         if ($start->lt(today()) || $end->lt($start)) {
@@ -34,7 +36,7 @@ class TrainerFreezeService
         $membershipIds = [];
         $freeze = DB::transaction(function () use ($trainerId, $start, $end, &$membershipIds): TrainerFreeze {
             $trainer = User::query()->whereKey($trainerId)
-                ->whereHas('roles', fn ($query) => $query->where('roles.id', 7))
+                ->withTrainerRole()
                 ->when(! Auth::user()->hasRole('owner'), fn ($query) => $query->where('gym_id', Auth::user()->gym_id))
                 ->lockForUpdate()->firstOrFail();
 
@@ -104,12 +106,14 @@ class TrainerFreezeService
 
     public function cancel(int $trainerId, int $freezeId): TrainerFreeze
     {
+        if (config('permission.teams')) app(\App\Services\Access\SectionAccessService::class)->trainer($trainerId);
+
         $today = today()->startOfDay();
         $membershipIds = [];
 
         $freeze = DB::transaction(function () use ($trainerId, $freezeId, $today, &$membershipIds): TrainerFreeze {
             $trainer = User::query()->whereKey($trainerId)
-                ->whereHas('roles', fn ($query) => $query->where('roles.id', 7))
+                ->withTrainerRole()
                 ->when(! Auth::user()->hasRole('owner'), fn ($query) => $query->where('gym_id', Auth::user()->gym_id))
                 ->lockForUpdate()->firstOrFail();
             $freeze = $trainer->trainerFreezes()->whereKey($freezeId)->lockForUpdate()->firstOrFail();

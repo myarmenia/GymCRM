@@ -34,7 +34,7 @@ class MembershipCategoryRepository extends BaseRepository implements MembershipC
                 $q->where('gym_id', $user->gym_id)->orWhereNull('gym_id');
             });
         }
-        return $query->paginate($perPage);
+        return $query->orderBy('id')->paginate($perPage);
     }
 
     public function createWithTranslations(array $categoryData, array $translations): MembershipCategory

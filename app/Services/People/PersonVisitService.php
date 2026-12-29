@@ -3,6 +3,7 @@
 namespace App\Services\People;
 
 use App\Models\AttendanceSheet;
+use App\Models\GymPerson;
 use App\Models\Person;
 use App\Models\PersonMembership;
 use App\Models\TrainerCommission;
@@ -22,12 +23,19 @@ class PersonVisitService
     ) {
     }
 
-    public function pageData(int $personId): array
+    public function pageData(int $personId, ?int $perPage = null): array
     {
         $user = Auth::user();
         $person = $this->personQueryForUser($user)
-            ->with(['gyms'])
+            ->when(config('permission.teams'), fn ($q) => $q->select([
+                'people.id', 'people.name', 'people.surname', 'people.image', 'people.phone',
+                'people.email', 'people.birth_date', 'people.type', 'people.is_blocked',
+            ]))
+            ->with(['gyms' => fn ($gyms) => $gyms->when(! $user->hasRole('owner'),
+                fn ($query) => $query->where('gyms.id', $user->gym_id))])
             ->findOrFail($personId);
+
+        app(MemberAccessService::class)->authorize($user, 'members.visits.record', $person);
 
         $memberships = PersonMembership::query()
             ->with([
@@ -50,7 +58,7 @@ class PersonVisitService
             );
         }
 
-        $recentAttendances = AttendanceSheet::query()
+        $attendanceQuery = AttendanceSheet::query()
             ->with(['personMemberships.membershipPlan.translations', 'visitorServiceUses.sale:id,name'])
             ->where('relation_type', Person::class)
             ->where('relation_id', $person->id)
@@ -58,9 +66,8 @@ class PersonVisitService
                 $query->where('gym_id', $user->gym_id);
             })
             ->latest('date')
-            ->latest('id')
-            ->limit(10)
-            ->get();
+            ->latest('id');
+        $recentAttendances = $perPage === null ? $attendanceQuery->limit(10)->get() : $attendanceQuery->paginate($perPage);
 
         $lastAttendance = AttendanceSheet::query()
             ->with('personMemberships.membershipPlan.translations')
@@ -73,7 +80,12 @@ class PersonVisitService
             ->latest('id')
             ->first();
 
+        if (config('permission.teams') && ! $user->hasRole('owner')) {
+            $person->setRelation('gyms', $person->gyms->where('id', $user->gym_id)->values());
+        }
+
         return [
+            'canViewMembers' => config('permission.teams') ? app(MemberAccessService::class)->capabilities($user)['view'] : null,
             'person' => $person,
             'memberships' => $memberships,
             'recentAttendances' => $recentAttendances,
@@ -90,6 +102,8 @@ class PersonVisitService
     {
         $user = Auth::user();
         $person = $this->personQueryForUser($user)->findOrFail($personId);
+
+        app(MemberAccessService::class)->authorize($user, 'members.visits.record', $person);
 
         if ($person->is_blocked) {
             throw ValidationException::withMessages([
@@ -110,6 +124,7 @@ class PersonVisitService
                 // attempts cannot create more than one entry for the same local day.
                 $person = Person::query()->lockForUpdate()->findOrFail($person->id);
 
+                app(MemberAccessService::class)->authorize($user, 'members.visits.record', $person);
                 if ($person->is_blocked) {
                     throw ValidationException::withMessages([
                         'membership_id' => 'This person is blocked and cannot enter.',
@@ -117,6 +132,11 @@ class PersonVisitService
                 }
 
                 $membership = $this->entryMembership($person, $user, $membershipId, $now);
+                $gymLink = GymPerson::where('person_id', $person->id)->where('gym_id', $membership->gym_id)->lockForUpdate()->first();
+                if (! $gymLink || $gymLink->is_blocked) {
+                    throw ValidationException::withMessages(['membership_id' => 'This customer cannot enter this gym.']);
+                }
+                $person->forGym((int) $membership->gym_id);
 
                 if ($this->personAlreadyEnteredOnSelectedDate($person, $membership, $now)) {
                     throw ValidationException::withMessages([
@@ -300,6 +320,7 @@ class PersonVisitService
         return AttendanceSheet::query()
             ->where('relation_type', Person::class)
             ->where('relation_id', $membership->person_id)
+            ->where('gym_id', $membership->gym_id)
             ->where('direction', 'entry')
             ->where('date', '>=', $dayStart)
             ->where('date', '<', $dayEnd)
@@ -319,6 +340,7 @@ class PersonVisitService
         return AttendanceSheet::query()
             ->where('relation_type', Person::class)
             ->where('relation_id', $person->id)
+            ->where('gym_id', $membership->gym_id)
             ->where('direction', 'entry')
             ->where('date', '>=', $dayStart)
             ->where('date', '<', $dayEnd)

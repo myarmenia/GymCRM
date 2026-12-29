@@ -87,7 +87,7 @@ class NotificationRepository implements NotificationRepositoryInterface
     {
         return User::query()
             ->whereKeyNot($sender->id)
-            ->whereDoesntHave('roles', fn ($query) => $query->where('name', 'owner'))
+            ->withoutStoredRoleNames(['owner'])
             ->when(! $sender->hasRole('owner'), fn ($query) => $query->where('gym_id', $sender->gym_id))
             ->pluck('id')
             ->map(fn ($id) => (int) $id);
@@ -97,7 +97,7 @@ class NotificationRepository implements NotificationRepositoryInterface
     {
         return User::query()
             ->whereKeyNot($sender->id)
-            ->whereDoesntHave('roles', fn ($query) => $query->where('name', 'owner'))
+            ->withoutStoredRoleNames(['owner'])
             ->when(! $sender->hasRole('owner'), fn ($query) => $query->where('gym_id', $sender->gym_id))
             ->orderBy('name')
             ->orderBy('surname')

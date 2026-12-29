@@ -16,8 +16,14 @@ class ContactNoteOwnershipService
         private readonly ContactProfileService $profiles,
     ) {}
 
-    public function create(User $manager, string $phone, string $note, array $details = [], ?User $writer = null): ContactNote
-    {
+    public function create(
+        User $manager,
+        string $phone,
+        string $note,
+        array $details = [],
+        ?User $writer = null,
+        bool $transferHistory = false,
+    ): ContactNote {
         $phone = trim($phone);
         if (ContactNotePhone::variants($phone) === []) {
             throw ValidationException::withMessages([
@@ -25,14 +31,14 @@ class ContactNoteOwnershipService
             ]);
         }
 
-        if (! $manager->hasRole('sales_manager') || $manager->gym_id === null) {
+        if (! $manager->hasMembershipSellerRole() || $manager->gym_id === null) {
             throw ValidationException::withMessages([
-                'phone_number' => __('backend.membership_sales.invalid_sales_manager'),
+                'phone_number' => __('backend.contact_notes.invalid_contact_owner'),
             ]);
         }
         abort_unless($writer === null || (int) $writer->gym_id === (int) $manager->gym_id, 403);
 
-        return DB::transaction(function () use ($manager, $phone, $note, $details, $writer): ContactNote {
+        return DB::transaction(function () use ($manager, $phone, $note, $details, $writer, $transferHistory): ContactNote {
             $gymId = (int) $manager->gym_id;
             Gym::query()->whereKey($gymId)->lockForUpdate()->firstOrFail();
             $owner = $this->owners->forPhone($phone, $gymId, lockForUpdate: true);
@@ -43,7 +49,11 @@ class ContactNoteOwnershipService
                 ]);
             }
 
-            $profile = $this->profiles->forNote($manager, $phone, $details);
+            $profile = $this->profiles->forNote($manager, $phone, $details, preserveDetails: $transferHistory);
+            if ($transferHistory && $owner === null) {
+                $this->transferHistory($profile, $manager);
+            }
+
             return ContactNote::query()->create([
                 'user_id' => $manager->id,
                 'writer_id' => $writer?->id ?? $manager->id,
@@ -52,6 +62,31 @@ class ContactNoteOwnershipService
                 'note' => $note,
             ]);
         });
+    }
+
+    private function transferHistory(ContactProfile $profile, User $manager): void
+    {
+        $members = ContactProfile::query()->where('gym_id', $profile->gym_id)
+            ->where('group_uuid', $profile->group_uuid)->lockForUpdate()->get();
+
+        foreach ($members as $member) {
+            if ((int) $member->user_id !== (int) $manager->id) {
+                $member->update(['user_id' => $manager->id]);
+            }
+
+            $phones = ContactNotePhone::variants($member->phone_number);
+            $notes = ContactNote::query()->where(fn ($query) => $query
+                ->where('contact_profile_id', $member->id)
+                ->orWhere(fn ($legacy) => $legacy
+                    ->whereNull('contact_profile_id')
+                    ->whereIn(DB::raw(ContactNotePhone::normalizedSql('phone_number')), $phones)
+                    ->whereHas('user', fn ($users) => $users->withTrashed()->where('gym_id', $profile->gym_id))))
+                ->lockForUpdate()->get();
+
+            foreach ($notes as $note) {
+                $note->update(['user_id' => $manager->id, 'contact_profile_id' => $member->id]);
+            }
+        }
     }
 
     public function addToProfile(User $writer, ContactProfile $profile, string $note): ContactNote
@@ -65,7 +100,7 @@ class ContactNoteOwnershipService
                 ->lockForUpdate()->findOrFail($profile->id);
             abort_unless(User::query()->whereKey($profile->user_id)
                 ->where('gym_id', $writer->gym_id)
-                ->whereHas('roles', fn ($roles) => $roles->where('name', 'sales_manager'))
+                ->withMembershipSellerRole()
                 ->exists(), 403);
 
             return ContactNote::query()->create([

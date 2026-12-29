@@ -23,11 +23,13 @@ class ScheduleService
 
     ) {}
 
-    public function getAll()
+    public function getAll(?int $perPage = null)
     {
+        app(\App\Services\Access\SectionAccessService::class)->authorize('schedules');
+
         $gymId = MyHelper::find_auth_user_client();
         //dd($gymId);
-        $schedules = $this->scheduleRepository->index($gymId);
+        $schedules = $this->scheduleRepository->index($gymId, $perPage);
         //dd($schedules);
         return $schedules;
     }
@@ -110,6 +112,8 @@ class ScheduleService
 
     public function ensureScheduleCanBeModified(int $scheduleId): void
     {
+        if (config('permission.teams')) app(\App\Services\Access\SectionAccessService::class)->schedule($scheduleId, true);
+
         $schedule = $this->scheduleNameRepository->edit($scheduleId);
 
         if ($schedule->is_locked) {

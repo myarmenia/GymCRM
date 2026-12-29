@@ -2,7 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Services\Access\RoleIdentityResolver;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 
 class PermissionTableSeeder extends Seeder
@@ -12,6 +14,7 @@ class PermissionTableSeeder extends Seeder
      */
     public function run(): void
     {
+        app(RoleIdentityResolver::class)->assertLegacy(DB::connection());
         $permissions = [
             'role-list',
             'role-create',
@@ -20,7 +23,7 @@ class PermissionTableSeeder extends Seeder
             'product-list',
             'product-create',
             'product-edit',
-            'product-delete'
+            'product-delete',
         ];
 
         foreach ($permissions as $permission) {

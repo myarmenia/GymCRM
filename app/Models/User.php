@@ -31,6 +31,8 @@ class User extends Authenticatable
     //     'password',
     // ];
 
+    public const MEMBERSHIP_SELLER_ROLES = ['sales_manager', 'manager'];
+
     protected $guarded = [];
 
     protected array $filterConfig = [
@@ -72,6 +74,57 @@ class User extends Authenticatable
         });
     }
 
+    public function scopeWithTrainerRole(Builder $query): Builder
+    {
+        return $query->withStoredRoleNames(['trainer']);
+    }
+
+    /** Entity lookup only: callers retain their actor authorization and gym filters. */
+    public function scopeWithStoredRoleNames(Builder $query, array $names, bool $exclude = false): Builder
+    {
+        if (! config('permission.teams')) {
+            $method = $exclude ? 'whereDoesntHave' : 'whereHas';
+
+            return $query->{$method}('roles', fn (Builder $roles) => $roles
+                ->whereIn('name', $names)->where('guard_name', 'web'));
+        }
+        $tables = config('permission.table_names');
+        $roleKey = config('permission.column_names.role_pivot_key') ?: 'role_id';
+        $modelKey = config('permission.column_names.model_morph_key', 'model_id');
+        $teamKey = config('permission.column_names.team_foreign_key', 'team_id');
+        $id = $query->getModel()->qualifyColumn($query->getModel()->getKeyName());
+        $gym = $query->getModel()->qualifyColumn('gym_id');
+
+        return $query->whereExists(function (\Illuminate\Database\Query\Builder $roles) use ($tables, $roleKey, $modelKey, $teamKey, $names, $id, $gym): void {
+            $roles->selectRaw('1')->from($tables['model_has_roles'].' as stored_assignment')
+                ->join($tables['roles'].' as stored_role', 'stored_role.id', '=', 'stored_assignment.'.$roleKey)
+                ->leftJoin('gyms as stored_gym', 'stored_gym.id', '=', $gym)
+                ->whereColumn('stored_assignment.'.$modelKey, $id)->where('stored_assignment.model_type', $this->getMorphClass())
+                ->where('stored_role.guard_name', 'web')->whereIn('stored_role.name', $names)
+                ->where(function (\Illuminate\Database\Query\Builder $scope) use ($teamKey, $gym): void {
+                    $scope->where(fn ($owner) => $owner->where('stored_role.name', 'owner')
+                        ->whereNull('stored_role.'.$teamKey)->whereNull('stored_assignment.'.$teamKey))
+                        ->orWhere(fn ($local) => $local->where('stored_role.name', '!=', 'owner')
+                            ->whereNotNull('stored_gym.id')->whereNull('stored_gym.deleted_at')
+                            ->whereColumn('stored_role.'.$teamKey, $gym)->whereColumn('stored_assignment.'.$teamKey, $gym));
+                });
+        }, 'and', $exclude);
+    }
+
+    public function scopeWithoutStoredRoleNames(Builder $query, array $names): Builder
+    {
+        return $query->withStoredRoleNames($names, true);
+    }
+
+    /** Checks the target employee's stored role, independently of the viewer's team. */
+    public function hasStoredRoleName(string $name): bool
+    {
+        return config('permission.teams')
+            ? $this->exists && $this->newQuery()->whereKey($this->getKey())->withStoredRoleNames([$name])->exists()
+            : $this->hasRole($name, 'web');
+    }
+
+
     public function documents()
     {
         return $this->morphMany(Document::class, 'owner');
@@ -101,6 +154,31 @@ class User extends Authenticatable
             'active' => 'boolean',
             'version' => 'integer',
         ];
+    }
+
+    public function canAssignMembershipSellers(): bool
+    {
+        return config('permission.teams')
+            ? app(\App\Services\MembershipSales\MembershipAccessService::class)->capabilities($this)['plans']
+            : $this->hasAnyRole(['owner', 'admin', 'founder', 'super_admin']);
+    }
+
+    public function hasMembershipSellerRole(): bool
+    {
+        return $this->hasStoredRoleName('sales_manager') || $this->hasStoredRoleName('manager');
+    }
+
+    public function scopeMembershipSellers(Builder $query, ?int $gymId): Builder
+    {
+        return $query->withMembershipSellerRole()
+            ->where('gym_id', $gymId)
+            ->whereNotNull('gym_id')
+            ->whereNotNull('uuid');
+    }
+
+    public function scopeWithMembershipSellerRole(Builder $query): Builder
+    {
+        return $query->withStoredRoleNames(self::MEMBERSHIP_SELLER_ROLES);
     }
 
     public function hasOnlyRole(string $role): bool

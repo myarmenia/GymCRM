@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\Reports;
 
+use App\Support\ListPagination;
 use App\Http\Controllers\Controller;
 use App\Services\Exports\ReportExcelExportService;
 use App\Services\Reports\TrainerMonthlySalariesReportService;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TrainerMonthlySalariesReportController extends Controller
@@ -18,9 +18,10 @@ class TrainerMonthlySalariesReportController extends Controller
 
     public function index(Request $request)
     {
-        return Inertia::render(
+        return ListPagination::render(
             'Reports/TrainerMonthlySalaries',
-            $this->trainerMonthlySalariesReportService->report($request->user(), $request->query())
+            $this->trainerMonthlySalariesReportService->report($request->user(), $request->query()),
+            'salaries',
         );
     }
 
