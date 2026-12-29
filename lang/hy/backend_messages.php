@@ -148,6 +148,7 @@ return [
     'membership_category_updated_successfully' => 'Աբոնեմենտի կատեգորիան հաջողությամբ թարմացվեց։',
     'membership_created_successfully' => 'Աբոնեմենտը հաջողությամբ ստեղծվեց։',
     'membership_customer' => 'Աբոնեմենտ / հաճախորդ',
+    'visit_count' => 'Այցերի քանակ',
     'membership_discount' => 'Աբոնեմենտի զեղչ',
     'membership_expired' => 'Աբոնեմենտի ժամկետը լրացել է',
     'membership_expires_3_days' => 'Աբոնեմենտի ավարտին մնացել է 3 օր',

@@ -3,10 +3,12 @@
 namespace App\Repositories\Reports;
 
 use App\Interfaces\Reports\TrainerMonthlySalariesReportRepositoryInterface;
+use App\Models\Person;
 use App\Models\SalaryPayableAssignment;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -14,9 +16,7 @@ class TrainerMonthlySalariesReportRepository implements TrainerMonthlySalariesRe
 {
     public function paginatedSalaries(User $user, array $filters = [], int $perPage = 20): LengthAwarePaginator
     {
-        return $this->salariesQuery($user, $filters)
-            ->orderByDesc('salary_month_sort')
-            ->orderByDesc('id')
+        return $this->salaryRowsQuery($user, $filters)
             ->paginate($perPage)
             ->withQueryString();
     }
@@ -28,10 +28,7 @@ class TrainerMonthlySalariesReportRepository implements TrainerMonthlySalariesRe
 
     public function salariesForExport(User $user, array $filters = []): Collection
     {
-        return $this->salariesQuery($user, $filters)
-            ->orderByDesc('salary_month_sort')
-            ->orderByDesc('id')
-            ->get();
+        return $this->salaryRowsQuery($user, $filters)->get();
     }
 
     public function trainerOptions(User $user): Collection
@@ -44,6 +41,46 @@ class TrainerMonthlySalariesReportRepository implements TrainerMonthlySalariesRe
             ->orderBy('name')
             ->orderBy('surname')
             ->get(['id', 'name', 'surname', 'email']);
+    }
+
+    protected function salaryRowsQuery(User $user, array $filters): Builder
+    {
+        return $this->salariesQuery($user, $filters)
+            ->addSelect(['visit_count' => $this->visitCountQuery()])
+            ->orderByDesc('salary_month_sort')
+            ->orderByDesc('id');
+    }
+
+    protected function visitCountQuery(): QueryBuilder
+    {
+        $visits = DB::table('trainer_monthly_salaries as salary')
+            ->join('person_memberships as membership', 'membership.id', '=', 'salary.person_membership_id')
+            ->join('attendance_person_memberships as link', 'link.person_membership_id', '=', 'membership.id')
+            ->join('attendance_sheets as visit', 'visit.id', '=', 'link.attendance_sheet_id')
+            ->whereColumn('salary.id', 'salary_payable_assignments.trainer_monthly_salary_id')
+            ->whereColumn('membership.gym_id', 'salary_payable_assignments.gym_id')
+            ->whereNull('membership.deleted_at')
+            ->whereColumn('visit.gym_id', 'membership.gym_id')
+            ->where('visit.relation_type', Person::class)
+            ->whereColumn('visit.relation_id', 'membership.person_id')
+            ->where('visit.direction', 'entry')
+            // Legacy salaries without cycle dates only identify the calendar month.
+            ->whereRaw('(
+                DATE(visit.date) BETWEEN DATE(salary.period_start) AND DATE(salary.period_end)
+                OR ((salary.period_start IS NULL OR salary.period_end IS NULL)
+                    AND SUBSTR(visit.date, 1, 7) = SUBSTR(salary.salary_month, 1, 7))
+            )');
+
+        foreach (['person_membership_freezes', 'trainer_membership_freezes'] as $table) {
+            $visits->whereNotExists(function (QueryBuilder $freeze) use ($table): void {
+                $freeze->selectRaw('1')->from($table.' as freeze')
+                    ->whereColumn('freeze.person_membership_id', 'membership.id')
+                    ->whereRaw('DATE(visit.date) BETWEEN DATE(freeze.start_date) AND DATE(freeze.end_date)')
+                    ->whereRaw('(freeze.cancel_effective_date IS NULL OR DATE(visit.date) < DATE(freeze.cancel_effective_date))');
+            });
+        }
+
+        return $visits->selectRaw('COUNT(*)');
     }
 
     protected function salariesQuery(User $user, array $filters = []): Builder

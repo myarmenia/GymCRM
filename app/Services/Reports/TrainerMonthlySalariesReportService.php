@@ -125,6 +125,7 @@ class TrainerMonthlySalariesReportService
         return [
             ['key' => 'trainer', 'title' => __('backend_messages.trainer')],
             ['key' => 'membership_customer', 'title' => __('backend_messages.membership_customer')],
+            ['key' => 'visit_count', 'title' => __('backend_messages.visit_count')],
             ['key' => 'salary_month', 'title' => __('backend_messages.salary_month')],
             ['key' => 'price', 'title' => __('backend_messages.assigned_trainer')],
             ['key' => 'net_paid_amount', 'title' => __('backend_messages.net_paid')],
@@ -189,6 +190,7 @@ class TrainerMonthlySalariesReportService
             'source_salary_id' => $salary?->id,
             'trainer' => $this->userName($assignment->payee),
             'membership_customer' => $this->membershipCustomer($salary),
+            'visit_count' => (int) $assignment->visit_count,
             'salary_month' => $salary?->salary_month?->toDateString(),
             'price' => $metrics['total_amount'],
             'net_paid_amount' => $metrics['net_paid_amount'],

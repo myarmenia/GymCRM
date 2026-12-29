@@ -148,6 +148,7 @@ return [
     'membership_category_updated_successfully' => 'Категория абонемента успешно обновлена.',
     'membership_created_successfully' => 'Абонемент успешно создан.',
     'membership_customer' => 'Абонемент / клиент',
+    'visit_count' => 'Количество посещений',
     'membership_discount' => 'Скидка на абонемент',
     'membership_expired' => 'Срок абонемента истёк',
     'membership_expires_3_days' => 'До окончания абонемента осталось 3 дня',

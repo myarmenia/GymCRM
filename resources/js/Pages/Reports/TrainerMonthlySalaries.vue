@@ -245,6 +245,7 @@ const statusClass = status => ({
                         <tr>
                             <th>{{ t('roles.trainer') }}</th>
                             <th>{{ t('staff_reports.membership_customer') }}</th>
+                            <th class="text-center">{{ t('membership.visit_count') }}</th>
                             <th>{{ t('staff_reports.salary_month') }}</th>
                             <th>{{ t('staff_reports.reassigned_amount') }}</th>
                             <th>{{ t('sales.net_paid') }}</th>
@@ -263,6 +264,9 @@ const statusClass = status => ({
                         >
                             <td>{{ salary.trainer }}</td>
                             <td>{{ salary.membership_customer }}</td>
+                            <td class="text-center fw-semibold" :class="{ 'text-danger': salary.visit_count === 0 }">
+                                {{ salary.visit_count }}
+                            </td>
                             <td>{{ formatDate(salary.salary_month) }}</td>
                             <td>{{ formatAmount(salary.price) }}</td>
                             <td>{{ formatAmount(salary.net_paid_amount) }}</td>
@@ -282,7 +286,7 @@ const statusClass = status => ({
                         </tr>
                         <tr v-if="!salaries.data.length">
                             <td
-                                colspan="11"
+                                colspan="12"
                                 class="text-center text-muted py-4"
                             >
                                 {{ t('staff_reports.no_data_2') }}

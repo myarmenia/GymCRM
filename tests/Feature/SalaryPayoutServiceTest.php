@@ -26,6 +26,17 @@ class SalaryPayoutServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_month_filter_defaults_to_the_current_month_without_payables(): void
+    {
+        $actor = $this->user('Owner', 'User', 'owner@example.test', null);
+        $actor->assignRole(Role::query()->create(['name' => 'owner', 'guard_name' => 'web', 'g_name' => 'owner']));
+
+        $page = app(SalaryPayoutService::class)->pageData($actor);
+
+        $this->assertSame(0, $page['summary']['payable_count']);
+        $this->assertSame([now()->format('Y-m')], $page['filterOptions']['months']->all());
+    }
+
     public function test_page_data_combines_trainer_and_salesperson_payables(): void
     {
         [$actor, $payee] = $this->payableFixture();
@@ -117,6 +128,10 @@ class SalaryPayoutServiceTest extends TestCase
         $this->assertSame('paid', $payout->status);
         $this->assertSame('15000.00', $payout->amount);
         $this->assertCount(2, $payout->items);
+
+        $page = app(SalaryPayoutService::class)->pageData($actor);
+        $this->assertSame(0, $page['summary']['payable_count']);
+        $this->assertSame([now()->format('Y-m')], $page['filterOptions']['months']->all());
 
         $this->assertDatabaseHas('trainer_monthly_salaries', [
             'id' => $trainerSalary->id,

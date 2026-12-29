@@ -148,6 +148,7 @@ return [
     'membership_category_updated_successfully' => 'The membership category was updated successfully.',
     'membership_created_successfully' => 'The membership was created successfully.',
     'membership_customer' => 'Membership / customer',
+    'visit_count' => 'Number of visits',
     'membership_discount' => 'Membership discount',
     'membership_expired' => 'Membership expired',
     'membership_expires_3_days' => 'The membership expires in 3 days',

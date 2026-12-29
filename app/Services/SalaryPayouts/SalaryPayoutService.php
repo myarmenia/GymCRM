@@ -602,7 +602,8 @@ class SalaryPayoutService
             ->unique();
 
         return [
-            'months' => $payableOptions->map(fn (SalaryPayableAssignment $assignment) => $this->assignmentGeneratedAt($assignment))
+            'months' => $payableOptions->toBase()
+                ->map(fn (SalaryPayableAssignment $assignment) => $this->assignmentGeneratedAt($assignment))
                 ->filter()
                 ->map(fn (string $date) => substr($date, 0, 7))
                 ->push(now()->format('Y-m'))

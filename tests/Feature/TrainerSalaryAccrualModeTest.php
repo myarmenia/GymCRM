@@ -20,6 +20,7 @@ use App\Services\Finance\FinancialLedgerService;
 use App\Services\Reports\MembershipSalesReportService;
 use App\Services\Reports\PartnerMembershipSalesReportService;
 use App\Services\Reports\TrainerCommissionsReportService;
+use App\Services\Reports\TrainerMonthlySalariesReportService;
 use App\Services\TrainerMonthlySalaries\TrainerMonthlySalaryService;
 use Database\Seeders\GymSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -94,6 +95,58 @@ class TrainerSalaryAccrualModeTest extends TestCase
             $this->assertSame($paid - $refunded, $partner['net_paid']);
             $this->assertSame($paid - $refunded, $partners->exportData($actor, $partnerFilters)['rows']->first()['net_paid']);
         }
+    }
+
+    public function test_salary_report_and_export_count_only_entries_for_each_membership_and_salary_period(): void
+    {
+        [$commission, $membership] = $this->salaryFixture('prepaid', '2026-05-15', '2026-07-14', 20000, 2);
+        $otherMembership = $membership->replicate(['uuid']);
+        $otherMembership->save();
+        $this->attendance($otherMembership, '2026-05-20 10:00:00');
+        $this->attendance($membership, '2026-05-14 23:59:59');
+        $this->attendance($membership, '2026-05-15 00:00:00');
+        $this->attendance($membership, '2026-05-15 01:00:00')->update(['direction' => 'exit']);
+        $this->attendance($membership, '2026-06-14 23:59:59');
+        $this->attendance($membership, '2026-06-15 00:00:00');
+        app(TrainerMonthlySalaryService::class)->generateForCommission($commission, '2026-06-16');
+
+        $service = app(TrainerMonthlySalariesReportService::class);
+        $filters = ['start_date' => '2026-05-01', 'end_date' => '2026-06-30'];
+        $report = $service->report($commission->trainer, $filters);
+        $expected = ['2026-06-01' => 1, '2026-05-01' => 2];
+        $this->assertSame($expected, $report['salaries']->getCollection()->pluck('visit_count', 'salary_month')->all());
+
+        $export = $service->exportData($commission->trainer, $filters);
+        $this->assertSame($expected, $export['rows']->pluck('visit_count', 'salary_month')->all());
+        $columns = array_column($export['columns'], 'key');
+        $this->assertSame('visit_count', $columns[array_search('membership_customer', $columns, true) + 1]);
+    }
+
+    public function test_salary_report_excludes_frozen_days_and_uses_the_salary_month_for_legacy_rows(): void
+    {
+        [$commission, $membership] = $this->salaryFixture('prepaid', '2026-05-15', '2026-06-14', 10000, 1);
+        $membership->freezes()->create(['start_date' => '2026-05-16', 'end_date' => '2026-05-16']);
+        $freeze = TrainerFreeze::query()->create([
+            'trainer_id' => $membership->trainer_id, 'start_date' => '2026-05-17', 'end_date' => '2026-06-10',
+        ]);
+        $membership->trainerMembershipFreezes()->create([
+            'trainer_freeze_id' => $freeze->id, 'start_date' => '2026-05-17', 'end_date' => '2026-06-10',
+            'cancel_effective_date' => '2026-06-01',
+        ]);
+        $this->attendance($membership, '2026-05-16 10:00:00');
+        $this->attendance($membership, '2026-05-17 10:00:00');
+        $this->attendance($membership, '2026-06-01 10:00:00');
+        $salary = app(TrainerMonthlySalaryService::class)->generateForCommission($commission, '2026-06-02');
+
+        $service = app(TrainerMonthlySalariesReportService::class);
+        $filters = ['start_date' => '2026-05-01', 'end_date' => '2026-05-31'];
+        $report = $service->report($commission->trainer, $filters);
+        $this->assertSame(1, $report['salaries']->first()['visit_count']);
+
+        $salary->update(['period_start' => null, 'period_end' => null]);
+        $this->assertSame(0, $service->report($commission->trainer, $filters)['salaries']->first()['visit_count']);
+        $this->attendance($membership, '2026-05-15 10:00:00');
+        $this->assertSame(1, $service->exportData($commission->trainer, $filters)['rows']->first()['visit_count']);
     }
 
     public function test_prepaid_salary_waits_for_first_attendance_and_one_entry_activates_the_full_cycle_amount(): void
