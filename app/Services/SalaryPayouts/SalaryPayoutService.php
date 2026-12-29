@@ -39,6 +39,9 @@ class SalaryPayoutService
         if (! config('permission.teams')) $this->authorizeViewer($actor);
 
         $filters = $this->normalizeFilters($filters);
+        if (($filters['tab'] ?? 'payables') === 'payables') {
+            unset($filters['start_date'], $filters['end_date']);
+        }
         if (config('permission.teams') && ! $this->hasFullReadAccess($actor)) $filters['gym_id'] = (int) $actor->gym_id;
         if (app(SalaryAccessService::class)->ownOnly($actor)) $filters['payee_id'] = (int) $actor->id;
         $filteredPayables = $this->assignmentPayablesQuery($actor, $filters);
@@ -84,6 +87,7 @@ class SalaryPayoutService
     {
         $actor = app(SalaryAccessService::class)->authorize($actor);
         if (! config('permission.teams')) $this->authorizeViewer($actor);
+        unset($filters['payable_month'], $filters['payable_months'], $filters['payable_half'], $filters['payable_range_start'], $filters['payable_range_end']);
         $filters = $this->normalizeFilters($filters);
         if (config('permission.teams') && ! $this->hasFullReadAccess($actor)) $filters['gym_id'] = (int) $actor->gym_id;
         if (app(SalaryAccessService::class)->ownOnly($actor)) $filters['payee_id'] = (int) $actor->id;
@@ -549,6 +553,8 @@ class SalaryPayoutService
 
     protected function assignmentPayablesQuery(User $actor, array $filters)
     {
+        $ranges = $this->generatedDateRanges($filters);
+
         return SalaryPayableAssignment::query()
             ->where('available_amount', '>', 0)
             ->where(function ($query) {
@@ -561,20 +567,43 @@ class SalaryPayoutService
             ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('source_type', $type))
             ->when($filters['payee_id'] ?? null, fn ($query, $payeeId) => $query->where('payee_id', $payeeId))
             ->when($filters['gym_id'] ?? null, fn ($query, $gymId) => $query->where('gym_id', $gymId))
-            ->when($filters['start_date'] ?? null, function ($query, $date) {
-                $query->where(function ($query) use ($date) {
-                    $query
-                        ->whereHas('trainerMonthlySalary', fn ($query) => $query->whereDate('salary_month', '>=', $date))
-                        ->orWhereHas('salespersonCommission', fn ($query) => $query->whereDate('created_at', '>=', $date));
+            ->when($ranges !== [], function ($query) use ($ranges) {
+                $generatedInRanges = fn ($source) => $source->where(function ($dates) use ($ranges) {
+                    foreach ($ranges as [$start, $end]) {
+                        $dates->orWhere(fn ($range) => $range
+                            ->whereDate('created_at', '>=', $start)
+                            ->whereDate('created_at', '<=', $end));
+                    }
                 });
-            })
-            ->when($filters['end_date'] ?? null, function ($query, $date) {
-                $query->where(function ($query) use ($date) {
-                    $query
-                        ->whereHas('trainerMonthlySalary', fn ($query) => $query->whereDate('salary_month', '<=', $date))
-                        ->orWhereHas('salespersonCommission', fn ($query) => $query->whereDate('created_at', '<=', $date));
+
+                $query->where(function ($query) use ($generatedInRanges) {
+                    $query->whereHas('trainerMonthlySalary', $generatedInRanges)
+                        ->orWhereHas('salespersonCommission', $generatedInRanges);
                 });
             });
+    }
+
+    private function generatedDateRanges(array $filters): array
+    {
+        $period = $filters['payable_half'] ?? 'all';
+        $ranges = [];
+
+        foreach ($filters['payable_months'] ?? [] as $month) {
+            $monthStart = Carbon::parse($month.'-01')->startOfDay();
+            $start = $period === 'second' ? $monthStart->copy()->day(16)->toDateString() : $monthStart->toDateString();
+            $end = $period === 'first' ? $monthStart->copy()->day(15)->toDateString() : $monthStart->copy()->endOfMonth()->toDateString();
+
+            if ($period === 'custom') {
+                $start = max($start, $filters['payable_range_start']);
+                $end = min($end, $filters['payable_range_end']);
+            }
+
+            if ($start <= $end) {
+                $ranges[] = [$start, $end];
+            }
+        }
+
+        return $ranges;
     }
 
     protected function assignmentFilterOptions(User $actor): array
@@ -588,7 +617,8 @@ class SalaryPayoutService
             })
             ->when(! $this->hasFullReadAccess($actor), fn ($query) => $query->where('gym_id', $actor->gym_id))
             ->when(app(SalaryAccessService::class)->ownOnly($actor), fn ($query) => $query->where('payee_id', $actor->id))
-            ->get(['payee_id', 'gym_id', 'source_type']);
+            ->with(['trainerMonthlySalary:id,created_at', 'salespersonCommission:id,created_at'])
+            ->get(['id', 'payee_id', 'gym_id', 'source_type', 'trainer_monthly_salary_id', 'salesperson_commission_id']);
 
         $historyOptions = SalaryPayout::query()
             ->when(! $this->hasFullReadAccess($actor), fn ($query) => $query->where('gym_id', $actor->gym_id))
@@ -604,6 +634,12 @@ class SalaryPayoutService
             ->unique();
 
         return [
+            'months' => $payableOptions->toBase()
+                ->map(fn (SalaryPayableAssignment $assignment) => $this->assignmentGeneratedAt($assignment))
+                ->filter()
+                ->map(fn (string $date) => substr($date, 0, 7))
+                ->push(now()->format('Y-m'))
+                ->unique()->sortDesc()->values(),
             'payees' => User::withTrashed()
                 ->whereIn('id', $payeeIds)
                 ->orderBy('name')
@@ -1293,6 +1329,11 @@ class SalaryPayoutService
                 'history_status',
                 'start_date',
                 'end_date',
+                'payable_month',
+                'payable_months',
+                'payable_half',
+                'payable_range_start',
+                'payable_range_end',
                 'tab',
             ])
             ->filter(fn ($value) => $value !== null && $value !== '')
@@ -1300,6 +1341,43 @@ class SalaryPayoutService
 
         if (isset($normalized['type']) && ! in_array($normalized['type'], ['trainer_monthly_salary', 'salesperson_commission'], true)) {
             unset($normalized['type']);
+        }
+
+        $months = collect($normalized['payable_months'] ?? [$normalized['payable_month'] ?? null])
+            ->filter(fn ($month) => is_string($month) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $month))
+            ->unique()->sort()->values()->all();
+        unset($normalized['payable_month']);
+
+        $period = $normalized['payable_half'] ?? 'all';
+        if (! in_array($period, ['all', 'first', 'second', 'custom'], true)) {
+            $period = 'all';
+        }
+        if (! $months) {
+            if ($period === 'custom') {
+                throw ValidationException::withMessages(['payable_range_start' => __('backend_messages.salary_range_month_mismatch')]);
+            }
+            unset($normalized['payable_months'], $normalized['payable_half'], $normalized['payable_range_start'], $normalized['payable_range_end']);
+        } else {
+            $normalized['payable_months'] = $months;
+            $normalized['payable_half'] = $period;
+
+            if (count($months) > 1 && in_array($period, ['first', 'second'], true)) {
+                throw ValidationException::withMessages(['payable_half' => __('backend_messages.salary_multi_month_half')]);
+            }
+
+            if ($period === 'custom') {
+                $range = validator($normalized, [
+                    'payable_range_start' => ['required', 'date_format:Y-m-d'],
+                    'payable_range_end' => ['required', 'date_format:Y-m-d', 'after_or_equal:payable_range_start'],
+                ])->validate();
+
+                if (! in_array(substr($range['payable_range_start'], 0, 7), $months, true)
+                    || ! in_array(substr($range['payable_range_end'], 0, 7), $months, true)) {
+                    throw ValidationException::withMessages(['payable_range_start' => __('backend_messages.salary_range_month_mismatch')]);
+                }
+            } else {
+                unset($normalized['payable_range_start'], $normalized['payable_range_end']);
+            }
         }
 
         if (isset($normalized['tab']) && ! in_array($normalized['tab'], ['payables', 'history'], true)) {

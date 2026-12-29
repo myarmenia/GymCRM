@@ -46,10 +46,7 @@ class MembershipSalesReportRepository implements MembershipSalesReportRepository
             ->when(!app(\App\Services\Access\SectionAccessService::class)->isOwner($user), function (Builder $query) use ($user) {
                 $query->where('gym_id', $user->gym_id);
             })
-            ->whereBetween('sold_at', [
-                "{$startDate} 00:00:00",
-                "{$endDate} 23:59:59",
-            ])
+            ->forReportPeriod($startDate, $endDate)
             ->when($filters['report_filter'] ?? null, fn (Builder $query, string $filter) => $this->applyReportFilter($query, $filter));
     }
 

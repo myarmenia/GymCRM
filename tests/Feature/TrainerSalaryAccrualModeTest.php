@@ -7,6 +7,7 @@ use App\Models\Gym;
 use App\Models\MembershipCategory;
 use App\Models\MembershipPlan;
 use App\Models\MembershipSale;
+use App\Models\PaymentMethod;
 use App\Models\Person;
 use App\Models\PersonMembership;
 use App\Models\PersonMembershipFreeze;
@@ -15,7 +16,11 @@ use App\Models\TrainerFreeze;
 use App\Models\TrainerMembershipFreeze;
 use App\Models\User;
 use App\Services\MembershipSales\MembershipSaleService;
+use App\Services\Finance\FinancialLedgerService;
+use App\Services\Reports\MembershipSalesReportService;
+use App\Services\Reports\PartnerMembershipSalesReportService;
 use App\Services\Reports\TrainerCommissionsReportService;
+use App\Services\Reports\TrainerMonthlySalariesReportService;
 use App\Services\TrainerMonthlySalaries\TrainerMonthlySalaryService;
 use Database\Seeders\GymSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -35,6 +40,113 @@ class TrainerSalaryAccrualModeTest extends TestCase
             'name' => 'Default Gym',
             'trainer_salary_mode' => Gym::TRAINER_SALARY_MODE_PREPAID,
         ]);
+    }
+
+    public function test_sales_reports_count_sales_once_and_include_payments_in_their_transaction_period(): void
+    {
+        [$commission, $membership] = $this->salaryFixture('postpaid', '2026-12-01', '2026-12-31', 10000, 1);
+        $actor = $commission->trainer;
+        $actor->assignRole(Role::firstOrCreate(['name' => 'owner', 'guard_name' => 'web'], ['g_name' => 'owner']));
+        $this->actingAs($actor);
+        $sale = $membership->membershipSale;
+        $method = PaymentMethod::firstOrCreate(['slug' => 'transfer']);
+        $ledger = app(FinancialLedgerService::class);
+
+        foreach ([
+            ['payment', 40000, '2026-12-29', '2026-12-29'],
+            ['payment', 60000, '2026-12-31', '2027-01-05'],
+            ['refund', 10000, '2027-01-10', '2027-01-10'],
+            ['refund', 15000, '2027-02-01', '2027-02-01'],
+        ] as [$type, $amount, $created, $occurred]) {
+            $payment = $sale->payments()->create([
+                'amount' => $amount,
+                'payment_method_id' => $method->id,
+                'status' => 'paid',
+                'type' => $type,
+                'is_hdm' => true,
+                'created_at' => $created.' 12:00:00',
+            ]);
+            $ledger->recordMembershipPayment($payment, $actor->id)->update(['occurred_at' => $occurred.' 12:00:00']);
+        }
+
+        $sales = app(MembershipSalesReportService::class);
+        $partners = app(PartnerMembershipSalesReportService::class);
+        foreach ([
+            ['2026-12-01', '2026-12-31', 1, 40000.0, 0.0],
+            ['2027-01-01', '2027-01-31', 0, 60000.0, 10000.0],
+            ['2027-02-01', '2027-02-28', 0, 0.0, 15000.0],
+        ] as [$start, $end, $count, $paid, $refunded]) {
+            $filters = ['start_date' => $start, 'end_date' => $end];
+            $report = $sales->report($actor, $filters);
+            foreach ([$report['summary'], $report['totals']] as $summary) {
+                $this->assertSame($count, $summary['sold_memberships_count']);
+                $this->assertSame($count * 100000.0, $summary['total_amount']);
+                $this->assertSame($paid, $summary['gross_paid_amount']);
+                $this->assertSame($refunded, $summary['refunded_amount']);
+                $this->assertSame($paid - $refunded, $summary['paid_amount']);
+            }
+            $this->assertSame($paid - $refunded, $sales->exportData($actor, $filters)['rows']->first()['paid_amount']);
+
+            $partnerFilters = [...$filters, 'partner_id' => 'all'];
+            $partner = $partners->report($actor, $partnerFilters)['summary'];
+            $this->assertSame($count, $partner['count']);
+            $this->assertSame($paid, $partner['transferred']);
+            $this->assertSame($refunded, $partner['refunded']);
+            $this->assertSame($paid - $refunded, $partner['net_paid']);
+            $this->assertSame($paid - $refunded, $partners->exportData($actor, $partnerFilters)['rows']->first()['net_paid']);
+        }
+    }
+
+    public function test_salary_report_and_export_count_only_entries_for_each_membership_and_salary_period(): void
+    {
+        [$commission, $membership] = $this->salaryFixture('prepaid', '2026-05-15', '2026-07-14', 20000, 2);
+        $otherMembership = $membership->replicate(['uuid']);
+        $otherMembership->save();
+        $this->attendance($otherMembership, '2026-05-20 10:00:00');
+        $this->attendance($membership, '2026-05-14 23:59:59');
+        $this->attendance($membership, '2026-05-15 00:00:00');
+        $this->attendance($membership, '2026-05-15 01:00:00')->update(['direction' => 'exit']);
+        $this->attendance($membership, '2026-06-14 23:59:59');
+        $this->attendance($membership, '2026-06-15 00:00:00');
+        app(TrainerMonthlySalaryService::class)->generateForCommission($commission, '2026-06-16');
+
+        $service = app(TrainerMonthlySalariesReportService::class);
+        $filters = ['start_date' => '2026-05-01', 'end_date' => '2026-06-30'];
+        $report = $service->report($commission->trainer, $filters);
+        $expected = ['2026-06-01' => 1, '2026-05-01' => 2];
+        $this->assertSame($expected, $report['salaries']->getCollection()->pluck('visit_count', 'salary_month')->all());
+
+        $export = $service->exportData($commission->trainer, $filters);
+        $this->assertSame($expected, $export['rows']->pluck('visit_count', 'salary_month')->all());
+        $columns = array_column($export['columns'], 'key');
+        $this->assertSame('visit_count', $columns[array_search('membership_customer', $columns, true) + 1]);
+    }
+
+    public function test_salary_report_excludes_frozen_days_and_uses_the_salary_month_for_legacy_rows(): void
+    {
+        [$commission, $membership] = $this->salaryFixture('prepaid', '2026-05-15', '2026-06-14', 10000, 1);
+        $membership->freezes()->create(['start_date' => '2026-05-16', 'end_date' => '2026-05-16']);
+        $freeze = TrainerFreeze::query()->create([
+            'trainer_id' => $membership->trainer_id, 'start_date' => '2026-05-17', 'end_date' => '2026-06-10',
+        ]);
+        $membership->trainerMembershipFreezes()->create([
+            'trainer_freeze_id' => $freeze->id, 'start_date' => '2026-05-17', 'end_date' => '2026-06-10',
+            'cancel_effective_date' => '2026-06-01',
+        ]);
+        $this->attendance($membership, '2026-05-16 10:00:00');
+        $this->attendance($membership, '2026-05-17 10:00:00');
+        $this->attendance($membership, '2026-06-01 10:00:00');
+        $salary = app(TrainerMonthlySalaryService::class)->generateForCommission($commission, '2026-06-02');
+
+        $service = app(TrainerMonthlySalariesReportService::class);
+        $filters = ['start_date' => '2026-05-01', 'end_date' => '2026-05-31'];
+        $report = $service->report($commission->trainer, $filters);
+        $this->assertSame(1, $report['salaries']->first()['visit_count']);
+
+        $salary->update(['period_start' => null, 'period_end' => null]);
+        $this->assertSame(0, $service->report($commission->trainer, $filters)['salaries']->first()['visit_count']);
+        $this->attendance($membership, '2026-05-15 10:00:00');
+        $this->assertSame(1, $service->exportData($commission->trainer, $filters)['rows']->first()['visit_count']);
     }
 
     public function test_prepaid_salary_waits_for_first_attendance_and_one_entry_activates_the_full_cycle_amount(): void

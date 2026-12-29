@@ -38,9 +38,19 @@
         <td class="right">{{ $snapshot['issued_at'] ?? '' }}</td>
     </tr></table>
 
+    @php
+        $gymName = $snapshot['gym']['name'] ?: 'Չի նշված';
+        if (!empty($snapshot['gym']['legal_form'])) {
+            $gymName = preg_replace('/\s+(?:ՍՊԸ|ԱՁ)$/u', '', trim($gymName));
+            if (!str_starts_with($gymName, '«') || !str_ends_with($gymName, '»')) {
+                $gymName = '«'.$gymName.'»';
+            }
+            $gymName .= ' '.$snapshot['gym']['legal_form'];
+        }
+    @endphp
     <p>
-        {{ $snapshot['gym']['name'] ?: 'Չի նշված' }}, այսուհետ՝ «Ակումբ»,
-        ի դեմս {{ $snapshot['gym']['director_name'] ?: 'Չի նշված' }}, մի կողմից, և
+        {{ $gymName }} (այսուհետ՝ «Ակումբ»@if(!empty($snapshot['gym']['director_name'])), տնօրեն՝ {{ $snapshot['gym']['director_name'] }}@endif),
+        ի դեմս լիազորված վաճառքի մենեջեր {{ ($snapshot['seller_name'] ?? '') ?: 'Չի նշված' }}, մի կողմից, և
         {{ $snapshot['person']['name'] ?: 'Չի նշված' }}, այսուհետ՝ «Հաճախորդ», մյուս կողմից,
         կնքեցին սույն պայմանագիրը հետևյալի մասին։
     </p>
@@ -86,8 +96,8 @@
     <div class="signature-block"><table class="signatures"><tr>
         <td>
             <strong>Ակումբ</strong><br>
-            {{ $snapshot['gym']['name'] ?? '' }}<br>
-            {{ $snapshot['gym']['director_name'] ?? '' }}<br>
+            {{ $gymName }}<br>
+            Վաճառքի մենեջեր՝ {{ ($snapshot['seller_name'] ?? '') ?: 'Չի նշված' }}<br>
             <div class="line">Ստորագրություն</div>
         </td>
         <td>
